@@ -36,6 +36,10 @@ export interface SxfBuildRequest {
     styles: SxfStyleMap;
     /** Стиль по умолчанию для объектов без записи в styles. */
     defaultStyle: { fill?: string; stroke?: string; line?: string; width?: number; dash?: number[] };
+    /** Классы с векторным знаком (149): true — объект выводится знаком, а не линией. */
+    symbols: Record<number, true>;
+    /** Наборные линии (158) по classCode: секции вдоль метрики. */
+    sections: Record<number, SecTemplate[]>;
     /** Строить подписи/POI. */
     poi: boolean;
     /** Белый список слоёв классификатора (имена слоёв). null — все. */
@@ -75,12 +79,23 @@ export interface PointItem {
     classCode: number;
 }
 
+/** Векторный знак (тип 149) у объекта листа: точка привязки в мире и направление (рад.). */
+export interface VectorItem {
+    x: number;
+    z: number;
+    /** Направление знака: угол от оси «восток» мировой карты, рад. (0, если не задано). */
+    angle: number;
+    classCode: number;
+}
+
 export interface SxfBuildResult {
     type: 'built';
     id: number;
     fills: FillBatch[];
     lines: LineBatch[];
     points: PointItem[];
+    /** Векторные знаки (внемасштабные, с направлением): строения-знаки, дачи/СНТ и т. п. */
+    vectors: VectorItem[];
     /** Сколько объектов обработано всего (для статистики). */
     count: number;
 }
@@ -107,6 +122,7 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
     const fillMap = new Map<string, { pos: number[]; idx: number[]; area: number; count: number }>();
     const lineMap = new Map<string, { width: number; dash: number[] | null; seg: number[] }>();
     const points: PointItem[] = [];
+    const vectors: VectorItem[] = [];
 
     /** Порядок отображения слоя объекта (Таблица 11). Нет слоя — наверх (255). */
     const orderOf = (code: number): number => {
@@ -135,6 +151,24 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
         const style = req.styles[obj.classCode] ?? req.defaultStyle;
         const loc = obj.locKind;
 
+        // Векторный знак (149): внемасштабный, ориентируемый. Строения и дачи/СНТ на листе — знаки.
+        // Знак ставится в первую точку метрики, направление — от первой ко второй точке.
+        if (loc === 'VEC') {
+            // Ориентированный точечный объект (две точки метрики): рисуется ТОЛЬКО знаком.
+            // Без знака в классификаторе линией не рисуем — это давало «черточки» вместо знаков.
+            if (!req.poi || !req.symbols[obj.classCode]) continue;
+            const pts = obj.metric.parts[0];
+            if (!pts || pts.length === 0) continue;
+            const [wx, wz] = toWorld(req.transform, doc, pts[0]);
+            let angle = 0;
+            if (pts.length > 1) {
+                const [bx, bz] = toWorld(req.transform, doc, pts[1]);
+                angle = Math.atan2(bz - wz, bx - wx);
+            }
+            vectors.push({ x: wx, z: wz, angle, classCode: obj.classCode });
+            continue;
+        }
+
         if (loc === 'DOT') {
             if (!req.poi) continue;
             const pt = obj.metric.parts[0]?.[0];
@@ -157,6 +191,17 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
         }
 
         if (loc === 'TIT') continue; // подписи-тексты — отдельный поток (см. POI)
+
+        // Наборная линия (158): знаки 149 вдоль метрики через шаг секций (Таблица 43).
+        // Линейные секции (128) рисуем штрихом, интервалы (127) — пропуском.
+        if (loc === 'LIN' && req.sections[obj.classCode]) {
+            const dashCode = obj.classCode;
+            const secs = req.sections[dashCode];
+            for (const part of obj.metric.parts) {
+                placeAlongLine(part, doc, req.transform, secs, vectors, dashCode);
+            }
+            continue;
+        }
 
         // LIN / VEC / PAT — линии
         const color = style.line ?? style.stroke;
@@ -196,7 +241,72 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
     }
     lines.sort((a, b) => a.order - b.order);
 
-    return { type: 'built', id: req.id, fills, lines, points, count: doc.objects.length };
+    return { type: 'built', id: req.id, fills, lines, points, vectors, count: doc.objects.length };
+}
+
+/**
+ * Раскладывает секции наборной линии вдоль метрики: секции идут последовательно и повторяются
+ * до конца метрики (Таблица 43). Знак 149 секции ставится в середину её отрезка, направление —
+ * по касательной метрики. Длины секций и метрики — в мкм листа (как у координат объекта).
+ */
+function placeAlongLine(
+    pts: number[][],
+    doc: SxfDocument,
+    t: SxfTransform,
+    secs: SecTemplate[],
+    out: VectorItem[],
+    classCode: number,
+): void {
+    if (secs.length === 0 || pts.length < 2) return;
+    // Суммарная длина одного набора секций — период повторения.
+    const period = secs.reduce((s, x) => s + x.length, 0);
+    if (period <= 0) return;
+
+    let carry = 0;   // сколько осталось от текущей секции на следующем отрезке метрики
+    let secIdx = 0;  // текущая секция набора
+    let pos = 0;     // позиция внутри секции (мкм)
+    let pa = toWorld(t, doc, pts[0]);
+    for (let i = 1; i < pts.length; i++) {
+        const pb = toWorld(t, doc, pts[i]);
+        const dx = pb[0] - pa[0], dz = pb[1] - pa[1];
+        const segLen = Math.hypot(dx, dz);
+        if (segLen <= 0) { pa = pb; continue; }
+        const angle = Math.atan2(dz, dx);
+        let s = 0; // пройденная длина отрезка
+        while (s < segLen) {
+            const sec = secs[secIdx];
+            const remainSec = sec.length - pos;
+            const step = Math.min(remainSec, segLen - s);
+            if (sec.symbol && step > 0) {
+                // Знак — в середине отрезка секции, направление — касательная.
+                const mid = s + step / 2;
+                out.push({
+                    x: pa[0] + (dx / segLen) * mid,
+                    z: pa[1] + (dz / segLen) * mid,
+                    angle,
+                    classCode: sec.symbolCode ?? classCode,
+                });
+            }
+            s += step;
+            pos += step;
+            if (pos >= sec.length - 1e-9) {
+                pos = 0;
+                secIdx = (secIdx + 1) % secs.length;
+            }
+        }
+        pa = pb;
+    }
+    void carry; // зарезервировано под перенос секции между объектами
+    void period;
+}
+
+/** Секция наборной линии, подготовленная для воркера: длина (мкм) и, для знака 149, код знака. */
+export interface SecTemplate {
+    length: number;
+    /** Секция несёт векторный знак (149), иначе — пустой интервал/штрих. */
+    symbol: boolean;
+    /** Код класса, которым рисуется знак секции (то же, что у линии). */
+    symbolCode?: number;
 }
 
 function addFill(

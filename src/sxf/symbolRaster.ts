@@ -85,7 +85,7 @@ export function rasterizeVectorSymbol(key: string, sym: RscVectorSymbol): HTMLCa
     canvas.style.height = cssPx + 'px';
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        // Масштаб: микроны → пиксели так, чтобы габарит вписался в ~90% квадрата.
+        // Масштаб: микроны → пиксели так, чтобы габарит вписался в ~90% квадрата (как было до правки).
         const extent = symbolExtent(sym);
         const scale = (px * 0.45) / extent;
         ctx.clearRect(0, 0, px, px);

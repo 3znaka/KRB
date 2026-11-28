@@ -56,10 +56,32 @@ export interface RscRasterSymbol {
 
 export type RscSymbol = RscVectorSymbol | RscRasterSymbol;
 
+/**
+ * Секция наборной линии (тип 158, Таблица 43). Секции идут подряд: длина(4) | номер примитива(4) |
+ * длина отрезка(4) | параметры (len − 12). Секция 149 несёт векторный знак, 127 — пустой интервал,
+ * 128 — линия.
+ */
+export interface RscDashSection {
+    /** Номер примитива: 128 — линия, 127 — пустой интервал, 149 — векторный знак. */
+    prim: number;
+    /** Длина отрезка, занимаемого секцией, мкм. */
+    length: number;
+    /** Перо линии (для 128) или цвет/толщина. */
+    pen?: RscSymbolPen;
+    /** Векторный знак, вложенный в секцию (для 149). */
+    symbol?: RscVectorSymbol;
+}
+
 export interface RscStyle {
     primitive: string | number;
     /** Знак точечного объекта (тип 149 или 143), если есть. */
     symbol?: RscSymbol;
+    /** Секции наборной линии 158 (лесополосы и т. п.). */
+    sections?: RscDashSection[];
+    /** Завершающая секция набора (порядковый номер с 1). */
+    sectionsEnd?: number;
+    /** Максимальная толщина секций, мкм. */
+    sectionsMaxWidth?: number;
     color?: RscColor;
     fillColor?: RscColor;
     width?: number;
@@ -126,6 +148,11 @@ export interface RscClassifier {
     palette: RscRgb[];
     objects: RscObject[];
     objectByCode: Map<number, RscObject>;
+    /**
+     * Все варианты кода с векторным знаком (149): один код классификатора может иметь несколько
+     * записей (idCode), из них выводится одиночный векторный объект листа (VEC).
+     */
+    vectorByCode: Map<number, RscObject>;
     layers: RscLayer[];
     semantics: RscSemantic[];
     semanticByCode: Map<number, RscSemantic>;
@@ -269,6 +296,35 @@ function parseFill147(dv: DataView, off: number, palette: RscRgb[] | null): { fi
     return out;
 }
 
+/**
+ * Наборная штриховая линия (158, Таблица 43). Параметры: N1 | число секций(4) | завершающая(4) |
+ * макс. толщина(4) | резерв(4) | далее секции. prm — начало параметров записи.
+ */
+export function parseDashSections(dv: DataView, b: Uint8Array, prm: number, palette: RscRgb[] | null): { sections: RscDashSection[]; end: number; maxWidth: number } {
+    const u32 = (o: number) => dv.getUint32(o, true);
+    const nSec = u32(prm + 4);
+    const sections: RscDashSection[] = [];
+    let s = prm + 20;
+    const end = Math.min(b.length, prm + u32(prm));
+    for (let k = 0; k < nSec && k < 64 && s + 12 <= end; k++) {
+        const len = u32(s);
+        if (len < 12 || s + len > end) break;
+        const prim = u32(s + 4);
+        const seg = u32(s + 8);
+        const sec: RscDashSection = { prim, length: seg };
+        if (prim === 128) {
+            // Линия: цвет и толщина (мкм) — как у записи линии.
+            sec.pen = { kind: 128, color: colorFrom(u32(s + 12), palette), width: u32(s + 16) };
+        } else if (prim === 149) {
+            // Векторный знак: параметры знака начинаются с s+12 (Таблица 34).
+            try { sec.symbol = parseVectorSymbol(dv, b, s + 12, palette); } catch { /* пропуск */ }
+        }
+        sections.push(sec);
+        s += len;
+    }
+    return { sections, end: u32(prm + 8), maxWidth: u32(prm + 12) };
+}
+
 /** Разбор классификатора RSC целиком. */
 export function parseRsc(buffer: ArrayBuffer): RscClassifier {
     const dv = new DataView(buffer);
@@ -345,6 +401,8 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
         if (!objByCode.has(rec.code)) objByCode.set(rec.code, rec);
         o += L;
     }
+    // Векторные варианты (с знаком 149) — по коду, без потери вариантов с одинаковым кодом.
+    const vecByCode = new Map<number, RscObject>();
 
     // Таблица PAR: стили по внутреннему коду объекта
     const styleByInternal = new Map<number, RscStyle>();
@@ -391,6 +449,14 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
             } else if (fn === 143) {
                 // Растровый точечный знак 32×32 (Таблица 30).
                 try { style.symbol = parseRasterSymbol(dv, b, prm, palette); } catch { /* пропуск */ }
+            } else if (fn === 158) {
+                // Наборная линия (Таблица 43): секции штрихов, пробелов и знаков по метрике.
+                try {
+                    const d = parseDashSections(dv, b, prm, palette);
+                    style.sections = d.sections;
+                    style.sectionsEnd = d.end;
+                    style.sectionsMaxWidth = d.maxWidth;
+                } catch { /* пропуск */ }
             }
             const prev = styleByInternal.get(internal);
             if (!prev) styleByInternal.set(internal, style);
@@ -399,6 +465,12 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
         }
     }
     for (const obj of objects) obj.style = styleByInternal.get(obj.internalId) ?? null;
+    for (const obj of objects) {
+        // Только векторные варианты (LOC = VEC): точечный знак того же кода (DOT) сюда не попадает.
+        if (obj.localization === 'VEC' && obj.style?.symbol?.kind === 'vector' && !vecByCode.has(obj.code)) {
+            vecByCode.set(obj.code, obj);
+        }
+    }
 
     // Слои (Таблица 11)
     const layers: RscLayer[] = [];
@@ -439,6 +511,7 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
         palette,
         objects,
         objectByCode: objByCode,
+        vectorByCode: vecByCode,
         layers,
         semantics,
         semanticByCode: new Map(semantics.map(x => [x.code, x])),

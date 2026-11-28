@@ -231,6 +231,14 @@ export class Sxf {
     _hatchMaterials = [];
     /** Все POI листа. В textManager попадают только выбранные бюджетом. */
     _points = [];
+    /** Векторные знаки (149) и их подписи в textManager. */
+    _vectors = [];
+    _vectorLabels = [];
+    _vectorByIndex = new Map();
+    /** Canvas знака по индексу: нужен для пересчёта поворота при смене pitch/bearing. */
+    _vectorCanvas = new Map();
+    _lastVectorMs = 0;
+    _lastVectorSync = { x: NaN, z: NaN, wx: NaN, wz: NaN, zoom: NaN };
     /** Активные подписи: индекс POI → label. */
     _activePoi = new Map();
     _lastSyncMs = 0;
@@ -444,6 +452,36 @@ export class Sxf {
             worker.postMessage(req, transfer);
         });
     }
+    /** Коды классов, у которых в классификаторе есть векторный знак (149). */
+    _symbolClasses(doc) {
+        const out = {};
+        if (!this.classifier)
+            return out;
+        for (const o of doc.objects) {
+            // Векторный знак — из варианта кода с знаком 149 (у одного кода бывает несколько записей).
+            if (this.classifier.vectorByCode.has(o.classCode))
+                out[o.classCode] = true;
+        }
+        return out;
+    }
+    /** Наборные линии (158) по classCode: секции, знак секции — из классификатора. */
+    _sectionClasses(doc) {
+        const out = {};
+        if (!this.classifier)
+            return out;
+        for (const o of doc.objects) {
+            const style = this.classifier.objectByCode.get(o.classCode)?.style;
+            const secs = style?.sections;
+            if (!secs || secs.length === 0 || out[o.classCode])
+                continue;
+            out[o.classCode] = secs.map(s => ({
+                length: s.length,
+                symbol: s.prim === 149 && !!s.symbol,
+                symbolCode: o.classCode,
+            }));
+        }
+        return out;
+    }
     /** Стили по classCode: тема ← слой ← код ← пользовательские (сворачиваем на главном потоке). */
     _styleMap(doc) {
         const out = {};
@@ -499,6 +537,8 @@ export class Sxf {
             transform,
             styles: this._styleMap(doc),
             defaultStyle: { ...this._theme.defaultStyle },
+            symbols: this._symbolClasses(doc),
+            sections: this._sectionClasses(doc),
             poi: this.poiEnabled,
             includeLayers: this._includeLayers,
             excludeLayers: this._excludeLayers,
@@ -523,7 +563,115 @@ export class Sxf {
         // (слой, затем убывание площади). Одинаковый renderOrder у разных материалов даёт случайный порядок.
         res.fills.forEach((f, i) => jobs.push(() => this._addFillBatch(group, f, i)));
         res.lines.forEach((l, i) => jobs.push(() => this._addLineBatch(group, l, res.fills.length + i)));
-        this._scheduleChunks(jobs, chunk, () => this._addPoiChunked(res.points));
+        this._scheduleChunks(jobs, chunk, () => {
+            this._addVectorSymbols(res.vectors);
+            this._addPoiChunked(res.points);
+        });
+    }
+    /**
+     * Векторные знаки (149): внемасштабные, со своим направлением. Сохраняем весь список,
+     * в textManager попадают выбранные бюджетом (как POI). Размер и направление — из классификатора.
+     */
+    _addVectorSymbols(items) {
+        this._releaseVectors();
+        this._vectors = this.poiEnabled ? items : [];
+        this._lastVectorSync = { x: NaN, z: NaN, wx: NaN, wz: NaN, zoom: NaN };
+        this._syncVectorBudget(true);
+    }
+    /**
+     * Бюджет векторных знаков: только видимые в экране (с буфером), ближе к центру — приоритетнее,
+     * не больше POI_MAX_LABELS. Пересчитывается при движении камеры — иначе знаки за экраном
+     * забирают бюджет, и видимые пропадают.
+     */
+    _syncVectorBudget(force = false) {
+        const map = this._map;
+        const tm = map?.textManager;
+        if (!tm || !this._vectors.length)
+            return;
+        const now = performance.now();
+        const cam = map.camera;
+        const pos = cam.position;
+        const wg = map.worldGroup.position;
+        const zoom = map.currentDiscreteZoom ?? 0;
+        const last = this._lastVectorSync;
+        const moved = !Number.isFinite(last.x) ||
+            Math.abs(pos.x - last.x) > 1 || Math.abs(pos.z - last.z) > 1 ||
+            Math.abs(wg.x - last.wx) > 1 || Math.abs(wg.z - last.wz) > 1 || zoom !== last.zoom;
+        if (!force && (!moved || now - this._lastVectorMs < POI_SYNC_INTERVAL_MS))
+            return;
+        this._lastVectorMs = now;
+        this._lastVectorSync = { x: pos.x, z: pos.z, wx: wg.x, wz: wg.z, zoom };
+        const rect = map.renderer.domElement.getBoundingClientRect();
+        const W = rect.width, H = rect.height;
+        const cx = W / 2, cy = H / 2;
+        const cands = [];
+        const v = map.getVec3();
+        for (let i = 0; i < this._vectors.length; i++) {
+            const it = this._vectors[i];
+            v.set(it.x, 0, it.z).add(map.worldGroup.position);
+            const vCam = map.getVec3().copy(v).applyMatrix4(cam.matrixWorldInverse);
+            if (vCam.z >= -cam.near)
+                continue;
+            v.project(cam);
+            const sx = (v.x * 0.5 + 0.5) * W;
+            const sy = (-v.y * 0.5 + 0.5) * H;
+            if (sx < -POI_CULL_MARGIN_PX || sx > W + POI_CULL_MARGIN_PX ||
+                sy < -POI_CULL_MARGIN_PX || sy > H + POI_CULL_MARGIN_PX)
+                continue;
+            cands.push({ i, d2: (sx - cx) ** 2 + (sy - cy) ** 2 });
+        }
+        cands.sort((a, b) => a.d2 - b.d2);
+        const chosen = new Set(cands.slice(0, POI_MAX_LABELS).map(c => c.i));
+        for (const [i, label] of this._vectorByIndex) {
+            if (!chosen.has(i)) {
+                tm.removeLabel(label);
+                this._vectorByIndex.delete(i);
+                this._vectorCanvas.delete(i);
+            }
+        }
+        for (const i of chosen) {
+            if (!this._vectorByIndex.has(i))
+                this._vectorByIndex.set(i, this._registerVector(this._vectors[i], i));
+        }
+        // Поворот подписей пересчитываем на каждом обновлении: при pitch/bearing экранное направление меняется.
+        for (const [i, canvas] of this._vectorCanvas) {
+            canvas.style.transform = `rotate(${(this._screenAngle(this._vectors[i]) * 180) / Math.PI}deg)`;
+        }
+        this._vectorLabels = [...this._vectorByIndex.values()];
+    }
+    /**
+     * Экранный угол направления знака: направление в плоскости листа проецируется на экран с учётом
+     * bearing (поворот карты) и pitch (наклон камеры). Направление от точки к точке задаётся вектором
+     * (cos a, sin a) в мире; на экране его ориентация зависит от поворота камеры.
+     */
+    _screenAngle(v) {
+        const map = this._map;
+        const cam = map.camera;
+        const wg = map.worldGroup.position;
+        // Точка знака и точка чуть впереди по направлению (в мире), обе → экран.
+        const step = 1;
+        const p0 = map.getVec3().set(v.x, 0, v.z).add(wg).project(cam);
+        const p1 = map.getVec3().set(v.x + Math.cos(v.angle) * step, 0, v.z + Math.sin(v.angle) * step).add(wg).project(cam);
+        const rect = map.renderer.domElement.getBoundingClientRect();
+        const dx = (p1.x - p0.x) * rect.width / 2;
+        // Экранная ось Y вниз, поэтому инвертируем знак.
+        const dy = -(p1.y - p0.y) * rect.height / 2;
+        return Math.atan2(dy, dx);
+    }
+    /** Подпись-знак: canvas из классификатора, ориентация — CSS-поворот по экранному направлению. */
+    _registerVector(v, idx) {
+        const canvas = this._symbolCanvas(v.classCode);
+        if (canvas) {
+            canvas.style.transform = `rotate(${(this._screenAngle(v) * 180) / Math.PI}deg)`;
+            this._vectorCanvas.set(idx, canvas);
+        }
+        const src = new SxfPoiLabelSource(this._map, v.x, v.z, '', {
+            iconName: null,
+            sprite: null,
+            symbolCanvas: canvas,
+            visible: true,
+        });
+        return this._map.textManager.addLabel(src, `sxf:${this._rootGroup.uuid}:v${idx}`, this);
     }
     _scheduleChunks(jobs, perFrame, done) {
         this._cancelBuild();
@@ -765,7 +913,8 @@ export class Sxf {
     }
     /** Векторный знак классификатора для classCode, растеризованный в canvas (или null). */
     _symbolCanvas(classCode) {
-        const entry = this.classifier?.objectByCode.get(classCode);
+        // Для векторного знака берём вариант с знаком 149; иначе — основную запись кода (точечные знаки).
+        const entry = this.classifier?.vectorByCode.get(classCode) ?? this.classifier?.objectByCode.get(classCode);
         const sym = entry?.style?.symbol;
         if (!sym || sym.kind !== 'vector' || sym.fragments.length === 0)
             return null;
@@ -787,6 +936,16 @@ export class Sxf {
                 tm.removeLabel(label);
         this._activePoi.clear();
     }
+    /** Снять подписи векторных знаков (список и данные сохраняются до пересборки). */
+    _releaseVectors() {
+        const tm = this._map?.textManager;
+        if (tm)
+            for (const label of this._vectorByIndex.values())
+                tm.removeLabel(label);
+        this._vectorByIndex.clear();
+        this._vectorCanvas.clear();
+        this._vectorLabels = [];
+    }
     // ------------------------------------------------------------------
     // Очистка
     // ------------------------------------------------------------------
@@ -803,6 +962,7 @@ export class Sxf {
     }
     _removeLabels() {
         this._releaseAllPoi();
+        this._releaseVectors();
         this._labelSources = [];
     }
     // ------------------------------------------------------------------
@@ -820,8 +980,10 @@ export class Sxf {
                 this._removeLabels();
         }
         // Бюджет подписей: пересчёт при движении камеры (с троттлингом внутри).
-        if (show)
+        if (show) {
             this._syncPoiBudget();
+            this._syncVectorBudget();
+        }
     }
 }
 // ----------------------------------------------------------------------

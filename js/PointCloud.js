@@ -1,19 +1,19 @@
 /**
- * PointCloud — набор точек (в т.ч. одна точка) на карте.
+ * PointCloud вЂ” РЅР°Р±РѕСЂ С‚РѕС‡РµРє (РІ С‚.С‡. РѕРґРЅР° С‚РѕС‡РєР°) РЅР° РєР°СЂС‚Рµ.
  *
- * Рендерится одним `THREE.Points` + `BufferGeometry`: один draw call на
- * весь набор, независимо от числа точек. Для каждой точки можно задать
- * позицию, цвет, размер и форму. Размер и форма выводятся в шейдере —
- * стандартный `PointsMaterial` умеет только глобальный размер и не умеет
- * форму, поэтому здесь свой `ShaderMaterial`.
+ * Р РµРЅРґРµСЂРёС‚СЃСЏ РѕРґРЅРёРј `THREE.Points` + `BufferGeometry`: РѕРґРёРЅ draw call РЅР°
+ * РІРµСЃСЊ РЅР°Р±РѕСЂ, РЅРµР·Р°РІРёСЃРёРјРѕ РѕС‚ С‡РёСЃР»Р° С‚РѕС‡РµРє. Р”Р»СЏ РєР°Р¶РґРѕР№ С‚РѕС‡РєРё РјРѕР¶РЅРѕ Р·Р°РґР°С‚СЊ
+ * РїРѕР·РёС†РёСЋ, С†РІРµС‚, СЂР°Р·РјРµСЂ Рё С„РѕСЂРјСѓ. Р Р°Р·РјРµСЂ Рё С„РѕСЂРјР° РІС‹РІРѕРґСЏС‚СЃСЏ РІ С€РµР№РґРµСЂРµ вЂ”
+ * СЃС‚Р°РЅРґР°СЂС‚РЅС‹Р№ `PointsMaterial` СѓРјРµРµС‚ С‚РѕР»СЊРєРѕ РіР»РѕР±Р°Р»СЊРЅС‹Р№ СЂР°Р·РјРµСЂ Рё РЅРµ СѓРјРµРµС‚
+ * С„РѕСЂРјСѓ, РїРѕСЌС‚РѕРјСѓ Р·РґРµСЃСЊ СЃРІРѕР№ `ShaderMaterial`.
  *
- * Наследует SpatialObject: zoom bounds, видимость, tooltip, подпись,
- * altitude и TextManager-контракт — из базового класса.
+ * РќР°СЃР»РµРґСѓРµС‚ SpatialObject: zoom bounds, РІРёРґРёРјРѕСЃС‚СЊ, tooltip, РїРѕРґРїРёСЃСЊ,
+ * altitude Рё TextManager-РєРѕРЅС‚СЂР°РєС‚ вЂ” РёР· Р±Р°Р·РѕРІРѕРіРѕ РєР»Р°СЃСЃР°.
  *
- * Геометрия смещена относительно локального origin (среднее точек в
- * плоских координатах карты), чтобы Float32 не терял точность на больших
- * мировых координатах. Положение origin в сцене пересчитывается каждый
- * кадр через `projectSurfacePoint`, как у Marker3D.
+ * Р“РµРѕРјРµС‚СЂРёСЏ СЃРјРµС‰РµРЅР° РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ Р»РѕРєР°Р»СЊРЅРѕРіРѕ origin (СЃСЂРµРґРЅРµРµ С‚РѕС‡РµРє РІ
+ * РїР»РѕСЃРєРёС… РєРѕРѕСЂРґРёРЅР°С‚Р°С… РєР°СЂС‚С‹), С‡С‚РѕР±С‹ Float32 РЅРµ С‚РµСЂСЏР» С‚РѕС‡РЅРѕСЃС‚СЊ РЅР° Р±РѕР»СЊС€РёС…
+ * РјРёСЂРѕРІС‹С… РєРѕРѕСЂРґРёРЅР°С‚Р°С…. РџРѕР»РѕР¶РµРЅРёРµ origin РІ СЃС†РµРЅРµ РїРµСЂРµСЃС‡РёС‚С‹РІР°РµС‚СЃСЏ РєР°Р¶РґС‹Р№
+ * РєР°РґСЂ С‡РµСЂРµР· `projectSurfacePoint`, РєР°Рє Сѓ Marker3D.
  *
  * @module PointCloud
  */
@@ -23,7 +23,7 @@ import { SpatialObject } from './SpatialObject.js';
 import { PointCloudLOD } from './PointCloudLOD.js';
 import { createPointCountWorker } from './PointCloudWorker.js';
 // =====================================================================
-// Константы и шейдер
+// РљРѕРЅСЃС‚Р°РЅС‚С‹ Рё С€РµР№РґРµСЂ
 // =====================================================================
 const SHAPE_CODE = {
     circle: 0,
@@ -34,9 +34,9 @@ const SHAPE_CODE = {
 };
 const POINT_RENDER_ORDER = 1000;
 /**
- * Вершинный шейдер. `size` и `shape` — per-vertex атрибуты.
- * `gl_PointSize` задаёт квадрат, в котором рисуется фигура; фигура
- * вычисляется в фрагментном шейдере по `gl_PointCoord`.
+ * Р’РµСЂС€РёРЅРЅС‹Р№ С€РµР№РґРµСЂ. `size` Рё `shape` вЂ” per-vertex Р°С‚СЂРёР±СѓС‚С‹.
+ * `gl_PointSize` Р·Р°РґР°С‘С‚ РєРІР°РґСЂР°С‚, РІ РєРѕС‚РѕСЂРѕРј СЂРёСЃСѓРµС‚СЃСЏ С„РёРіСѓСЂР°; С„РёРіСѓСЂР°
+ * РІС‹С‡РёСЃР»СЏРµС‚СЃСЏ РІ С„СЂР°РіРјРµРЅС‚РЅРѕРј С€РµР№РґРµСЂРµ РїРѕ `gl_PointCoord`.
  */
 const VERTEX_SHADER = /* glsl */ `
     attribute float size;
@@ -57,12 +57,12 @@ const VERTEX_SHADER = /* glsl */ `
     }
 `;
 /**
- * Фрагментный шейдер.
+ * Р¤СЂР°РіРјРµРЅС‚РЅС‹Р№ С€РµР№РґРµСЂ.
  *
- * Расстояние d до контура фигуры в координатах [-0.5..0.5] (отрицательно
- * внутри). Заливка — по d <= 0 со сглаживанием на ~1 px. Окантовка —
- * кольцо внутри контура шириной strokeWidth (px), переведённое в
- * координаты фигуры делением на vSize.
+ * Р Р°СЃСЃС‚РѕСЏРЅРёРµ d РґРѕ РєРѕРЅС‚СѓСЂР° С„РёРіСѓСЂС‹ РІ РєРѕРѕСЂРґРёРЅР°С‚Р°С… [-0.5..0.5] (РѕС‚СЂРёС†Р°С‚РµР»СЊРЅРѕ
+ * РІРЅСѓС‚СЂРё). Р—Р°Р»РёРІРєР° вЂ” РїРѕ d <= 0 СЃРѕ СЃРіР»Р°Р¶РёРІР°РЅРёРµРј РЅР° ~1 px. РћРєР°РЅС‚РѕРІРєР° вЂ”
+ * РєРѕР»СЊС†Рѕ РІРЅСѓС‚СЂРё РєРѕРЅС‚СѓСЂР° С€РёСЂРёРЅРѕР№ strokeWidth (px), РїРµСЂРµРІРµРґС‘РЅРЅРѕРµ РІ
+ * РєРѕРѕСЂРґРёРЅР°С‚С‹ С„РёРіСѓСЂС‹ РґРµР»РµРЅРёРµРј РЅР° vSize.
  */
 const FRAGMENT_SHADER = /* glsl */ `
     uniform float opacity;
@@ -84,10 +84,10 @@ const FRAGMENT_SHADER = /* glsl */ `
             // diamond
             return abs(p.x) + abs(p.y) - 0.5;
         } else if (shape < 3.5) {
-            // triangle, вершина вверх; отступ от центра подобран под вписанный круг
+            // triangle, РІРµСЂС€РёРЅР° РІРІРµСЂС…; РѕС‚СЃС‚СѓРї РѕС‚ С†РµРЅС‚СЂР° РїРѕРґРѕР±СЂР°РЅ РїРѕРґ РІРїРёСЃР°РЅРЅС‹Р№ РєСЂСѓРі
             return max(abs(p.x) * 1.732 + p.y, -2.0 * p.y) * 0.5 - 0.25;
         } else {
-            // cross: объединение двух полос
+            // cross: РѕР±СЉРµРґРёРЅРµРЅРёРµ РґРІСѓС… РїРѕР»РѕСЃ
             vec2 a = abs(p);
             float bar = 0.16;
             float horiz = max(a.x - 0.5, a.y - bar);
@@ -100,12 +100,12 @@ const FRAGMENT_SHADER = /* glsl */ `
         vec2 p = gl_PointCoord - vec2(0.5);
         float d = shapeDistance(p, vShape);
 
-        // Ширина сглаживания — примерно один пиксель в координатах фигуры.
+        // РЁРёСЂРёРЅР° СЃРіР»Р°Р¶РёРІР°РЅРёСЏ вЂ” РїСЂРёРјРµСЂРЅРѕ РѕРґРёРЅ РїРёРєСЃРµР»СЊ РІ РєРѕРѕСЂРґРёРЅР°С‚Р°С… С„РёРіСѓСЂС‹.
         float aa = 1.0 / max(vSize, 1.0);
         float coverage = 1.0 - smoothstep(-aa, aa, d);
         if (coverage <= 0.0) discard;
 
-        // Окантовка: зона [-w, 0] внутри контура.
+        // РћРєР°РЅС‚РѕРІРєР°: Р·РѕРЅР° [-w, 0] РІРЅСѓС‚СЂРё РєРѕРЅС‚СѓСЂР°.
         float w = strokeWidth / max(vSize, 1.0);
         float inStroke = 0.0;
         if (w > 0.0) {
@@ -120,11 +120,11 @@ const FRAGMENT_SHADER = /* glsl */ `
 // PointCloud
 // =====================================================================
 export class PointCloud extends SpatialObject {
-    // ── Данные ──
+    // в”Ђв”Ђ Р”Р°РЅРЅС‹Рµ в”Ђв”Ђ
     _positions;
     _crsCode;
     _crs = null;
-    // ── Стиль ──
+    // в”Ђв”Ђ РЎС‚РёР»СЊ в”Ђв”Ђ
     _color;
     _colors;
     _size;
@@ -138,37 +138,38 @@ export class PointCloud extends SpatialObject {
     _depthWrite;
     _altitudeMode;
     _mode;
-    // ── Геометрия в плоских координатах карты ──
-    /** Плоские координаты точек карты [x, z] (после project). */
+    // в”Ђв”Ђ Р“РµРѕРјРµС‚СЂРёСЏ РІ РїР»РѕСЃРєРёС… РєРѕРѕСЂРґРёРЅР°С‚Р°С… РєР°СЂС‚С‹ в”Ђв”Ђ
+    /** РџР»РѕСЃРєРёРµ РєРѕРѕСЂРґРёРЅР°С‚С‹ С‚РѕС‡РµРє РєР°СЂС‚С‹ [x, z] (РїРѕСЃР»Рµ project). */
     _planar = [];
-    /** Высоты узлов (3-я координата позиции / h над эллипсоидом для ECEF). */
+    /** Р’С‹СЃРѕС‚С‹ СѓР·Р»РѕРІ (3-СЏ РєРѕРѕСЂРґРёРЅР°С‚Р° РїРѕР·РёС†РёРё / h РЅР°Рґ СЌР»Р»РёРїСЃРѕРёРґРѕРј РґР»СЏ ECEF). */
     _nodeHeights = [];
-    /** lon/lat точек — нужны глобусу; null, если не переводятся. */
+    /** lon/lat С‚РѕС‡РµРє вЂ” РЅСѓР¶РЅС‹ РіР»РѕР±СѓСЃСѓ; null, РµСЃР»Рё РЅРµ РїРµСЂРµРІРѕРґСЏС‚СЃСЏ. */
     _lonLat = [];
-    /** Локальный origin в плоских координатах карты (среднее точек). */
+    /** Р›РѕРєР°Р»СЊРЅС‹Р№ origin РІ РїР»РѕСЃРєРёС… РєРѕРѕСЂРґРёРЅР°С‚Р°С… РєР°СЂС‚С‹ (СЃСЂРµРґРЅРµРµ С‚РѕС‡РµРє). */
     _origin = [0, 0];
-    // ── Временные объекты ──
+    // в”Ђв”Ђ Р’СЂРµРјРµРЅРЅС‹Рµ РѕР±СЉРµРєС‚С‹ в”Ђв”Ђ
     _worldCenter = new THREE.Vector3();
     _tmpVec = new THREE.Vector3();
     _tmpVec2 = new THREE.Vector3();
-    // ── 3D-объекты ──
+    // в”Ђв”Ђ 3D-РѕР±СЉРµРєС‚С‹ в”Ђв”Ђ
     _points = null;
     _geometry = null;
     _material = null;
-    // ── LOD ──
-    /** Пороговое число точек, с которого включается прореживание. */
+    // в”Ђв”Ђ LOD в”Ђв”Ђ
+    /** РџРѕСЂРѕРіРѕРІРѕРµ С‡РёСЃР»Рѕ С‚РѕС‡РµРє, СЃ РєРѕС‚РѕСЂРѕРіРѕ РІРєР»СЋС‡Р°РµС‚СЃСЏ РїСЂРѕСЂРµР¶РёРІР°РЅРёРµ. */
     static LOD_MIN_POINTS = 50000;
-    /** Макс. число точек, отрисовываемых за кадр (после прореживания). */
+    /** РњР°РєСЃ. С‡РёСЃР»Рѕ С‚РѕС‡РµРє, РѕС‚СЂРёСЃРѕРІС‹РІР°РµРјС‹С… Р·Р° РєР°РґСЂ (РїРѕСЃР»Рµ РїСЂРѕСЂРµР¶РёРІР°РЅРёСЏ). */
     _lodBudget = 800000;
     _lod = null;
     _minH = 0;
     _maxH = 0;
-    /** Мировая Y самой низкой точки облака (обновляется в _update). */
+    /** РњРёСЂРѕРІР°СЏ Y СЃР°РјРѕР№ РЅРёР·РєРѕР№ С‚РѕС‡РєРё РѕР±Р»Р°РєР° (РѕР±РЅРѕРІР»СЏРµС‚СЃСЏ РІ _update). */
     _worldBaseY = 0;
     _tmpPV = new THREE.Matrix4();
     _tmpFrustum = new THREE.Frustum();
     _tmpBox = new THREE.Box3();
-    // ── Интерактив ──
+    _tmpSphere = new THREE.Sphere();
+    // в”Ђв”Ђ РРЅС‚РµСЂР°РєС‚РёРІ в”Ђв”Ђ
     _unregisterInteraction = null;
     constructor(options) {
         super();
@@ -176,8 +177,8 @@ export class PointCloud extends SpatialObject {
             this.setZoomInterpolations(options.zoomInterpolate);
         this._properties = options.properties ?? {};
         this._userData = options.userData ?? {};
-        // Пустой набор допустим: облако может получить точки позже (setPositions),
-        // например, после асинхронной загрузки файла (см. LAS).
+        // РџСѓСЃС‚РѕР№ РЅР°Р±РѕСЂ РґРѕРїСѓСЃС‚РёРј: РѕР±Р»Р°РєРѕ РјРѕР¶РµС‚ РїРѕР»СѓС‡РёС‚СЊ С‚РѕС‡РєРё РїРѕР·Р¶Рµ (setPositions),
+        // РЅР°РїСЂРёРјРµСЂ, РїРѕСЃР»Рµ Р°СЃРёРЅС…СЂРѕРЅРЅРѕР№ Р·Р°РіСЂСѓР·РєРё С„Р°Р№Р»Р° (СЃРј. LAS).
         if (!options.positions) {
             throw new Error('PointCloud: options.positions required (may be empty)');
         }
@@ -204,8 +205,8 @@ export class PointCloud extends SpatialObject {
         this._strokeWidth = Math.max(0, options.strokeWidth ?? 0);
         this._depthTest = options.depthTest ?? true;
         this._depthWrite = options.depthWrite ?? true;
-        // Режим по умолчанию выбирается при присоединении к карте: clampToGround,
-        // если на карте нет elevation, иначе absolute (см. _resolveAltitudeMode).
+        // Р РµР¶РёРј РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІС‹Р±РёСЂР°РµС‚СЃСЏ РїСЂРё РїСЂРёСЃРѕРµРґРёРЅРµРЅРёРё Рє РєР°СЂС‚Рµ: clampToGround,
+        // РµСЃР»Рё РЅР° РєР°СЂС‚Рµ РЅРµС‚ elevation, РёРЅР°С‡Рµ absolute (СЃРј. _resolveAltitudeMode).
         this._altitudeModeExplicit = options.altitudeMode !== undefined;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
         this._mode = options.mode ?? 'shaped';
@@ -227,7 +228,7 @@ export class PointCloud extends SpatialObject {
         this._onHover = options.onHover ?? null;
     }
     // =================================================================
-    // Хуки SpatialObject
+    // РҐСѓРєРё SpatialObject
     // =================================================================
     _onAttached(map) {
         this._resolveAltitudeMode(map);
@@ -242,7 +243,7 @@ export class PointCloud extends SpatialObject {
         }
         this._points = new THREE.Points(this._geometry, this._material);
         this._points.renderOrder = POINT_RENDER_ORDER;
-        this._points.frustumCulled = false; // отсечение делаем сами через _update
+        this._points.frustumCulled = false; // РѕС‚СЃРµС‡РµРЅРёРµ РґРµР»Р°РµРј СЃР°РјРё С‡РµСЂРµР· _update
         map.worldGroup.add(this._points);
         this._registerInteraction(map);
         this._isVisible = false;
@@ -265,8 +266,8 @@ export class PointCloud extends SpatialObject {
         this._lonLat = [];
         this._lod = null;
         this._crs = null;
-        // Воркер держит позиции старой геометрии — освобождаем; при повторном
-        // _onAttached создастся заново (если exactCount включён).
+        // Р’РѕСЂРєРµСЂ РґРµСЂР¶РёС‚ РїРѕР·РёС†РёРё СЃС‚Р°СЂРѕР№ РіРµРѕРјРµС‚СЂРёРё вЂ” РѕСЃРІРѕР±РѕР¶РґР°РµРј; РїСЂРё РїРѕРІС‚РѕСЂРЅРѕРј
+        // _onAttached СЃРѕР·РґР°СЃС‚СЃСЏ Р·Р°РЅРѕРІРѕ (РµСЃР»Рё exactCount РІРєР»СЋС‡С‘РЅ).
         this._countWorker?.dispose();
         this._countWorker = null;
         this._inFrustumBusy = false;
@@ -281,11 +282,11 @@ export class PointCloud extends SpatialObject {
     }
     getLabelType() { return 'point'; }
     // =================================================================
-    // Перевод позиций в плоские координаты карты
+    // РџРµСЂРµРІРѕРґ РїРѕР·РёС†РёР№ РІ РїР»РѕСЃРєРёРµ РєРѕРѕСЂРґРёРЅР°С‚С‹ РєР°СЂС‚С‹
     // =================================================================
     /**
-     * Переводит позиции в плоские координаты карты (`map.project`) и
-     * вычисляет origin. Для глобуса дополнительно сохраняются lon/lat.
+     * РџРµСЂРµРІРѕРґРёС‚ РїРѕР·РёС†РёРё РІ РїР»РѕСЃРєРёРµ РєРѕРѕСЂРґРёРЅР°С‚С‹ РєР°СЂС‚С‹ (`map.project`) Рё
+     * РІС‹С‡РёСЃР»СЏРµС‚ origin. Р”Р»СЏ РіР»РѕР±СѓСЃР° РґРѕРїРѕР»РЅРёС‚РµР»СЊРЅРѕ СЃРѕС…СЂР°РЅСЏСЋС‚СЃСЏ lon/lat.
      */
     _computePlanar(map) {
         const n = this._positions.length;
@@ -297,12 +298,12 @@ export class PointCloud extends SpatialObject {
             const nn = this._normalizePosition(this._positions[i], this._crs);
             let x = 0, z = 0;
             if (map.globe && map.surface) {
-                // Глобус: точку кладём той же функцией, что и origin (projectSurfacePoint),
-                // иначе относительное положение точек и центра расходятся по знаку (разворот 180°).
+                // Р“Р»РѕР±СѓСЃ: С‚РѕС‡РєСѓ РєР»Р°РґС‘Рј С‚РѕР№ Р¶Рµ С„СѓРЅРєС†РёРµР№, С‡С‚Рѕ Рё origin (projectSurfacePoint),
+                // РёРЅР°С‡Рµ РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕРµ РїРѕР»РѕР¶РµРЅРёРµ С‚РѕС‡РµРє Рё С†РµРЅС‚СЂР° СЂР°СЃС…РѕРґСЏС‚СЃСЏ РїРѕ Р·РЅР°РєСѓ (СЂР°Р·РІРѕСЂРѕС‚ 180В°).
                 const ll = nn.lonLat ?? this._lonLatOf(nn);
                 const v = map.getVec3();
-                // Высоту не передаём: nodeHeight уже задаёт Y геометрии (см. _buildGeometry),
-                // иначе высота учтётся дважды.
+                // Р’С‹СЃРѕС‚Сѓ РЅРµ РїРµСЂРµРґР°С‘Рј: nodeHeight СѓР¶Рµ Р·Р°РґР°С‘С‚ Y РіРµРѕРјРµС‚СЂРёРё (СЃРј. _buildGeometry),
+                // РёРЅР°С‡Рµ РІС‹СЃРѕС‚Р° СѓС‡С‚С‘С‚СЃСЏ РґРІР°Р¶РґС‹.
                 const w = ll ? map.projectSurfacePoint(ll, 'EPSG:4326', 0, v, null) : null;
                 if (w) {
                     x = w.x;
@@ -326,19 +327,19 @@ export class PointCloud extends SpatialObject {
             sz += z;
         }
         this._origin = n > 0 ? [sx / n, sz / n] : [0, 0];
-        // Глобус: origin должен быть ТОЙ ЖЕ точкой, что и _originWorld (центр lon/lat на поверхности).
-        // Среднее мировых X/Z даёт другую точку на сфере → облако смещается на десятки метров.
+        // Р“Р»РѕР±СѓСЃ: origin РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РўРћР™ Р–Р• С‚РѕС‡РєРѕР№, С‡С‚Рѕ Рё _originWorld (С†РµРЅС‚СЂ lon/lat РЅР° РїРѕРІРµСЂС…РЅРѕСЃС‚Рё).
+        // РЎСЂРµРґРЅРµРµ РјРёСЂРѕРІС‹С… X/Z РґР°С‘С‚ РґСЂСѓРіСѓСЋ С‚РѕС‡РєСѓ РЅР° СЃС„РµСЂРµ в†’ РѕР±Р»Р°РєРѕ СЃРјРµС‰Р°РµС‚СЃСЏ РЅР° РґРµСЃСЏС‚РєРё РјРµС‚СЂРѕРІ.
         if (map.globe && map.surface) {
             const ll = this._centerLonLat();
             const o = ll ? map.projectSurfacePoint(ll, 'EPSG:4326', 0, this._tmpVec, null) : null;
             if (o) {
-                // Точки храним в мировой системе; геометрия строится как (точка − origin).
+                // РўРѕС‡РєРё С…СЂР°РЅРёРј РІ РјРёСЂРѕРІРѕР№ СЃРёСЃС‚РµРјРµ; РіРµРѕРјРµС‚СЂРёСЏ СЃС‚СЂРѕРёС‚СЃСЏ РєР°Рє (С‚РѕС‡РєР° в€’ origin).
                 this._origin = [o.x, o.z];
             }
         }
-        // Минимум высоты узлов: для clampToGround самая низкая точка облака
-        // ставится на уровень поверхности (y=0 на плоскости, эллипсоид на глобусе).
-        // Учитываем масштаб высоты точки (тот же, что в геометрии): минимум — по scaled-высотам.
+        // РњРёРЅРёРјСѓРј РІС‹СЃРѕС‚С‹ СѓР·Р»РѕРІ: РґР»СЏ clampToGround СЃР°РјР°СЏ РЅРёР·РєР°СЏ С‚РѕС‡РєР° РѕР±Р»Р°РєР°
+        // СЃС‚Р°РІРёС‚СЃСЏ РЅР° СѓСЂРѕРІРµРЅСЊ РїРѕРІРµСЂС…РЅРѕСЃС‚Рё (y=0 РЅР° РїР»РѕСЃРєРѕСЃС‚Рё, СЌР»Р»РёРїСЃРѕРёРґ РЅР° РіР»РѕР±СѓСЃРµ).
+        // РЈС‡РёС‚С‹РІР°РµРј РјР°СЃС€С‚Р°Р± РІС‹СЃРѕС‚С‹ С‚РѕС‡РєРё (С‚РѕС‚ Р¶Рµ, С‡С‚Рѕ РІ РіРµРѕРјРµС‚СЂРёРё): РјРёРЅРёРјСѓРј вЂ” РїРѕ scaled-РІС‹СЃРѕС‚Р°Рј.
         let minH = Infinity;
         for (let i = 0; i < n; i++) {
             const h = this._nodeHeights[i];
@@ -350,24 +351,24 @@ export class PointCloud extends SpatialObject {
         }
         this._minNodeHeight = Number.isFinite(minH) ? minH : 0;
     }
-    /** Минимальная высота узлов облака (над уровнем поверхности / эллипсоидом). */
+    /** РњРёРЅРёРјР°Р»СЊРЅР°СЏ РІС‹СЃРѕС‚Р° СѓР·Р»РѕРІ РѕР±Р»Р°РєР° (РЅР°Рґ СѓСЂРѕРІРЅРµРј РїРѕРІРµСЂС…РЅРѕСЃС‚Рё / СЌР»Р»РёРїСЃРѕРёРґРѕРј). */
     _minNodeHeight = 0;
-    /** true, если режим задан явно (тогда автоматический выбор его не меняет). */
+    /** true, РµСЃР»Рё СЂРµР¶РёРј Р·Р°РґР°РЅ СЏРІРЅРѕ (С‚РѕРіРґР° Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРёР№ РІС‹Р±РѕСЂ РµРіРѕ РЅРµ РјРµРЅСЏРµС‚). */
     _altitudeModeExplicit = false;
     /**
-     * Если режим не задан явно: clampToGround при отсутствии elevation на карте
-     * (плоская карта без тайлов рельефа и GeoTIFF), иначе absolute.
+     * Р•СЃР»Рё СЂРµР¶РёРј РЅРµ Р·Р°РґР°РЅ СЏРІРЅРѕ: clampToGround РїСЂРё РѕС‚СЃСѓС‚СЃС‚РІРёРё elevation РЅР° РєР°СЂС‚Рµ
+     * (РїР»РѕСЃРєР°СЏ РєР°СЂС‚Р° Р±РµР· С‚Р°Р№Р»РѕРІ СЂРµР»СЊРµС„Р° Рё GeoTIFF), РёРЅР°С‡Рµ absolute.
      */
     _resolveAltitudeMode(map) {
         if (this._altitudeModeExplicit)
             return;
         this._altitudeMode = map.hasElevation ? 'absolute' : 'clampToGround';
     }
-    /** Масштаб высоты точки i (SpatialObject._verticalScale) по её WGS-84 широте. */
+    /** РњР°СЃС€С‚Р°Р± РІС‹СЃРѕС‚С‹ С‚РѕС‡РєРё i (SpatialObject._verticalScale) РїРѕ РµС‘ WGS-84 С€РёСЂРѕС‚Рµ. */
     _pointScale(i) {
         return this._verticalScale(this._lonLat[i] ?? null);
     }
-    /** lon/lat (WGS-84) узла; null, если перевод невозможен. */
+    /** lon/lat (WGS-84) СѓР·Р»Р°; null, РµСЃР»Рё РїРµСЂРµРІРѕРґ РЅРµРІРѕР·РјРѕР¶РµРЅ. */
     _lonLatOf(nn) {
         if (nn.lonLat)
             return [nn.lonLat[0], nn.lonLat[1]];
@@ -380,14 +381,14 @@ export class PointCloud extends SpatialObject {
         return [ll[0], ll[1]];
     }
     // =================================================================
-    // Геометрия и материал
+    // Р“РµРѕРјРµС‚СЂРёСЏ Рё РјР°С‚РµСЂРёР°Р»
     // =================================================================
     /**
-     * Строит BufferGeometry и материал из текущего состояния.
+     * РЎС‚СЂРѕРёС‚ BufferGeometry Рё РјР°С‚РµСЂРёР°Р» РёР· С‚РµРєСѓС‰РµРіРѕ СЃРѕСЃС‚РѕСЏРЅРёСЏ.
      *
-     * shaped — ShaderMaterial с размером/формой/окантовкой на точку.
-     * simple — стандартный PointsMaterial: только цвет на точку и один
-     *          глобальный размер, без атрибутов size/shape и без шейдера.
+     * shaped вЂ” ShaderMaterial СЃ СЂР°Р·РјРµСЂРѕРј/С„РѕСЂРјРѕР№/РѕРєР°РЅС‚РѕРІРєРѕР№ РЅР° С‚РѕС‡РєСѓ.
+     * simple вЂ” СЃС‚Р°РЅРґР°СЂС‚РЅС‹Р№ PointsMaterial: С‚РѕР»СЊРєРѕ С†РІРµС‚ РЅР° С‚РѕС‡РєСѓ Рё РѕРґРёРЅ
+     *          РіР»РѕР±Р°Р»СЊРЅС‹Р№ СЂР°Р·РјРµСЂ, Р±РµР· Р°С‚СЂРёР±СѓС‚РѕРІ size/shape Рё Р±РµР· С€РµР№РґРµСЂР°.
      */
     _buildGeometry() {
         const n = this._planar.length;
@@ -396,9 +397,9 @@ export class PointCloud extends SpatialObject {
         const map = this._map;
         const globe = !!(map && map.globe && map.surface);
         if (globe) {
-            // Глобус: каждая точка — 3D-позиция на эллипсоиде над своей lon/lat на высоте
-            // nodeHeight·k, относительно origin (как Polygon/Polyline). Никаких X/Z-смещений
-            // на сфере: они дают сдвиг по касательной плоскости.
+            // Р“Р»РѕР±СѓСЃ: РєР°Р¶РґР°СЏ С‚РѕС‡РєР° вЂ” 3D-РїРѕР·РёС†РёСЏ РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ РЅР°Рґ СЃРІРѕРµР№ lon/lat РЅР° РІС‹СЃРѕС‚Рµ
+            // nodeHeightВ·k, РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ origin (РєР°Рє Polygon/Polyline). РќРёРєР°РєРёС… X/Z-СЃРјРµС‰РµРЅРёР№
+            // РЅР° СЃС„РµСЂРµ: РѕРЅРё РґР°СЋС‚ СЃРґРІРёРі РїРѕ РєР°СЃР°С‚РµР»СЊРЅРѕР№ РїР»РѕСЃРєРѕСЃС‚Рё.
             const oc = this._originWorld(map);
             const origin = oc ? new THREE.Vector3(oc.x, oc.y, oc.z) : new THREE.Vector3();
             const v = this._tmpVec;
@@ -415,7 +416,7 @@ export class PointCloud extends SpatialObject {
         for (let i = 0; !globe && i < n; i++) {
             const [x, z] = this._planar[i];
             positionArr[i * 3] = Number.isFinite(x - ox) ? x - ox : 0;
-            // nodeHeight — истинные метры: масштаб по широте точки (как у Polygon/Polyline).
+            // nodeHeight вЂ” РёСЃС‚РёРЅРЅС‹Рµ РјРµС‚СЂС‹: РјР°СЃС€С‚Р°Р± РїРѕ С€РёСЂРѕС‚Рµ С‚РѕС‡РєРё (РєР°Рє Сѓ Polygon/Polyline).
             const kN = this._pointScale(i);
             positionArr[i * 3 + 1] = Number.isFinite(this._nodeHeights[i]) ? this._nodeHeights[i] * kN : 0;
             positionArr[i * 3 + 2] = Number.isFinite(z - oz) ? z - oz : 0;
@@ -444,7 +445,7 @@ export class PointCloud extends SpatialObject {
             },
             vertexShader: VERTEX_SHADER,
             fragmentShader: FRAGMENT_SHADER,
-            transparent: true, // сглаженные края фигуры должны смешиваться с фоном, а не давать светлую кайму
+            transparent: true, // СЃРіР»Р°Р¶РµРЅРЅС‹Рµ РєСЂР°СЏ С„РёРіСѓСЂС‹ РґРѕР»Р¶РЅС‹ СЃРјРµС€РёРІР°С‚СЊСЃСЏ СЃ С„РѕРЅРѕРј, Р° РЅРµ РґР°РІР°С‚СЊ СЃРІРµС‚Р»СѓСЋ РєР°Р№РјСѓ
             depthTest: this._depthTest,
             depthWrite: this._depthWrite,
         });
@@ -453,14 +454,14 @@ export class PointCloud extends SpatialObject {
         return new THREE.PointsMaterial({
             vertexColors: true,
             size: this._size,
-            sizeAttenuation: false, // размер в пикселях экрана
+            sizeAttenuation: false, // СЂР°Р·РјРµСЂ РІ РїРёРєСЃРµР»СЏС… СЌРєСЂР°РЅР°
             opacity: this._opacity,
-            transparent: true, // сглаженные края фигуры должны смешиваться с фоном, а не давать светлую кайму
+            transparent: true, // СЃРіР»Р°Р¶РµРЅРЅС‹Рµ РєСЂР°СЏ С„РёРіСѓСЂС‹ РґРѕР»Р¶РЅС‹ СЃРјРµС€РёРІР°С‚СЊСЃСЏ СЃ С„РѕРЅРѕРј, Р° РЅРµ РґР°РІР°С‚СЊ СЃРІРµС‚Р»СѓСЋ РєР°Р№РјСѓ
             depthTest: this._depthTest,
             depthWrite: this._depthWrite,
         });
     }
-    /** Заполняет атрибуты цвета (и размер/форму в shaped-режиме). */
+    /** Р—Р°РїРѕР»РЅСЏРµС‚ Р°С‚СЂРёР±СѓС‚С‹ С†РІРµС‚Р° (Рё СЂР°Р·РјРµСЂ/С„РѕСЂРјСѓ РІ shaped-СЂРµР¶РёРјРµ). */
     _fillAttributes() {
         if (!this._geometry)
             return;
@@ -486,7 +487,7 @@ export class PointCloud extends SpatialObject {
         }
     }
     // =================================================================
-    // Интерактив
+    // РРЅС‚РµСЂР°РєС‚РёРІ
     // =================================================================
     _registerInteraction(map) {
         if (!map.interaction || typeof map.interaction.register !== 'function')
@@ -513,7 +514,7 @@ export class PointCloud extends SpatialObject {
         });
     }
     // =================================================================
-    // Обновление на кадре
+    // РћР±РЅРѕРІР»РµРЅРёРµ РЅР° РєР°РґСЂРµ
     // =================================================================
     _update(map) {
         if (!this._map || !this._points)
@@ -524,8 +525,8 @@ export class PointCloud extends SpatialObject {
             this._isVisible = false;
             return;
         }
-        // Положение origin в мире. На глобусе — через lon/lat центра
-        // (projectSurfacePoint требует lon/lat, а не плоские координаты).
+        // РџРѕР»РѕР¶РµРЅРёРµ origin РІ РјРёСЂРµ. РќР° РіР»РѕР±СѓСЃРµ вЂ” С‡РµСЂРµР· lon/lat С†РµРЅС‚СЂР°
+        // (projectSurfacePoint С‚СЂРµР±СѓРµС‚ lon/lat, Р° РЅРµ РїР»РѕСЃРєРёРµ РєРѕРѕСЂРґРёРЅР°С‚С‹).
         const origin = this._originWorld(map);
         if (!origin) {
             this._applyHidden();
@@ -536,16 +537,16 @@ export class PointCloud extends SpatialObject {
         const wx = wg ? wg.x : 0;
         const wy = wg ? wg.y : 0;
         const wz = wg ? wg.z : 0;
-        // Локальная позиция меша = мировой origin − сдвиг worldGroup.
-        // Высота каждой точки уже внутри геометрии (nodeHeight); здесь
-        // добавляем altitude и (для clampToGround на плоскости) рельеф.
-        // Правило (как у Marker3D):
-        //  - clampToGround: самая низкая точка облака ставится на поверхность
-        //    (y=0 на плоскости; эллипсоид — на глобусе), затем + altitude.
-        //  - absolute: высоты точек как есть, затем + altitude.
-        // Высоты точек уже внутри геометрии (nodeHeight), поэтому для clampToGround
-        // вычитаем минимум, а рельеф (hasElevation) добавляем в точке облака.
-        // altitude — истинные метры: масштаб по центроиду облака. minNodeHeight уже масштабирован.
+        // Р›РѕРєР°Р»СЊРЅР°СЏ РїРѕР·РёС†РёСЏ РјРµС€Р° = РјРёСЂРѕРІРѕР№ origin в€’ СЃРґРІРёРі worldGroup.
+        // Р’С‹СЃРѕС‚Р° РєР°Р¶РґРѕР№ С‚РѕС‡РєРё СѓР¶Рµ РІРЅСѓС‚СЂРё РіРµРѕРјРµС‚СЂРёРё (nodeHeight); Р·РґРµСЃСЊ
+        // РґРѕР±Р°РІР»СЏРµРј altitude Рё (РґР»СЏ clampToGround РЅР° РїР»РѕСЃРєРѕСЃС‚Рё) СЂРµР»СЊРµС„.
+        // РџСЂР°РІРёР»Рѕ (РєР°Рє Сѓ Marker3D):
+        //  - clampToGround: СЃР°РјР°СЏ РЅРёР·РєР°СЏ С‚РѕС‡РєР° РѕР±Р»Р°РєР° СЃС‚Р°РІРёС‚СЃСЏ РЅР° РїРѕРІРµСЂС…РЅРѕСЃС‚СЊ
+        //    (y=0 РЅР° РїР»РѕСЃРєРѕСЃС‚Рё; СЌР»Р»РёРїСЃРѕРёРґ вЂ” РЅР° РіР»РѕР±СѓСЃРµ), Р·Р°С‚РµРј + altitude.
+        //  - absolute: РІС‹СЃРѕС‚С‹ С‚РѕС‡РµРє РєР°Рє РµСЃС‚СЊ, Р·Р°С‚РµРј + altitude.
+        // Р’С‹СЃРѕС‚С‹ С‚РѕС‡РµРє СѓР¶Рµ РІРЅСѓС‚СЂРё РіРµРѕРјРµС‚СЂРёРё (nodeHeight), РїРѕСЌС‚РѕРјСѓ РґР»СЏ clampToGround
+        // РІС‹С‡РёС‚Р°РµРј РјРёРЅРёРјСѓРј, Р° СЂРµР»СЊРµС„ (hasElevation) РґРѕР±Р°РІР»СЏРµРј РІ С‚РѕС‡РєРµ РѕР±Р»Р°РєР°.
+        // altitude вЂ” РёСЃС‚РёРЅРЅС‹Рµ РјРµС‚СЂС‹: РјР°СЃС€С‚Р°Р± РїРѕ С†РµРЅС‚СЂРѕРёРґСѓ РѕР±Р»Р°РєР°. minNodeHeight СѓР¶Рµ РјР°СЃС€С‚Р°Р±РёСЂРѕРІР°РЅ.
         const kC = this._verticalScale(this._centerLonLat());
         let lift = this._altitude * kC;
         if (this._altitudeMode === 'clampToGround') {
@@ -557,9 +558,9 @@ export class PointCloud extends SpatialObject {
             }
         }
         if (map.globe && map.surface) {
-            // Глобус: origin — мировая точка на эллипсоиде. Подъём (lift) откладываем вдоль
-            // местной нормали, как и на плоскости по Y: для clampToGround — самая низкая точка
-            // облака на поверхности (−minNodeHeight) плюс рельеф, если elevation включён.
+            // Р“Р»РѕР±СѓСЃ: origin вЂ” РјРёСЂРѕРІР°СЏ С‚РѕС‡РєР° РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ. РџРѕРґСЉС‘Рј (lift) РѕС‚РєР»Р°РґС‹РІР°РµРј РІРґРѕР»СЊ
+            // РјРµСЃС‚РЅРѕР№ РЅРѕСЂРјР°Р»Рё, РєР°Рє Рё РЅР° РїР»РѕСЃРєРѕСЃС‚Рё РїРѕ Y: РґР»СЏ clampToGround вЂ” СЃР°РјР°СЏ РЅРёР·РєР°СЏ С‚РѕС‡РєР°
+            // РѕР±Р»Р°РєР° РЅР° РїРѕРІРµСЂС…РЅРѕСЃС‚Рё (в€’minNodeHeight) РїР»СЋСЃ СЂРµР»СЊРµС„, РµСЃР»Рё elevation РІРєР»СЋС‡С‘РЅ.
             const ll = this._centerLonLat();
             let liftG = this._altitude * kC;
             if (this._altitudeMode === 'clampToGround') {
@@ -581,7 +582,7 @@ export class PointCloud extends SpatialObject {
                     nrm.transformDirection(map.worldGroup.matrixWorld);
                 lp.addScaledVector(nrm.normalize(), liftG);
             }
-            // Группа живёт в worldGroup → переводим мировую точку в локальную систему.
+            // Р“СЂСѓРїРїР° Р¶РёРІС‘С‚ РІ worldGroup в†’ РїРµСЂРµРІРѕРґРёРј РјРёСЂРѕРІСѓСЋ С‚РѕС‡РєСѓ РІ Р»РѕРєР°Р»СЊРЅСѓСЋ СЃРёСЃС‚РµРјСѓ.
             if (map.worldGroup)
                 map.worldGroup.worldToLocal(lp);
             this._points.position.copy(lp);
@@ -589,20 +590,20 @@ export class PointCloud extends SpatialObject {
         else {
             this._points.position.set(origin.x - wx, origin.y + lift - wy, origin.z - wz);
         }
-        // Глобус: облако «стоит» вдоль местной нормали эллипсоида в точке origin (как Marker3D),
-        // а не вдоль мировой Y. Иначе вертикаль облака отклонена от поверхности.
+        // Р“Р»РѕР±СѓСЃ: РѕР±Р»Р°РєРѕ В«СЃС‚РѕРёС‚В» РІРґРѕР»СЊ РјРµСЃС‚РЅРѕР№ РЅРѕСЂРјР°Р»Рё СЌР»Р»РёРїСЃРѕРёРґР° РІ С‚РѕС‡РєРµ origin (РєР°Рє Marker3D),
+        // Р° РЅРµ РІРґРѕР»СЊ РјРёСЂРѕРІРѕР№ Y. РРЅР°С‡Рµ РІРµСЂС‚РёРєР°Р»СЊ РѕР±Р»Р°РєР° РѕС‚РєР»РѕРЅРµРЅР° РѕС‚ РїРѕРІРµСЂС…РЅРѕСЃС‚Рё.
         if (map.globe && map.surface) {
-            // Глобус: позиции точек уже заданы в мировых осях относительно origin
-            // (projectSurfaceVertex), поэтому поворот меша не нужен.
+            // Р“Р»РѕР±СѓСЃ: РїРѕР·РёС†РёРё С‚РѕС‡РµРє СѓР¶Рµ Р·Р°РґР°РЅС‹ РІ РјРёСЂРѕРІС‹С… РѕСЃСЏС… РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ origin
+            // (projectSurfaceVertex), РїРѕСЌС‚РѕРјСѓ РїРѕРІРѕСЂРѕС‚ РјРµС€Р° РЅРµ РЅСѓР¶РµРЅ.
             this._points.quaternion.identity();
         }
         else {
             this._points.quaternion.identity();
         }
         this._worldCenter.set(origin.x, origin.y + lift, origin.z);
-        // Мировая Y самой низкой точки облака (геометрия от 0 до maxH − minH).
+        // РњРёСЂРѕРІР°СЏ Y СЃР°РјРѕР№ РЅРёР·РєРѕР№ С‚РѕС‡РєРё РѕР±Р»Р°РєР° (РіРµРѕРјРµС‚СЂРёСЏ РѕС‚ 0 РґРѕ maxH в€’ minH).
         this._worldBaseY = origin.y + lift;
-        // Дистанционный LOD.
+        // Р”РёСЃС‚Р°РЅС†РёРѕРЅРЅС‹Р№ LOD.
         if (map.view?.objectRenderDistanceFactor > 0) {
             const dist = map.camera.position.distanceTo(this._worldCenter);
             if (dist > map.maxObjectDistance) {
@@ -611,7 +612,7 @@ export class PointCloud extends SpatialObject {
                 return;
             }
         }
-        // Глобус: за горизонтом не показываем.
+        // Р“Р»РѕР±СѓСЃ: Р·Р° РіРѕСЂРёР·РѕРЅС‚РѕРј РЅРµ РїРѕРєР°Р·С‹РІР°РµРј.
         if (map.globe && typeof map.isWorldPointOccluded === 'function'
             && map.isWorldPointOccluded(this._worldCenter)) {
             this._applyHidden();
@@ -623,18 +624,18 @@ export class PointCloud extends SpatialObject {
         this._isVisible = true;
     }
     // =================================================================
-    // LOD (прореживание по расстоянию)
+    // LOD (РїСЂРѕСЂРµР¶РёРІР°РЅРёРµ РїРѕ СЂР°СЃСЃС‚РѕСЏРЅРёСЋ)
     // =================================================================
-    /** Строит LOD по плоским координатам относительно origin. */
+    /** РЎС‚СЂРѕРёС‚ LOD РїРѕ РїР»РѕСЃРєРёРј РєРѕРѕСЂРґРёРЅР°С‚Р°Рј РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ origin. */
     _buildLOD() {
         const n = this._planar.length;
-        // Порог LOD нужен только для большого числа точек: на малых облаках
-        // прореживание не окупается и сбивает плотность.
+        // РџРѕСЂРѕРі LOD РЅСѓР¶РµРЅ С‚РѕР»СЊРєРѕ РґР»СЏ Р±РѕР»СЊС€РѕРіРѕ С‡РёСЃР»Р° С‚РѕС‡РµРє: РЅР° РјР°Р»С‹С… РѕР±Р»Р°РєР°С…
+        // РїСЂРѕСЂРµР¶РёРІР°РЅРёРµ РЅРµ РѕРєСѓРїР°РµС‚СЃСЏ Рё СЃР±РёРІР°РµС‚ РїР»РѕС‚РЅРѕСЃС‚СЊ.
         if (n < PointCloud.LOD_MIN_POINTS) {
             this._lod = null;
             return;
         }
-        // Координаты LOD — ровно те, что у геометрии (глобус: 3D-позиции; плоскость: X/Z−origin).
+        // РљРѕРѕСЂРґРёРЅР°С‚С‹ LOD вЂ” СЂРѕРІРЅРѕ С‚Рµ, С‡С‚Рѕ Сѓ РіРµРѕРјРµС‚СЂРёРё (РіР»РѕР±СѓСЃ: 3D-РїРѕР·РёС†РёРё; РїР»РѕСЃРєРѕСЃС‚СЊ: X/Zв€’origin).
         const pos = this._geometry?.getAttribute('position')?.array;
         const xs = new Float32Array(n);
         const zs = new Float32Array(n);
@@ -648,66 +649,62 @@ export class PointCloud extends SpatialObject {
             if (h > maxH)
                 maxH = h;
         }
-        // Высота AABB ячеек: диапазон высот узлов облака (с запасом на altitude/рельеф).
-        // Реальный вертикальный диапазон точек + altitude + небольшой запас
-        // на рельеф (clampToGround). Запас 50 м, а не 1000 м: широкий бокс
-        // ложно «видит» ячейки, которых на экране нет.
-        // Храним чистый диапазон высот узлов (без altitude и без запаса):
-        // запас и сдвиг применяются в _updateLOD относительно реального origin.
+        // Р’С‹СЃРѕС‚Р° AABB СЏС‡РµРµРє: РґРёР°РїР°Р·РѕРЅ РІС‹СЃРѕС‚ СѓР·Р»РѕРІ РѕР±Р»Р°РєР° (СЃ Р·Р°РїР°СЃРѕРј РЅР° altitude/СЂРµР»СЊРµС„).
+        // Р РµР°Р»СЊРЅС‹Р№ РІРµСЂС‚РёРєР°Р»СЊРЅС‹Р№ РґРёР°РїР°Р·РѕРЅ С‚РѕС‡РµРє + altitude + РЅРµР±РѕР»СЊС€РѕР№ Р·Р°РїР°СЃ
+        // РЅР° СЂРµР»СЊРµС„ (clampToGround). Р—Р°РїР°СЃ 50 Рј, Р° РЅРµ 1000 Рј: С€РёСЂРѕРєРёР№ Р±РѕРєСЃ
+        // Р»РѕР¶РЅРѕ В«РІРёРґРёС‚В» СЏС‡РµР№РєРё, РєРѕС‚РѕСЂС‹С… РЅР° СЌРєСЂР°РЅРµ РЅРµС‚.
+        // РҐСЂР°РЅРёРј С‡РёСЃС‚С‹Р№ РґРёР°РїР°Р·РѕРЅ РІС‹СЃРѕС‚ СѓР·Р»РѕРІ (Р±РµР· altitude Рё Р±РµР· Р·Р°РїР°СЃР°):
+        // Р·Р°РїР°СЃ Рё СЃРґРІРёРі РїСЂРёРјРµРЅСЏСЋС‚СЃСЏ РІ _updateLOD РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ СЂРµР°Р»СЊРЅРѕРіРѕ origin.
         this._minH = Number.isFinite(minH) ? minH : 0;
         this._maxH = Number.isFinite(maxH) ? maxH : 0;
-        // Высоты точек в системе геометрии (nodeHeight − minNodeHeight): нужны LOD для точного AABB ячейки.
-        // Высоты точек ровно как в геометрии (nodeHeight, без вычитания minNodeHeight):
-        // их мировое положение задаётся мешем (см. _update), поэтому бокс совпадает с рисуемым.
-        // Высоты — в той же системе, что геометрия меша (nodeHeight · k точки), иначе AABB ячеек не совпадает с точками.
+        // Р’С‹СЃРѕС‚С‹ С‚РѕС‡РµРє РІ СЃРёСЃС‚РµРјРµ РіРµРѕРјРµС‚СЂРёРё (nodeHeight в€’ minNodeHeight): РЅСѓР¶РЅС‹ LOD РґР»СЏ С‚РѕС‡РЅРѕРіРѕ AABB СЏС‡РµР№РєРё.
+        // Р’С‹СЃРѕС‚С‹ С‚РѕС‡РµРє СЂРѕРІРЅРѕ РєР°Рє РІ РіРµРѕРјРµС‚СЂРёРё (nodeHeight, Р±РµР· РІС‹С‡РёС‚Р°РЅРёСЏ minNodeHeight):
+        // РёС… РјРёСЂРѕРІРѕРµ РїРѕР»РѕР¶РµРЅРёРµ Р·Р°РґР°С‘С‚СЃСЏ РјРµС€РµРј (СЃРј. _update), РїРѕСЌС‚РѕРјСѓ Р±РѕРєСЃ СЃРѕРІРїР°РґР°РµС‚ СЃ СЂРёСЃСѓРµРјС‹Рј.
+        // Р’С‹СЃРѕС‚С‹ вЂ” РІ С‚РѕР№ Р¶Рµ СЃРёСЃС‚РµРјРµ, С‡С‚Рѕ РіРµРѕРјРµС‚СЂРёСЏ РјРµС€Р° (nodeHeight В· k С‚РѕС‡РєРё), РёРЅР°С‡Рµ AABB СЏС‡РµРµРє РЅРµ СЃРѕРІРїР°РґР°РµС‚ СЃ С‚РѕС‡РєР°РјРё.
+        // Высоты LOD — из тех же позиций геометрии, что и X/Z (на глобусе pos.y — не nodeHeight·k,
+        // а Y точки на эллипсоиде). Иначе центр ячейки по Y не совпадает с реально нарисованной точкой.
         const ys = new Float32Array(n);
         for (let i = 0; i < n; i++)
-            ys[i] = this._nodeHeights[i] * this._pointScale(i);
+            ys[i] = pos ? pos[i * 3 + 1] : this._nodeHeights[i] * this._pointScale(i);
         this._lod = new PointCloudLOD(xs, zs, { budget: this._lodBudget, ys });
     }
     /**
-     * Выбирает уровни по камере и, если они изменились, переставляет индекс.
-     * Камера переводится в систему origin облака (мировые координаты минус origin).
+     * Р’С‹Р±РёСЂР°РµС‚ СѓСЂРѕРІРЅРё РїРѕ РєР°РјРµСЂРµ Рё, РµСЃР»Рё РѕРЅРё РёР·РјРµРЅРёР»РёСЃСЊ, РїРµСЂРµСЃС‚Р°РІР»СЏРµС‚ РёРЅРґРµРєСЃ.
+     * РљР°РјРµСЂР° РїРµСЂРµРІРѕРґРёС‚СЃСЏ РІ СЃРёСЃС‚РµРјСѓ origin РѕР±Р»Р°РєР° (РјРёСЂРѕРІС‹Рµ РєРѕРѕСЂРґРёРЅР°С‚С‹ РјРёРЅСѓСЃ origin).
      */
     _updateLOD(map, origin) {
         const lod = this._lod;
         if (!lod || !this._geometry)
             return;
-        // Фрустум камеры в мировых координатах — учитывает pitch и любой поворот.
+        // Фрустум камеры в мировых координатах (учитывает pitch и поворот).
         const cam = map.camera;
         this._tmpPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
         this._tmpFrustum.setFromProjectionMatrix(this._tmpPV);
-        // AABB ячейки: плоская (x, z) ячейки + высота облака, переведённые в мир.
-        // Вертикальный диапазон бокса — относительно фактической точки origin, которую
-        // мы уже вычислили в _update (с учётом altitudeMode, minNodeHeight и рельефа).
-        // Диапазон высот точек: от 0 до (maxH − minH) над уровнем облака, с запасом.
-        // В геометрии высота узла = nodeHeight − minNodeHeight (минимум вычитается в lift),
-        // поэтому мировой диапазон по Y: [origin.y − pad, origin.y + (maxH − minH) + pad].
-        // Низ облака — фактическая мировая высота меша (уже включает altitude и рельеф),
-        // а не оценка. Запас небольшой: геометрия смещена на minH − minH = 0.
-        // Точный AABB ячейки в мировых координатах: X/Z — относительно origin, Y — от
-        // мировой высоты низа геометрии (_worldBaseY). Небольшой запас против погрешности float32.
-        const pad = 0.5;
-        // Глобус: меш повёрнут к нормали эллипсоида, а AABB строится по мировым осям,
-        // поэтому бокс не совпадает с точками и ячейки ложно отбрасываются у камеры.
-        // Для повёрнутого облака отсечение по боксу отключаем: все ячейки видимы
-        // (облако небольшое, экономия от отсечения здесь не нужна).
-        // Бокс ячейки строится в ЛОКАЛЬНОЙ системе геометрии (8 углов), затем переносится в мир
-        // матрицей меша (поворот + позиция). Так бокс корректен и для повёрнутого (глобус),
-        // и для неповёрнутого меша. Мировой AABB от 8 углов содержит повёрнутую ячейку целиком.
         const mesh = this._points;
         mesh.updateMatrix();
         mesh.updateMatrixWorld(true);
         const M = mesh.matrixWorld;
+        const globe = !!(map.globe && map.surface);
+        const sphere = this._tmpSphere;
         const corner = this._tmpVec;
-        // Локальный низ геометрии по Y — 0 (геометрия от nodeHeight; см. _buildGeometry).
-        const changed = lod.update((minX, maxX, minY, maxY, minZ, maxZ) => {
+        const pad = 0.5;
+        const changed = lod.update((cell) => {
+            if (globe) {
+                // Глобус: точная сфера ячейки по её реальным точкам (центр и радиус
+                // посчитаны в PointCloudLOD), переведённая в мир матрицей меша.
+                corner.set(cell.cx, cell.cy, cell.cz).applyMatrix4(M);
+                const scale = Math.cbrt(Math.abs(M.determinant())) || 1;
+                sphere.center.copy(corner);
+                sphere.radius = cell.r * scale;
+                return this._tmpFrustum.intersectsSphere(sphere);
+            }
+            // Плоскость: мировой AABB ячейки из 8 углов локального бокса.
             let bx0 = Infinity, by0 = Infinity, bz0 = Infinity;
             let bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
             for (let c = 0; c < 8; c++) {
-                const lx = (c & 1) ? maxX + pad : minX - pad;
-                const ly = (c & 2) ? maxY + pad : minY - pad;
-                const lz = (c & 4) ? maxZ + pad : minZ - pad;
+                const lx = (c & 1) ? cell.maxX + pad : cell.minX - pad;
+                const ly = (c & 2) ? cell.maxY + pad : cell.minY - pad;
+                const lz = (c & 4) ? cell.maxZ + pad : cell.minZ - pad;
                 corner.set(lx, ly, lz).applyMatrix4(M);
                 if (corner.x < bx0)
                     bx0 = corner.x;
@@ -726,19 +723,16 @@ export class PointCloud extends SpatialObject {
             this._tmpBox.max.set(bx1, by1, bz1);
             return this._tmpFrustum.intersectsBox(this._tmpBox);
         });
-        // Индекс меняем только при реальной смене уровней (changed).
-        // Проверку isDirty не используем: она дублирует changed и стоит O(ячеек).
+        // Индекс меняем только при реальной смене уровней.
         if (changed) {
             const idx = lod.buildIndex();
             const attr = this._geometry.index;
             if (attr && attr.array.length >= idx.length) {
-                // Тот же буфер на GPU: записываем префикс и рисуем drawRange.
                 attr.array.set(idx);
                 attr.needsUpdate = true;
                 this._geometry.setDrawRange(0, idx.length);
             }
             else {
-                // Буфер мал — создаём с запасом, иначе будут пересоздания.
                 const cap = Math.ceil(idx.length * 1.25);
                 const big = new Uint32Array(cap);
                 big.set(idx);
@@ -748,14 +742,14 @@ export class PointCloud extends SpatialObject {
         }
     }
     /**
-     * Мировая точка origin облака.
+     * РњРёСЂРѕРІР°СЏ С‚РѕС‡РєР° origin РѕР±Р»Р°РєР°.
      *
-     * Плоскость: `_origin` уже в координатах сцены (результат `map.project`,
-     * где Y инвертирован и становится Z), поэтому мировая позиция — это
-     * сам origin плюс сдвиг worldGroup. Вызывать `projectSurfacePoint` с
-     * ним нельзя: он ожидает координаты CRS и применил бы проекцию повторно.
+     * РџР»РѕСЃРєРѕСЃС‚СЊ: `_origin` СѓР¶Рµ РІ РєРѕРѕСЂРґРёРЅР°С‚Р°С… СЃС†РµРЅС‹ (СЂРµР·СѓР»СЊС‚Р°С‚ `map.project`,
+     * РіРґРµ Y РёРЅРІРµСЂС‚РёСЂРѕРІР°РЅ Рё СЃС‚Р°РЅРѕРІРёС‚СЃСЏ Z), РїРѕСЌС‚РѕРјСѓ РјРёСЂРѕРІР°СЏ РїРѕР·РёС†РёСЏ вЂ” СЌС‚Рѕ
+     * СЃР°Рј origin РїР»СЋСЃ СЃРґРІРёРі worldGroup. Р’С‹Р·С‹РІР°С‚СЊ `projectSurfacePoint` СЃ
+     * РЅРёРј РЅРµР»СЊР·СЏ: РѕРЅ РѕР¶РёРґР°РµС‚ РєРѕРѕСЂРґРёРЅР°С‚С‹ CRS Рё РїСЂРёРјРµРЅРёР» Р±С‹ РїСЂРѕРµРєС†РёСЋ РїРѕРІС‚РѕСЂРЅРѕ.
      *
-     * Глобус: `projectSurfacePoint` требует lon/lat, берём среднее по точкам.
+     * Р“Р»РѕР±СѓСЃ: `projectSurfacePoint` С‚СЂРµР±СѓРµС‚ lon/lat, Р±РµСЂС‘Рј СЃСЂРµРґРЅРµРµ РїРѕ С‚РѕС‡РєР°Рј.
      */
     _originWorld(map) {
         if (map.globe) {
@@ -772,7 +766,7 @@ export class PointCloud extends SpatialObject {
             return null;
         return { x, y: wg ? wg.y : 0, z };
     }
-    /** lon/lat центра облака (среднее по точкам, где перевод известен). */
+    /** lon/lat С†РµРЅС‚СЂР° РѕР±Р»Р°РєР° (СЃСЂРµРґРЅРµРµ РїРѕ С‚РѕС‡РєР°Рј, РіРґРµ РїРµСЂРµРІРѕРґ РёР·РІРµСЃС‚РµРЅ). */
     _centerLonLat() {
         let sx = 0, sy = 0, k = 0;
         for (const ll of this._lonLat) {
@@ -785,16 +779,16 @@ export class PointCloud extends SpatialObject {
         return k ? [sx / k, sy / k] : null;
     }
     // =================================================================
-    // Публичный API: стиль
+    // РџСѓР±Р»РёС‡РЅС‹Р№ API: СЃС‚РёР»СЊ
     // =================================================================
-    /** Цвет по умолчанию (для точек без персонального цвета). */
+    /** Р¦РІРµС‚ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ (РґР»СЏ С‚РѕС‡РµРє Р±РµР· РїРµСЂСЃРѕРЅР°Р»СЊРЅРѕРіРѕ С†РІРµС‚Р°). */
     setColor(color) {
         this._color = color;
         this._refreshAttributes();
         return this;
     }
     getColor() { return this._color; }
-    /** Персональные цвета по точкам; `null` — убрать персональные. */
+    /** РџРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ С†РІРµС‚Р° РїРѕ С‚РѕС‡РєР°Рј; `null` вЂ” СѓР±СЂР°С‚СЊ РїРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ. */
     setColors(colors) {
         this._assertLength(colors, 'setColors');
         this._colors = colors ? [...colors] : null;
@@ -802,7 +796,7 @@ export class PointCloud extends SpatialObject {
         return this;
     }
     getColors() { return this._colors ? [...this._colors] : null; }
-    /** Размер по умолчанию, px. */
+    /** Р Р°Р·РјРµСЂ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ, px. */
     setSize(size) {
         if (!(size >= 0) || !Number.isFinite(size))
             return this;
@@ -817,7 +811,7 @@ export class PointCloud extends SpatialObject {
         return this;
     }
     getSize() { return this._size; }
-    /** Персональные размеры, px; `null` — убрать персональные. */
+    /** РџРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ СЂР°Р·РјРµСЂС‹, px; `null` вЂ” СѓР±СЂР°С‚СЊ РїРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ. */
     setSizes(sizes) {
         this._assertLength(sizes, 'setSizes');
         this._warnSimpleIgnores('sizes');
@@ -826,7 +820,7 @@ export class PointCloud extends SpatialObject {
         return this;
     }
     getSizes() { return this._sizes ? [...this._sizes] : null; }
-    /** Форма по умолчанию. */
+    /** Р¤РѕСЂРјР° РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ. */
     setShape(shape) {
         if (!(shape in SHAPE_CODE))
             return this;
@@ -836,7 +830,7 @@ export class PointCloud extends SpatialObject {
         return this;
     }
     getShape() { return this._shape; }
-    /** Персональные формы; `null` — убрать персональные. */
+    /** РџРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ С„РѕСЂРјС‹; `null` вЂ” СѓР±СЂР°С‚СЊ РїРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ. */
     setShapes(shapes) {
         this._assertLength(shapes, 'setShapes');
         this._shapes = shapes ? [...shapes] : null;
@@ -860,11 +854,11 @@ export class PointCloud extends SpatialObject {
         return this;
     }
     getOpacity() { return this._opacity; }
-    /** Окантовка: цвет и толщина (px); width 0 — без окантовки. */
+    /** РћРєР°РЅС‚РѕРІРєР°: С†РІРµС‚ Рё С‚РѕР»С‰РёРЅР° (px); width 0 вЂ” Р±РµР· РѕРєР°РЅС‚РѕРІРєРё. */
     setStroke(color, width) {
         this._strokeColor = color;
         this._strokeWidth = Math.max(0, width);
-        // Окантовка есть только в shaped-режиме (в simple её нет).
+        // РћРєР°РЅС‚РѕРІРєР° РµСЃС‚СЊ С‚РѕР»СЊРєРѕ РІ shaped-СЂРµР¶РёРјРµ (РІ simple РµС‘ РЅРµС‚).
         if (this._material && this._mode === 'shaped') {
             this._material.uniforms.strokeColor.value.set(color);
             this._material.uniforms.strokeWidth.value = this._strokeWidth;
@@ -898,9 +892,9 @@ export class PointCloud extends SpatialObject {
     }
     getAltitudeMode() { return this._altitudeMode; }
     /**
-     * Меняет CRS координат точек. Нужен, когда CRS становится известен после
-     * создания (например, E57 читает его из файла). Если объект на карте —
-     * геометрия пересобирается.
+     * РњРµРЅСЏРµС‚ CRS РєРѕРѕСЂРґРёРЅР°С‚ С‚РѕС‡РµРє. РќСѓР¶РµРЅ, РєРѕРіРґР° CRS СЃС‚Р°РЅРѕРІРёС‚СЃСЏ РёР·РІРµСЃС‚РµРЅ РїРѕСЃР»Рµ
+     * СЃРѕР·РґР°РЅРёСЏ (РЅР°РїСЂРёРјРµСЂ, E57 С‡РёС‚Р°РµС‚ РµРіРѕ РёР· С„Р°Р№Р»Р°). Р•СЃР»Рё РѕР±СЉРµРєС‚ РЅР° РєР°СЂС‚Рµ вЂ”
+     * РіРµРѕРјРµС‚СЂРёСЏ РїРµСЂРµСЃРѕР±РёСЂР°РµС‚СЃСЏ.
      */
     setCRS(code) {
         this._crsCode = code;
@@ -910,17 +904,17 @@ export class PointCloud extends SpatialObject {
     }
     getCRS() { return this._crsCode; }
     // =================================================================
-    // Публичный API: точки
+    // РџСѓР±Р»РёС‡РЅС‹Р№ API: С‚РѕС‡РєРё
     // =================================================================
-    /** Число точек. */
+    /** Р§РёСЃР»Рѕ С‚РѕС‡РµРє. */
     getCount() { return this._positions.length; }
-    /** Копия исходных позиций (в CRS объекта). */
+    /** РљРѕРїРёСЏ РёСЃС…РѕРґРЅС‹С… РїРѕР·РёС†РёР№ (РІ CRS РѕР±СЉРµРєС‚Р°). */
     getPositions() {
         return this._positions.map(p => [...p]);
     }
     /**
-     * Заменяет все точки. Персональные стили сбрасываются, если их длина
-     * не совпадает с новым числом точек.
+     * Р—Р°РјРµРЅСЏРµС‚ РІСЃРµ С‚РѕС‡РєРё. РџРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ СЃС‚РёР»Рё СЃР±СЂР°СЃС‹РІР°СЋС‚СЃСЏ, РµСЃР»Рё РёС… РґР»РёРЅР°
+     * РЅРµ СЃРѕРІРїР°РґР°РµС‚ СЃ РЅРѕРІС‹Рј С‡РёСЃР»РѕРј С‚РѕС‡РµРє.
      */
     setPositions(positions) {
         if (!positions || positions.length < 1)
@@ -936,7 +930,7 @@ export class PointCloud extends SpatialObject {
         this._rebuildAll();
         return this;
     }
-    /** Добавляет точку. Персональные стили дополняются значениями по умолчанию. */
+    /** Р”РѕР±Р°РІР»СЏРµС‚ С‚РѕС‡РєСѓ. РџРµСЂСЃРѕРЅР°Р»СЊРЅС‹Рµ СЃС‚РёР»Рё РґРѕРїРѕР»РЅСЏСЋС‚СЃСЏ Р·РЅР°С‡РµРЅРёСЏРјРё РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ. */
     addPoint(datum) {
         const idx = this._positions.length;
         this._positions.push([...datum.position]);
@@ -955,7 +949,7 @@ export class PointCloud extends SpatialObject {
         this._rebuildAll();
         return this;
     }
-    /** Описание всех точек с учётом персональных стилей. */
+    /** РћРїРёСЃР°РЅРёРµ РІСЃРµС… С‚РѕС‡РµРє СЃ СѓС‡С‘С‚РѕРј РїРµСЂСЃРѕРЅР°Р»СЊРЅС‹С… СЃС‚РёР»РµР№. */
     getPoints() {
         return this._positions.map((p, i) => ({
             position: [...p],
@@ -965,16 +959,16 @@ export class PointCloud extends SpatialObject {
         }));
     }
     /**
-     * Ограничивающий прямоугольник облака в WGS-84: `[[minLon, minLat], [maxLon, maxLat]]`
-     * (по точкам, для которых известна широта/долгота). Контракт fitTo/fitToBounds.
-     * Для ECEF-облака — bbox по lon/lat, а не по ECEF-кубу: ECEF-прямоугольник
-     * не даёт корректных углов при переводе в lon/lat.
-     * Возвращает null, если точек нет.
+     * РћРіСЂР°РЅРёС‡РёРІР°СЋС‰РёР№ РїСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРє РѕР±Р»Р°РєР° РІ WGS-84: `[[minLon, minLat], [maxLon, maxLat]]`
+     * (РїРѕ С‚РѕС‡РєР°Рј, РґР»СЏ РєРѕС‚РѕСЂС‹С… РёР·РІРµСЃС‚РЅР° С€РёСЂРѕС‚Р°/РґРѕР»РіРѕС‚Р°). РљРѕРЅС‚СЂР°РєС‚ fitTo/fitToBounds.
+     * Р”Р»СЏ ECEF-РѕР±Р»Р°РєР° вЂ” bbox РїРѕ lon/lat, Р° РЅРµ РїРѕ ECEF-РєСѓР±Сѓ: ECEF-РїСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРє
+     * РЅРµ РґР°С‘С‚ РєРѕСЂСЂРµРєС‚РЅС‹С… СѓРіР»РѕРІ РїСЂРё РїРµСЂРµРІРѕРґРµ РІ lon/lat.
+     * Р’РѕР·РІСЂР°С‰Р°РµС‚ null, РµСЃР»Рё С‚РѕС‡РµРє РЅРµС‚.
      */
     getBounds(crs = 'EPSG:4326') {
         const code = typeof crs === 'string' ? crs : null;
         if (code && code !== 'EPSG:4326')
-            return null; // поддерживаем только WGS-84 (этого достаточно для fitTo)
+            return null; // РїРѕРґРґРµСЂР¶РёРІР°РµРј С‚РѕР»СЊРєРѕ WGS-84 (СЌС‚РѕРіРѕ РґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РґР»СЏ fitTo)
         if (this._boundsCache)
             return this._boundsCache;
         let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
@@ -996,7 +990,7 @@ export class PointCloud extends SpatialObject {
         return this._boundsCache;
     }
     _boundsCache = null;
-    /** Центр облака в WGS-84 `[lon, lat]` (среднее точек), либо `null`. */
+    /** Р¦РµРЅС‚СЂ РѕР±Р»Р°РєР° РІ WGS-84 `[lon, lat]` (СЃСЂРµРґРЅРµРµ С‚РѕС‡РµРє), Р»РёР±Рѕ `null`. */
     getCenter() {
         const crs = this._crs ?? (this._crsCode ? Projections.get(this._crsCode) : null);
         const pts = this._positions.map(p => this._normalizePosition(p, crs));
@@ -1012,11 +1006,11 @@ export class PointCloud extends SpatialObject {
         return k ? [sx / k, sy / k] : null;
     }
     // =================================================================
-    // Внутреннее
+    // Р’РЅСѓС‚СЂРµРЅРЅРµРµ
     // =================================================================
     /**
-     * Бюджет точек за кадр (LOD). Меньше — сильнее прореживание и выше FPS.
-     * Применяется сразу; для облака меньше LOD_MIN_POINTS не действует.
+     * Р‘СЋРґР¶РµС‚ С‚РѕС‡РµРє Р·Р° РєР°РґСЂ (LOD). РњРµРЅСЊС€Рµ вЂ” СЃРёР»СЊРЅРµРµ РїСЂРѕСЂРµР¶РёРІР°РЅРёРµ Рё РІС‹С€Рµ FPS.
+     * РџСЂРёРјРµРЅСЏРµС‚СЃСЏ СЃСЂР°Р·Сѓ; РґР»СЏ РѕР±Р»Р°РєР° РјРµРЅСЊС€Рµ LOD_MIN_POINTS РЅРµ РґРµР№СЃС‚РІСѓРµС‚.
      */
     setLodBudget(budget) {
         if (!(budget >= 1) || !Number.isFinite(budget))
@@ -1028,18 +1022,18 @@ export class PointCloud extends SpatialObject {
     }
     getLodBudget() { return this._lodBudget; }
     /**
-     * Статистика для отладки:
-     *  - drawn: точек, которые реально уходят на GPU в этом кадре;
-     *  - visibleTotal: точек в видимых ячейках без прореживания;
-     *  - total: всего точек в облаке.
-     * Без LOD (мало точек) drawn == visibleTotal == total.
+     * РЎС‚Р°С‚РёСЃС‚РёРєР° РґР»СЏ РѕС‚Р»Р°РґРєРё:
+     *  - drawn: С‚РѕС‡РµРє, РєРѕС‚РѕСЂС‹Рµ СЂРµР°Р»СЊРЅРѕ СѓС…РѕРґСЏС‚ РЅР° GPU РІ СЌС‚РѕРј РєР°РґСЂРµ;
+     *  - visibleTotal: С‚РѕС‡РµРє РІ РІРёРґРёРјС‹С… СЏС‡РµР№РєР°С… Р±РµР· РїСЂРѕСЂРµР¶РёРІР°РЅРёСЏ;
+     *  - total: РІСЃРµРіРѕ С‚РѕС‡РµРє РІ РѕР±Р»Р°РєРµ.
+     * Р‘РµР· LOD (РјР°Р»Рѕ С‚РѕС‡РµРє) drawn == visibleTotal == total.
      */
     getLodStats() {
         const total = this._planar.length;
         if (!this._lod || !this._geometry || !this._map) {
             return { drawn: total, visibleTotal: total, total, inFrustum: total };
         }
-        // Точный счёт — только по запросу (exactCount) и в воркере: кадр его не ждёт.
+        // РўРѕС‡РЅС‹Р№ СЃС‡С‘С‚ вЂ” С‚РѕР»СЊРєРѕ РїРѕ Р·Р°РїСЂРѕСЃСѓ (exactCount) Рё РІ РІРѕСЂРєРµСЂРµ: РєР°РґСЂ РµРіРѕ РЅРµ Р¶РґС‘С‚.
         if (this._exactCount)
             this._requestExactCount();
         return {
@@ -1049,14 +1043,14 @@ export class PointCloud extends SpatialObject {
             inFrustum: this._inFrustumCache,
         };
     }
-    /** Последний результат точного счёта из воркера (обновляется асинхронно). */
+    /** РџРѕСЃР»РµРґРЅРёР№ СЂРµР·СѓР»СЊС‚Р°С‚ С‚РѕС‡РЅРѕРіРѕ СЃС‡С‘С‚Р° РёР· РІРѕСЂРєРµСЂР° (РѕР±РЅРѕРІР»СЏРµС‚СЃСЏ Р°СЃРёРЅС…СЂРѕРЅРЅРѕ). */
     _inFrustumCache = 0;
     _inFrustumAt = -Infinity;
     _inFrustumBusy = false;
     _exactCount = false;
     _countWorker = null;
     _countPlanes = new Float32Array(24);
-    /** Включает/выключает точный счёт (диагностика). По умолчанию выключен. */
+    /** Р’РєР»СЋС‡Р°РµС‚/РІС‹РєР»СЋС‡Р°РµС‚ С‚РѕС‡РЅС‹Р№ СЃС‡С‘С‚ (РґРёР°РіРЅРѕСЃС‚РёРєР°). РџРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІС‹РєР»СЋС‡РµРЅ. */
     setExactCount(on) {
         this._exactCount = !!on;
         if (on && !this._countWorker)
@@ -1065,7 +1059,7 @@ export class PointCloud extends SpatialObject {
             this._sendPointsToCountWorker();
         return this;
     }
-    /** Отправляет позиции точек воркеру (один раз, при смене данных). */
+    /** РћС‚РїСЂР°РІР»СЏРµС‚ РїРѕР·РёС†РёРё С‚РѕС‡РµРє РІРѕСЂРєРµСЂСѓ (РѕРґРёРЅ СЂР°Р·, РїСЂРё СЃРјРµРЅРµ РґР°РЅРЅС‹С…). */
     _sendPointsToCountWorker() {
         const w = this._countWorker;
         const origin = this._map ? this._originWorld(this._map) : null;
@@ -1083,8 +1077,8 @@ export class PointCloud extends SpatialObject {
         w.setPoints(xs, ys, zs);
     }
     /**
-     * Запрашивает точный счёт у воркера, не чаще раза в секунду и не параллельно.
-     * Главный поток лишь копирует 24 числа фрустума — O(1).
+     * Р—Р°РїСЂР°С€РёРІР°РµС‚ С‚РѕС‡РЅС‹Р№ СЃС‡С‘С‚ Сѓ РІРѕСЂРєРµСЂР°, РЅРµ С‡Р°С‰Рµ СЂР°Р·Р° РІ СЃРµРєСѓРЅРґСѓ Рё РЅРµ РїР°СЂР°Р»Р»РµР»СЊРЅРѕ.
+     * Р“Р»Р°РІРЅС‹Р№ РїРѕС‚РѕРє Р»РёС€СЊ РєРѕРїРёСЂСѓРµС‚ 24 С‡РёСЃР»Р° С„СЂСѓСЃС‚СѓРјР° вЂ” O(1).
      */
     _requestExactCount() {
         const now = performance.now();
@@ -1094,7 +1088,7 @@ export class PointCloud extends SpatialObject {
         const cam = map.camera;
         this._tmpPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
         this._tmpFrustum.setFromProjectionMatrix(this._tmpPV);
-        // Плоскости фрустума: (nx, ny, nz, d), внутрь — n·p + d >= 0.
+        // РџР»РѕСЃРєРѕСЃС‚Рё С„СЂСѓСЃС‚СѓРјР°: (nx, ny, nz, d), РІРЅСѓС‚СЂСЊ вЂ” nВ·p + d >= 0.
         const planes = this._tmpFrustum.planes;
         for (let k = 0; k < 6; k++) {
             const p = planes[k];
@@ -1110,15 +1104,15 @@ export class PointCloud extends SpatialObject {
             this._inFrustumBusy = false;
         });
     }
-    /** Режим отрисовки, с которым создан объект. */
+    /** Р РµР¶РёРј РѕС‚СЂРёСЃРѕРІРєРё, СЃ РєРѕС‚РѕСЂС‹Рј СЃРѕР·РґР°РЅ РѕР±СЉРµРєС‚. */
     getMode() { return this._mode; }
-    /** В simple-режиме размер/форму на точку не рисуем: предупреждаем один раз. */
+    /** Р’ simple-СЂРµР¶РёРјРµ СЂР°Р·РјРµСЂ/С„РѕСЂРјСѓ РЅР° С‚РѕС‡РєСѓ РЅРµ СЂРёСЃСѓРµРј: РїСЂРµРґСѓРїСЂРµР¶РґР°РµРј РѕРґРёРЅ СЂР°Р·. */
     _warnSimpleIgnores(what) {
         if (this._mode !== 'simple')
             return;
         if (!this._warnedSimple) {
             this._warnedSimple = true;
-            console.warn(`PointCloud (mode 'simple'): ${what} игнорируются — используйте mode 'shaped'.`);
+            console.warn(`PointCloud (mode 'simple'): ${what} РёРіРЅРѕСЂРёСЂСѓСЋС‚СЃСЏ вЂ” РёСЃРїРѕР»СЊР·СѓР№С‚Рµ mode 'shaped'.`);
         }
     }
     _warnedSimple = false;
@@ -1127,19 +1121,19 @@ export class PointCloud extends SpatialObject {
             throw new Error(`PointCloud.${method}: length must match points count`);
         }
     }
-    /** Обновляет только атрибуты стиля (позиции не трогаем). */
+    /** РћР±РЅРѕРІР»СЏРµС‚ С‚РѕР»СЊРєРѕ Р°С‚СЂРёР±СѓС‚С‹ СЃС‚РёР»СЏ (РїРѕР·РёС†РёРё РЅРµ С‚СЂРѕРіР°РµРј). */
     _refreshAttributes() {
         if (!this._geometry)
             return;
         this._fillAttributes();
     }
     /**
-     * Полная пересборка после изменения набора точек. Если объект не
-     * прикреплён к карте — данные уже сохранены, геометрию построит
-     * `_onAttached` при `_attach`. Если прикреплён — `reproject()` из
-     * SpatialObject сносит 3D через `_teardown` и переаттачит на тот же
-     * слой, не трогая `layer._objects` (в отличие от `remove()`, который
-     * вырезает объект из слоя).
+     * РџРѕР»РЅР°СЏ РїРµСЂРµСЃР±РѕСЂРєР° РїРѕСЃР»Рµ РёР·РјРµРЅРµРЅРёСЏ РЅР°Р±РѕСЂР° С‚РѕС‡РµРє. Р•СЃР»Рё РѕР±СЉРµРєС‚ РЅРµ
+     * РїСЂРёРєСЂРµРїР»С‘РЅ Рє РєР°СЂС‚Рµ вЂ” РґР°РЅРЅС‹Рµ СѓР¶Рµ СЃРѕС…СЂР°РЅРµРЅС‹, РіРµРѕРјРµС‚СЂРёСЋ РїРѕСЃС‚СЂРѕРёС‚
+     * `_onAttached` РїСЂРё `_attach`. Р•СЃР»Рё РїСЂРёРєСЂРµРїР»С‘РЅ вЂ” `reproject()` РёР·
+     * SpatialObject СЃРЅРѕСЃРёС‚ 3D С‡РµСЂРµР· `_teardown` Рё РїРµСЂРµР°С‚С‚Р°С‡РёС‚ РЅР° С‚РѕС‚ Р¶Рµ
+     * СЃР»РѕР№, РЅРµ С‚СЂРѕРіР°СЏ `layer._objects` (РІ РѕС‚Р»РёС‡РёРµ РѕС‚ `remove()`, РєРѕС‚РѕСЂС‹Р№
+     * РІС‹СЂРµР·Р°РµС‚ РѕР±СЉРµРєС‚ РёР· СЃР»РѕСЏ).
      */
     _rebuildAll() {
         if (this._map)
@@ -1147,24 +1141,24 @@ export class PointCloud extends SpatialObject {
     }
 }
 // =====================================================================
-// Point — одна точка (PointCloud из одного элемента)
+// Point вЂ” РѕРґРЅР° С‚РѕС‡РєР° (PointCloud РёР· РѕРґРЅРѕРіРѕ СЌР»РµРјРµРЅС‚Р°)
 // =====================================================================
 /**
- * Point — одна точка на карте. Тот же рендер и тот же API, что у
- * PointCloud; конструктор принимает одну позицию.
+ * Point вЂ” РѕРґРЅР° С‚РѕС‡РєР° РЅР° РєР°СЂС‚Рµ. РўРѕС‚ Р¶Рµ СЂРµРЅРґРµСЂ Рё С‚РѕС‚ Р¶Рµ API, С‡С‚Рѕ Сѓ
+ * PointCloud; РєРѕРЅСЃС‚СЂСѓРєС‚РѕСЂ РїСЂРёРЅРёРјР°РµС‚ РѕРґРЅСѓ РїРѕР·РёС†РёСЋ.
  */
 export class Point extends PointCloud {
     constructor(options) {
         const { position, ...rest } = options;
         super({ ...rest, positions: [position] });
     }
-    /** Исходная позиция единственной точки (в CRS объекта). */
+    /** РСЃС…РѕРґРЅР°СЏ РїРѕР·РёС†РёСЏ РµРґРёРЅСЃС‚РІРµРЅРЅРѕР№ С‚РѕС‡РєРё (РІ CRS РѕР±СЉРµРєС‚Р°). */
     getPoint() {
         return this.getPositions()[0];
     }
 }
 // =====================================================================
-// Утилиты
+// РЈС‚РёР»РёС‚С‹
 // =====================================================================
 function clamp01(v) {
     return Math.max(0, Math.min(1, v));

@@ -44,6 +44,11 @@ export interface LODCell {
     /** Диапазон высот точек ячейки (в системе геометрии). */
     minY: number;
     maxY: number;
+    /** Ограничивающая сфера ячейки по её точкам: центр и радиус (в системе геометрии). */
+    cx: number;
+    cy: number;
+    cz: number;
+    r: number;
     /** Текущий уровень детализации. */
     level: number;
 }
@@ -131,6 +136,30 @@ export class PointCloudLOD {
             if (z < cMinZ[c]) cMinZ[c] = z; if (z > cMaxZ[c]) cMaxZ[c] = z;
         }
 
+        // Точная ограничивающая сфера каждой ячейки по её реальным точкам:
+        // центр — среднее точек, радиус — максимум расстояния от центра до точки.
+        // AABB в локальных осях на кривой поверхности (глобус) заметно меньше реального
+        // разброса точек, поэтому сфера по AABB ложно отбрасывала видимые ячейки.
+        const sumX = new Float64Array(g * g), sumY = new Float64Array(g * g), sumZ = new Float64Array(g * g);
+        for (let i = 0; i < n; i++) {
+            const c = cellOf[i];
+            sumX[c] += xs[i]; sumY[c] += ys[i]; sumZ[c] += zs[i];
+        }
+        const sphCx = new Float64Array(g * g), sphCy = new Float64Array(g * g), sphCz = new Float64Array(g * g);
+        for (let c = 0; c < g * g; c++) {
+            if (counts[c] === 0) continue;
+            sphCx[c] = sumX[c] / counts[c];
+            sphCy[c] = sumY[c] / counts[c];
+            sphCz[c] = sumZ[c] / counts[c];
+        }
+        const sphR = new Float64Array(g * g);
+        for (let i = 0; i < n; i++) {
+            const c = cellOf[i];
+            const dx = xs[i] - sphCx[c], dy = ys[i] - sphCy[c], dz = zs[i] - sphCz[c];
+            const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > sphR[c]) sphR[c] = d;
+        }
+
         this.cells = [];
         for (let c = 0; c < g * g; c++) {
             if (counts[c] === 0) continue;
@@ -140,6 +169,7 @@ export class PointCloudLOD {
                 minX: cMinX[c], maxX: cMaxX[c],
                 minZ: cMinZ[c], maxZ: cMaxZ[c],
                 minY: cMinY[c], maxY: cMaxY[c],
+                cx: sphCx[c], cy: sphCy[c], cz: sphCz[c], r: sphR[c],
                 level: 0,
             });
         }
@@ -151,13 +181,13 @@ export class PointCloudLOD {
      * AABB ячейки относительно фрустума (ячейки в плоскости, y = 0 относительно origin).
      * Возвращает true, если уровни изменились.
      */
-    update(isCellVisible: (minX: number, maxX: number, minY: number, maxY: number, minZ: number, maxZ: number) => boolean): boolean {
+    update(isCellVisible: (cell: LODCell) => boolean): boolean {
         // 1. Видимость каждой ячейки и суммарное число её точек на полной детализации.
         if (this._vis.length !== this.cells.length) this._vis = new Uint8Array(this.cells.length);
         let fullTotal = 0;
         for (let i = 0; i < this.cells.length; i++) {
             const c = this.cells[i];
-            const v = isCellVisible(c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ) ? 1 : 0;
+            const v = isCellVisible(c) ? 1 : 0;
             this._vis[i] = v;
             if (v) fullTotal += c.count;
         }

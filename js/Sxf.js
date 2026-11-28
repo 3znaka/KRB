@@ -5,7 +5,11 @@
 import { THREE, Line2, LineMaterial, LineSegmentsGeometry } from './js_TP/tpb.js';
 import { parseSxf } from './sxf/sxfParser.js';
 import { parseRsc } from './sxf/rscParser.js';
-import { rasterizeVectorSymbol, SYMBOL_PX_PER_MM } from './sxf/symbolRaster.js';
+import { rasterizePanoSymbol, rasterizeVectorSymbol, SYMBOL_PX_PER_MM } from './sxf/symbolRaster.js';
+/**
+ * Пикселей экрана на единицу Панорамы для DOM-значков: 1 ед. Панорамы = 1 px на экране (задано явно).
+ */
+const PANO_PX_PER_UNIT = 1;
 import { hatchTile } from './sxf/hatchPattern.js';
 /** Перевод размера из микронов в пиксели экрана (тот же коэффициент, что для знаков). */
 function symbolStepPx(mkm) {
@@ -254,6 +258,8 @@ export class Sxf {
     }
     /** Активные подписи: индекс POI → label. */
     _activePoi = new Map();
+    /** Доля базы в последнем растре знака (для anchor иконки). */
+    _lastSymbolAnchor = null;
     _lastSyncMs = 0;
     _lastSyncCam = { x: NaN, z: NaN, wx: NaN, wz: NaN, zoom: NaN };
     constructor(options = {}) {
@@ -623,6 +629,8 @@ export class Sxf {
         const sym = entry?.style?.symbol;
         if (!sym || sym.kind !== 'vector' || sym.fragments.length === 0)
             return null;
+        // Правило «Панорама» (проверено на 51410000, 51220000): растр в единицах 250 мкм, база — в центре.
+        // Векторный меш в сцене: как прежде (не трогаем).
         const canvas = rasterizeVectorSymbol(String(classCode), sym, true);
         const tex = new THREE.CanvasTexture(canvas);
         tex.needsUpdate = true;
@@ -891,12 +899,14 @@ export class Sxf {
     }
     _registerPoi(p, idx) {
         // Приоритет: векторный знак из классификатора (canvas) → иконка атласа → без иконки.
+        this._lastSymbolAnchor = null;
         const symbolCanvas = this._symbolCanvas(p.classCode);
         const src = new SxfPoiLabelSource(this._map, p.x, p.z, p.label, {
             iconName: !symbolCanvas && this._sprite ? p.icon : null,
             sprite: this._sprite,
             iconColor: p.color,
             symbolCanvas,
+            symbolAnchor: this._lastSymbolAnchor,
             visible: !!p.label,
         });
         const id = `sxf:${this._rootGroup.uuid}:${idx}`;
@@ -909,8 +919,12 @@ export class Sxf {
         const sym = entry?.style?.symbol;
         if (!sym || sym.kind !== 'vector' || sym.fragments.length === 0)
             return null;
-        // Растр — один раз на класс (кэш rasterizeVectorSymbol), подписи получают его копию.
-        const src = rasterizeVectorSymbol(String(classCode), sym);
+        // Растр — один раз на класс (кэш rasterizePanoSymbol), подписи получают его копию.
+        // DOM-значок: 1 ед. Панорамы (250 мкм = 0.25 мм на листе) → PANO_PX_PER_UNIT px на экране.
+        const res = rasterizePanoSymbol(String(classCode), sym, PANO_PX_PER_UNIT);
+        const src = res.canvas;
+        // Доля базы в канвасе: TextManager ставит эту точку в точку метрики (anchor иконки).
+        this._lastSymbolAnchor = [res.baseX / src.width, res.baseY / src.height];
         const copy = document.createElement('canvas');
         copy.width = src.width;
         copy.height = src.height;
@@ -1006,6 +1020,8 @@ class SxfPoiLabelSource {
                     pointerEvents: 'none',
                 },
                 offset: [0, 0],
+                // База знака (правило «Панорама»): точка метрики совпадает с долей базы в канвасе.
+                anchor: (this.options.symbolAnchor ?? [0.5, 0.5]),
             };
         }
         const name = this.options.iconName;

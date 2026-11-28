@@ -8,10 +8,13 @@
     <style>
         body { margin: 0; overflow: hidden; }
         #map { width: 100%; height: 100dvh; touch-action: none; position: relative; }
+        #krb-log { position: fixed; right: 0; bottom: 0; max-width: 45vw; max-height: 40vh; overflow: auto;
+            background: rgba(255,255,255,.92); font: 11px/1.3 monospace; white-space: pre; padding: 6px; z-index: 9999; border-top-left-radius: 6px; }
     </style>
 </head>
 <body>
 <div id="map"></div>
+<pre id="krb-log"></pre>
 <script type="module">
 // Библиотека собрана в корне репозитория (js/KRB.js). Пример лежит в test/sxf.
 import * as KRB from '../../js/KRB.js';
@@ -20,8 +23,8 @@ await KRB.crs.add('EPSG:28407');
 
 const layer =  new KRB.Sxf({
               sxfUrl: 'N-37-005-А-б_ex.sxf',   // лист SXF (бинарный)
-       //        rscUrl: '25t05gm.rsc',         // классификатор RSC
-    rscUrl: 'sveta.rsc',
+        //         rscUrl: '25t05gm.rsc',         // классификатор RSC
+  rscUrl: 'sveta.rsc',
             theme: 'default',
         });
 
@@ -34,7 +37,7 @@ const map = new KRB.Map({
     ],
     view: new KRB.View({
         centerLonLat: [38.196, 55.945],      // Москва — район листа N-37-004
-        zoom: 11,
+        zoom: 9,
         maxZoom: 20,
     }),
 });
@@ -42,6 +45,50 @@ const map = new KRB.Map({
 // layer.poi = false;
 
 window.krbMap = map;
+
+// ── Диагностика привязки точечных знаков (логи в консоль и в #krb-log) ──
+// Для каждой точечной подписи с векторным знаком: канвас, anchor, _iconAnchorX/Y,
+// положение iconRect и точки метрики на экране. Вызов: window.krbDiag()
+function krbDiag(limit = 20) {
+    const tm = map.textManager;
+    const out = [];
+    for (const label of tm.labels) {
+        const src = label.source;
+        if (!src || src.getLabelType?.() !== 'point') continue;
+        const el = label.element;
+        const ic = el?.querySelector?.('.krb-icon');
+        const cv = ic?.querySelector?.('canvas');
+        if (!cv) continue;                             // только векторные знаки-канвасы
+        const pos = src.getScreenPosition?.();         // точка метрики (экран, CSS-px)
+        const lr = el.getBoundingClientRect();
+        const ir = ic.getBoundingClientRect();
+        const rect = map.renderer.domElement.getBoundingClientRect();
+        const metric = pos ? { x: rect.left + pos.x, y: rect.top + pos.y } : null;
+        out.push({
+            name: label.text ?? src.label ?? '',
+            anchor: label._icon?.anchor ?? null,
+            canvasPx: [cv.width, cv.height],
+            canvasCss: [cv.style.width, cv.style.height],
+            iconRectCss: [Math.round(ir.width), Math.round(ir.height)],
+            iconAnchorXY: [label._iconAnchorX, label._iconAnchorY],
+            labelBox: [Math.round(lr.left), Math.round(lr.top), Math.round(lr.width), Math.round(lr.height)],
+            iconBox: [Math.round(ir.left), Math.round(ir.top)],
+            basePx: metric,
+            // Точка, которую рисует TextManager как базу: левый-верхний угол иконки + anchor * размер
+            drawnBasePx: { x: Math.round(ir.left + (label._icon?.anchor?.[0] ?? 0.5) * ir.width), y: Math.round(ir.top + (label._icon?.anchor?.[1] ?? 0.5) * ir.height) },
+        });
+        if (out.length >= limit) break;
+    }
+    console.table(out);
+    console.log('[krbDiag]', JSON.stringify(out));
+    const logEl = document.getElementById('krb-log');
+    if (logEl) logEl.textContent = JSON.stringify(out, null, 1);
+    return out;
+}
+window.krbDiag = krbDiag;
+
+// Автоматический вывод логов через 3 с после загрузки (даём карте отрисоваться)
+setTimeout(() => krbDiag(), 3000);
 </script>
 </body>
 </html>

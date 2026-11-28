@@ -158,6 +158,99 @@ export function rasterizeVectorSymbol(key: string, sym: RscVectorSymbol, texture
     cache.set(cacheKey, canvas);
     return canvas;
 }
+/** Масштаб Панорамы: 1 единица координат классификатора = 250 мкм (проверено по знакам 51410000, 51220000). */
+export const PANO_UNIT_MKM = 250;
+
+/**
+ * Растр знака по правилу «Панорама» (проверено на 51410000 и 51220000):
+ * - 1 ед. = PANO_UNIT_MKM мкм;
+ * - окружности/круги — центр и радиусы абсолютно;
+ * - линии и контуры — от базовой точки;
+ * - базовая точка = anchor с переставленными осями (anchor.y, anchor.x).
+ * Базовая точка попадает в центр canvas: это точка привязки спрайта. Знак вписывается
+ * в квадрат по максимальному удалению точек от базы.
+ * Возвращает canvas и сдвиг базы в пикселях (для размещения спрайта по метрике).
+ */
+export function rasterizePanoSymbol(key: string, sym: RscVectorSymbol, pxPerUnit: number, _physical = false): { canvas: HTMLCanvasElement; baseX: number; baseY: number } {
+    const U = PANO_UNIT_MKM;
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? Math.min(2, window.devicePixelRatio) : 1;
+    const scale = pxPerUnit * dpr;                  // px на единицу Панорамы (тот же для всех знаков листа)
+    const cacheKey = `pano:${key}:${scale}`;
+    const cachedCanvas = cache.get(cacheKey);
+    if (cachedCanvas) {
+        const bp = (cachedCanvas as any)._basePx as [number, number];
+        return { canvas: cachedCanvas, baseX: bp[0], baseY: bp[1] };
+    }
+    // База в единицах Панорамы: anchor с переставленными осями (anchor.y, anchor.x)
+    const anchor = sym.anchor ?? [0, 0];
+    const bx = anchor[1] / U;
+    const by = anchor[0] / U;
+    // Точки всех фрагментов в координатах канваса (ед. Панорамы → px, база — в начале отсчёта):
+    // круги — абсолютно; линии/контуры — точка + база.
+    const pts: [number, number][] = [];
+    const shapes: Array<{ f: any; pts: [number, number][]; r?: [number, number] }> = [];
+    for (const f of sym.fragments) {
+        const isCirc = [6, 7, 64, 65].includes(f.chain) && f.points.length >= 2;
+        if (isCirc) {
+            const c: [number, number] = [f.points[0][0] / U, f.points[0][1] / U];
+            const r: [number, number] = [Math.abs(f.points[1][0]) / U, Math.abs(f.points[1][1]) / U];
+            shapes.push({ f, pts: [c], r });
+            pts.push([c[0] - r[0], c[1] - r[1]], [c[0] + r[0], c[1] + r[1]]);
+        } else if ((f.chain === 1 || f.chain === 0) && f.points.length >= 2) {
+            const q = f.points.map(([x, y]: [number, number]) => [x / U + bx, y / U + by] as [number, number]);
+            shapes.push({ f, pts: q });
+            pts.push(...q);
+        }
+    }
+    // Bbox всех фрагментов (ед. Панорамы). Канвас кадрируется по нему плюс поле.
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;   // включаем базу (0,0) — она должна быть внутри
+    for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    const pad = 1;                                 // поле в единицах Панорамы (линии не обрезаются)
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    const w = Math.max(1, Math.ceil((maxX - minX) * scale));
+    const h = Math.max(1, Math.ceil((maxY - minY) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = (w / dpr) + 'px';
+    canvas.style.height = (h / dpr) + 'px';
+    const ctx = canvas.getContext('2d');
+    // Переход из единиц Панорамы в px канваса. База знака — (bx, by) в тех же единицах (линии уже
+    // сдвинуты на неё), поэтому baseX/baseY — позиция именно базы, а не начала координат (0,0).
+    const toPx = (x: number, y: number): [number, number] => [(x - minX) * scale, (y - minY) * scale];
+    const baseX = (bx - minX) * scale;
+    const baseY = (by - minY) * scale;
+    if (ctx) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const ordered = [...shapes.filter(s => s.f.pen?.kind !== 128), ...shapes.filter(s => s.f.pen?.kind === 128)];
+        for (const s of ordered) {
+            ctx.beginPath();
+            const isCirc = [6, 7, 64, 65].includes(s.f.chain);
+            if (isCirc && s.r) {
+                const [cx, cy] = toPx(s.pts[0][0], s.pts[0][1]);
+                ctx.ellipse(cx, cy, Math.max(0.5, s.r[0] * scale), Math.max(0.5, s.r[1] * scale), 0, 0, Math.PI * 2);
+            } else {
+                const p0 = toPx(s.pts[0][0], s.pts[0][1]);
+                ctx.moveTo(p0[0], p0[1]);
+                for (let i = 1; i < s.pts.length; i++) { const p = toPx(s.pts[i][0], s.pts[i][1]); ctx.lineTo(p[0], p[1]); }
+                if (s.f.chain === 0) ctx.closePath();
+            }
+            const color = cssColor(s.f.pen?.color);
+            if (s.f.pen?.kind === 135) { ctx.fillStyle = color; ctx.fill(); }
+            else {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = s.f.pen?.width ? Math.max(1, (s.f.pen.width / U) * scale) : 1;
+                ctx.stroke();
+            }
+        }
+    }
+    (canvas as any)._basePx = [baseX, baseY];
+    cache.set(cacheKey, canvas);
+    return { canvas, baseX, baseY };
+}
+
 /** Очистка кэша (например, при смене классификатора). */
 export function clearSymbolRasterCache(): void {
     cache.clear();

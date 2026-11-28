@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Песочница знаков: правила по спецификации</title>
+<style>
+  body { font: 13px/1.4 sans-serif; margin: 0; display: flex; height: 100vh; }
+  #panel { width: 340px; padding: 12px; overflow: auto; border-right: 1px solid #ccc; background: #fafafa; }
+  #panel h3 { margin: 12px 0 4px; font-size: 13px; }
+  #grid { flex: 1; overflow: auto; padding: 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; background: #fff; }
+  .card { border: 1px solid #ddd; padding: 6px; width: 230px; background: #fff; }
+  .card canvas { display: block; background: #f4f1ea; border: 1px dashed #bbb; }
+  .card .meta { font-size: 11px; color: #555; margin-top: 4px; word-break: break-word; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .row label { width: 110px; }
+  .row input[type=range] { flex: 1; }
+  .row span { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+  .radios label { display: block; margin: 2px 0; }
+  .hint { font-size: 11px; color: #777; }
+  button { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h3>Правило размещения</h3>
+  <div class="hint">Черты и кружки отсчитываются от точки выбранного правила; красный маркер — anchor в той же системе. Переключайте и смотрите, для каких знаков правило работает.</div>
+  <div class="radios" id="rules"></div>
+  <div class="hint" id="rulename" style="margin-top:6px;font-weight:bold;color:#222"></div>
+
+  <h3>Масштаб</h3>
+  <div class="row"><label>px / мкм</label><input id="scale" type="range" min="0.005" max="0.08" step="0.001" value="0.02"><span id="scalev">0.020</span></div>
+
+  <h3>Фильтр</h3>
+  <div class="radios" id="variant">
+    <label><input type="radio" name="variant" value="all" checked> Все варианты</label>
+    <label><input type="radio" name="variant" value="DOT"> Только DOT</label>
+    <label><input type="radio" name="variant" value="VEC"> Только VEC</label>
+  </div>
+  <div class="hint" style="margin-top:12px">Данные: symbols-problem-data.js (25t05gm.rsc). Рисование — собственный код страницы, src/ не затрагивается.</div>
+</div>
+<div id="grid"></div>
+
+<script src="symbols-problem-data.js"></script>
+<script>
+(() => {
+  const items = window.PROBLEM_SYMBOLS || [];
+  const $ = (id) => document.getElementById(id);
+  const SIZE = 220;
+  const CIRCLE = [6, 7, 64, 65];
+
+  function radio(name) { return document.querySelector(`input[name=${name}]:checked`).value; }
+
+  // ── Правила размещения ──────────────────────────────────────────────────────
+  // Каждое правило задаёт: точку отсчёта для черт (lineRef), для кружков (circleRef),
+  // дополнительный сдвиг (shift), перестановку осей (swap), зеркало по Y (flipY).
+  // Ссылки: 'zero' — (0,0); 'anchor' — привязка; 'circle1' — центр первого круга;
+  // 'line1' — первая точка первой черты; 'bbox' — центр bbox всех точек; 'base' — anchor+base по X.
+  const RULES = [
+    { id: 1,  name: 'Всё от (0,0), anchor отдельно',          lineRef: 'zero',    circleRef: 'zero' },
+    { id: 2,  name: 'Всё от anchor',                          lineRef: 'anchor',  circleRef: 'anchor' },
+    { id: 3,  name: 'Всё от anchor, ось Y зеркально',         lineRef: 'anchor',  circleRef: 'anchor', flipY: true },
+    { id: 4,  name: 'Кружки от anchor, черты от (0,0)',       lineRef: 'zero',    circleRef: 'anchor' },
+    { id: 5,  name: 'Черты от anchor, кружки от (0,0)',       lineRef: 'anchor',  circleRef: 'zero' },
+    { id: 6,  name: 'Кружки от центра 1-го круга, черты от anchor', lineRef: 'anchor', circleRef: 'circle1' },
+    { id: 7,  name: 'Черты от 1-й точки черты, кружки от anchor',   lineRef: 'line1',  circleRef: 'anchor' },
+    { id: 8,  name: 'Всё от anchor + base по X',              lineRef: 'base',    circleRef: 'base' },
+    { id: 9,  name: 'Всё от anchor, X↔Y',                     lineRef: 'anchor',  circleRef: 'anchor', swap: true },
+    { id: 10, name: 'Всё от центра bbox, anchor отдельно',    lineRef: 'bbox',    circleRef: 'bbox' },
+    // 11: кружки от (0,0); каждый контур/линия отсчитывается от своей первой точки
+    { id: 11, name: 'Кружки от (0,0), контуры и линии от своей 1-й точки', lineRef: 'own', circleRef: 'zero' },
+    // 12: кружки от (0,0), линии от anchor, контуры от (0,0)
+    { id: 12, name: 'Кружки от (0,0), линии от anchor, контуры от (0,0)', lineRef: 'anchorLine', circleRef: 'zero', contourRef: 'zero' },
+    // 13: как в редакторе Панорамы: X вправо, Y вниз, знак от (0,0); координаты файла без перестановки
+    { id: 13, name: 'X вправо, Y вниз, всё от (0,0) (как в редакторе)', lineRef: 'zero', circleRef: 'zero' },
+    // 14: (0,0) знака — левый верхний угол габаритного прямоугольника (как пишет редактор), координаты от него
+    { id: 14, name: 'Всё от левого верхнего угла габарита знака', lineRef: 'topLeft', circleRef: 'topLeft' },
+    // 15: проверяемая гипотеза из сверки с Панорамой (башня 51410000, заправка 51220000):
+    // масштаб 1 ед. = 250 мкм; круги абсолютны (центр в единицах); линии и контуры относительно
+    // базовой точки = anchor с переставленными осями (anchor.y, anchor.x), в единицах 250 мкм.
+    { id: 15, name: 'Масштаб 250 мкм; круги абсолютно; линии от базы (anchor, X↔Y)', mode: 'pano' },
+  ];
+
+  function refPoint(it, ref) {
+    switch (ref) {
+      case 'anchor': return it.anchor ? [it.anchor[0], it.anchor[1]] : [0, 0];
+      case 'base':   return it.anchor ? [it.anchor[0] + (it.base || 0), it.anchor[1]] : [0, 0];
+      case 'circle1': {
+        const f = it.fragments.find(f => CIRCLE.includes(f.chain) && f.points.length >= 2);
+        return f ? f.points[0] : [0, 0];
+      }
+      case 'line1': {
+        const f = it.fragments.find(f => (f.chain === 1 || f.chain === 0) && f.points.length >= 1);
+        return f ? f.points[0] : [0, 0];
+      }
+      case 'own': return null; // особый случай: отсчёт от первой точки самого фрагмента
+      case 'topLeft': {
+        // левый верхний угол габарита по всем точкам фрагментов (мкм)
+        let x0 = Infinity, y0 = Infinity;
+        for (const f of it.fragments) for (const [x, y] of f.points) {
+          if (x < x0) x0 = x; if (y < y0) y0 = y;
+        }
+        return isFinite(x0) ? [x0, y0] : [0, 0];
+      }
+      case 'anchorLine': return it.anchor ? [it.anchor[0], it.anchor[1]] : [0, 0];
+      case 'bbox': {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const f of it.fragments) for (const [x, y] of f.points) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        return isFinite(x0) ? [(x0 + x1) / 2, (y0 + y1) / 2] : [0, 0];
+      }
+      default: return [0, 0];
+    }
+  }
+
+  function draw(canvas, it, opts, rule) {
+    const ctx = canvas.getContext('2d');
+    const px = SIZE, k = opts.scale, c = px / 2;
+    ctx.clearRect(0, 0, px, px);
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, px, px);
+
+    // Крест — экранный центр
+    ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(c, 0); ctx.lineTo(c, px); ctx.moveTo(0, c); ctx.lineTo(px, c); ctx.stroke();
+
+    // Режим «pano» (правило 15): масштаб 1 ед. = 250 мкм; круги абсолютно, линии от базы.
+    // База = anchor с переставленными осями (anchor.y, anchor.x), в тех же единицах.
+    if (rule.mode === 'pano') {
+      const U = 250;                                 // 1 ед. Панорамы = 250 мкм
+      const bx = it.anchor ? it.anchor[1] / U : 0;   // база X = anchor.y (перестановка осей)
+      const by = it.anchor ? it.anchor[0] / U : 0;   // база Y = anchor.x
+      // Круги — абсолютно: центр и радиусы в единицах Панорамы, без сдвига.
+      // Линии и контуры — относительно базы: точка знака + база (в единицах Панорамы).
+      const pCircle = (x, y) => [c + (x / U) * k, c + (y / U) * k];
+      const pLine = (x, y) => [c + (x / U + bx) * k, c + (y / U + by) * k];
+      const ordered = [...it.fragments.filter(f => f.pen?.kind !== 128), ...it.fragments.filter(f => f.pen?.kind === 128)];
+      for (const f of ordered) {
+        const color = f.pen?.color?.hex || '#545454';
+        const width = f.pen?.width ? Math.max(1, (f.pen.width / U) * k) : 1;
+        ctx.beginPath();
+        if (CIRCLE.includes(f.chain) && f.points.length >= 2) {
+          const [cx, cy] = pCircle(f.points[0][0], f.points[0][1]);
+          const rx = Math.abs(f.points[1][0] / U) * k, ry = Math.abs(f.points[1][1] / U) * k;
+          ctx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
+        } else if ((f.chain === 1 || f.chain === 0) && f.points.length >= 2) {
+          const p0 = pLine(f.points[0][0], f.points[0][1]);
+          ctx.moveTo(p0[0], p0[1]);
+          for (let i = 1; i < f.points.length; i++) { const p = pLine(f.points[i][0], f.points[i][1]); ctx.lineTo(p[0], p[1]); }
+          if (f.chain === 0) ctx.closePath();
+        } else continue;
+        if (f.pen?.kind === 135) { ctx.fillStyle = color; ctx.fill(); }
+        else { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+      }
+      if (it.anchor) {
+        ctx.fillStyle = 'red'; ctx.beginPath(); ctx.arc(c + bx * k, c + by * k, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
+    }
+
+    // Преобразование точки: отсчёт от ref, затем оси/зеркало, затем экран.
+    const tr = (x, y, ref) => {
+      const [rx, ry] = (ref && typeof ref === 'object') ? [ref.x0, ref.y0] : refPoint(it, ref);
+      let X = x - rx, Y = y - ry;
+      if (rule.swap) { const t = X; X = Y; Y = t; }
+      if (rule.flipY) Y = -Y;
+      return [c + X * k, c + Y * k];
+    };
+
+    const ordered = [...it.fragments.filter(f => f.pen?.kind !== 128), ...it.fragments.filter(f => f.pen?.kind === 128)];
+    for (const f of ordered) {
+      const color = f.pen?.color?.hex || '#545454';
+      const width = f.pen?.width ? Math.max(1, f.pen.width * k) : 1;
+      ctx.beginPath();
+      if (CIRCLE.includes(f.chain) && f.points.length >= 2) {
+        const [cx, cy] = tr(f.points[0][0], f.points[0][1], rule.circleRef);
+        const rx = Math.abs(f.points[1][0]) * k, ry = Math.abs(f.points[1][1]) * k;
+        ctx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
+      } else if ((f.chain === 1 || f.chain === 0) && f.points.length >= 2) {
+        // Правило задаёт отдельную опору для контуров (chain 0), другую — для линий (chain 1).
+        const ref = f.chain === 0 ? (rule.contourRef || rule.lineRef) : rule.lineRef;
+        const q = ref === 'own'
+          ? ((x0, y0) => (x, y) => tr(x, y, { x0, y0 }))(f.points[0][0], f.points[0][1])
+          : (x, y) => tr(x, y, ref);
+        const p0 = q(f.points[0][0], f.points[0][1]);
+        ctx.moveTo(p0[0], p0[1]);
+        for (let i = 1; i < f.points.length; i++) { const p = q(f.points[i][0], f.points[i][1]); ctx.lineTo(p[0], p[1]); }
+        if (f.chain === 0) ctx.closePath();
+      } else continue;
+      if (f.pen?.kind === 135) { ctx.fillStyle = color; ctx.fill(); }
+      else { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); }
+    }
+
+    // Anchor — красный маркер: в той же системе, что и геометрия правила (позиция видна относительно знака).
+    if (it.anchor) {
+      const [ax, ay] = tr(it.anchor[0], it.anchor[1], 'zero');
+      ctx.fillStyle = 'red'; ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function readOpts() {
+    return {
+      ruleId: +radio('rule'),
+      scale: +$('scale').value,
+    };
+  }
+
+  const cards = [];
+  function build() {
+    const grid = $('grid');
+    grid.innerHTML = '';
+    cards.length = 0;
+    const variant = radio('variant');
+    for (const it of items) {
+      if (variant !== 'all' && it.variant !== variant) continue;
+      const card = document.createElement('div');
+      card.className = 'card';
+      const cv = document.createElement('canvas');
+      cv.width = SIZE; cv.height = SIZE;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${it.code} [${it.variant}] ${it.name} | loc=${it.localization} layer=${it.layer} dir=${it.directionality} anchor=(${(it.anchor || []).join(',')}) base=${it.base} maxG=${it.maxGabarit}`;
+      card.append(cv, meta);
+      grid.append(cards.length ? card : card);
+      cards.push({ cv, it });
+    }
+    redraw();
+  }
+
+  function redraw() {
+    const opts = readOpts();
+    $('scalev').textContent = opts.scale.toFixed(3);
+    const rule = RULES.find(r => r.id === opts.ruleId) || RULES[0];
+    $('rulename').textContent = `Правило ${rule.id}: ${rule.name}`;
+    for (const { cv, it } of cards) draw(cv, it, opts, rule);
+  }
+
+  // Заполнить переключатель правил
+  const rulesBox = $('rules');
+  for (const r of RULES) {
+    const lab = document.createElement('label');
+    const inp = document.createElement('input');
+    inp.type = 'radio'; inp.name = 'rule'; inp.value = r.id;
+    if (r.id === 1) inp.checked = true;
+    lab.append(inp, ` ${r.id}. ${r.name}`);
+    rulesBox.append(lab);
+  }
+
+  document.querySelectorAll('input[type=range]').forEach(el => el.addEventListener('input', redraw));
+  document.querySelectorAll('input[name=rule]').forEach(el => el.addEventListener('change', redraw));
+  document.querySelectorAll('input[name=variant]').forEach(el => el.addEventListener('change', build));
+  build();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Векторные знаки — ручная разметка совмещения</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #fff; }
+  .sym { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 24px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+  canvas { border: 1px solid #ccc; background: #f8f8f8; }
+  .ctl { min-width: 300px; }
+  .ctl label { display: block; margin-top: 8px; }
+  .ctl input[type=range] { width: 280px; }
+  pre { font-size: 12px; background: #f4f4f4; padding: 8px; white-space: pre-wrap; }
+  .out { font-weight: bold; color: #1a6e2e; }
+</style>
+</head>
+<body>
+<h3>Векторные знаки: черты (синие) и кружки (красные). Сдвиньте кружки так, чтобы совпали с чертами. Отметьте итоговый сдвиг.</h3>
+<div id="root"></div>
+<script type="module">
+const DATA = [];
+// Данные подставляются ниже скриптом сборки (см. symbols-review-data.js).
+</script>
+<script type="module" src="symbols-review-data.js"></script>
+<script type="module" src="symbols-review.js"></script>
+</body>
+</html>

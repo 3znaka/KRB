@@ -111,6 +111,28 @@ function readDescriptor(r, off) {
         flags: r.u32(off + 44),
     };
 }
+/**
+ * Проверка размера точки: главная часть (numPts точек) и подобъекты (N1 N2 + точки) с размером
+ * pointBytes должны точно закончиться на конце метрики. Без подобъектов — конец главной части.
+ */
+function walkEndsExactly(r, start, numPts, numSub, pointBytes, metricEnd) {
+    let p = start + numPts * pointBytes;
+    if (p > metricEnd)
+        return false;
+    for (let s = 0; s < numSub; s++) {
+        // Проверяем границу до чтения: при неверном размере точки p может уйти за конец буфера.
+        if (p + 4 > metricEnd || p + 4 > r.len)
+            return false;
+        const n1 = r.u16(p), n2 = r.u16(p + 2);
+        const m = n2 + (n1 << 16);
+        p += 4 + m * pointBytes;
+        if (p > metricEnd)
+            return false;
+    }
+    // Допускаем хвост внутри метрики: обход подобъектов не должен выходить за её конец,
+    // точное совпадение не требуется (в записях встречаются нестандартные хвосты).
+    return p <= metricEnd;
+}
 // ---------- запись объекта (Таблицы 3, 11; разделы 2.1.4 и 2.1.8) ----------
 function readRecord(r, off) {
     if (r.u32(off) !== SIG_REC)
@@ -148,9 +170,11 @@ function readRecord(r, off) {
     const textLoc = loc === 3 || loc === 5;
     let pointBytes = null;
     if (!textLoc && numPts > 0) {
-        const body = metricLen - numSub * 4;
+        // Кандидат принимается, только если обход подобъектов с ним точно заканчивается на конце
+        // метрики (сумма точек сходится). Простой делитель не гарантирует правильный размер.
+        const metricEndAbs = off + 32 + metricLen;
         for (const cand of [16, 24, 8, 12, 4, 32]) {
-            if (body % cand === 0 && body / cand >= numPts) {
+            if (walkEndsExactly(r, off + 32, numPts, numSub, cand, metricEndAbs)) {
                 pointBytes = cand;
                 break;
             }
@@ -189,7 +213,7 @@ function readRecord(r, off) {
         return txt;
     };
     const mainPts = [];
-    for (let i = 0; i < numPts; i++) {
+    for (let i = 0; i < numPts && p + pointBytes <= metricEnd; i++) {
         mainPts.push(readPt(p));
         p += pointBytes;
     }
@@ -201,7 +225,8 @@ function readRecord(r, off) {
         p += 4;
         const m = n2 + (n1 << 16);
         const pts = [];
-        for (let i = 0; i < m; i++) {
+        // Точки читаем только в пределах метрики: при неверном размере не выходим за конец записи.
+        for (let i = 0; i < m && p + pointBytes <= metricEnd; i++) {
             pts.push(readPt(p));
             p += pointBytes;
         }

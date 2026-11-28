@@ -8,6 +8,12 @@ import { parseSxf, type SxfDocument } from './sxf/sxfParser.js';
 import { parseRsc, type RscClassifier } from './sxf/rscParser.js';
 import { poiFor } from './sxf/sxfPoi.js';
 import { rasterizeVectorSymbol, SYMBOL_PX_PER_MM } from './sxf/symbolRaster.js';
+import { hatchTile } from './sxf/hatchPattern.js';
+
+/** Перевод размера из микронов в пиксели экрана (тот же коэффициент, что для знаков). */
+function symbolStepPx(mkm: number): number {
+    return Math.max(2, Math.round((mkm / 1000) * SYMBOL_PX_PER_MM));
+}
 import { SXF_THEME } from './styles/theme.sxf.js';
 import type { SxfStyle, SxfTheme } from './styles/types.js';
 import { Sprite } from './Sprite.js';
@@ -135,11 +141,14 @@ function resolveSxfTheme(theme: SxfTheme | string | undefined): SxfTheme {
  */
 export function sheetCrsFromPassport(doc: SxfDocument): string | null {
     const p = doc.passport;
-    if (p.coordSystem === 1 && p.projection === 1) {
-        const y = p.cornersXY[0]?.y ?? 0;
-        const zone = Math.floor(y / 1e6);
-        if (zone >= 4 && zone <= 32) return `EPSG:284${String(zone).padStart(2, '0')}`;
-    }
+    const y = p.cornersXY[0]?.y ?? 0;
+    const zone = Math.floor(y / 1e6);
+    if (zone < 4 || zone > 32) return null;
+    // СК-42 (coordSystem = 1): стандартный код EPSG (эллипсоид Красовского).
+    if (p.coordSystem === 1 && p.projection === 1) return `EPSG:284${String(zone).padStart(2, '0')}`;
+    // ГСК-2011 (coordSystem = 10): Гаусса–Крюгера зоны 7 — EPSG:20907 (эллипсоид GSK2011).
+    // Проверено по углам листа: совпадает с паспортом до 5 знаков.
+    if (p.coordSystem === 10 && p.projection === 1 && zone === 7) return 'EPSG:20907';
     return null;
 }
 
@@ -281,6 +290,8 @@ export class Sxf {
     private _matCache = new Map<string, THREE.Material>();
     private _geometries: THREE.BufferGeometry[] = [];
     private _labelSources: any[] = [];
+    /** Материалы штриховок (освобождаются вместе со слоем). */
+    private _hatchMaterials: THREE.Material[] = [];
     /** Все POI листа. В textManager попадают только выбранные бюджетом. */
     private _points: PointItem[] = [];
     /** Активные подписи: индекс POI → label. */
@@ -505,12 +516,17 @@ export class Sxf {
             // Временно: тема отключена, стили только из классификатора (PAR).
             const cls = classifierStyleOf(entry?.style ?? null);
             const s: SxfStyle = {};
+            const st = entry?.style;
             out[code] = {
                 fill: cls.fill ?? s.fill,
                 stroke: cls.stroke ?? s.stroke,
                 line: cls.line ?? s.line,
                 width: cls.width ?? s.width,
                 dash: cls.dash ?? s.dash,
+                // Штриховка (153): параметры из классификатора; шаг и толщина в мкм → переводятся в рендере.
+                hatch: st && st.primitive === 'hatch' && st.step != null && st.angle != null && st.hatchColor?.hex
+                    ? { angle: st.angle, stepMkm: st.step, color: st.hatchColor.hex, widthMkm: st.hatchWidth ?? 100 }
+                    : undefined,
             };
         }
         return out;
@@ -650,6 +666,55 @@ export class Sxf {
         const mesh = new THREE.Mesh(geom, this._fillMaterial(f.color));
         // Уникальный renderOrder на батч: меньший rank — ниже (крупные кварталы раньше мелких зданий).
         mesh.renderOrder = 10 + rank;
+        group.add(mesh);
+        if (f.hatch) this._addHatchMesh(group, geom, f.hatch, 10 + rank + 0.5);
+    }
+
+    /**
+     * Штриховка поверх заливки: та же геометрия, материал с текстурой-плиткой (canvas).
+     * Плитка повторяется в экранных пикселях: при каждом кадре пересчитывается repeat от масштаба
+     * камеры, поэтому шаг штриховки не растягивается при зуме (как внемасштабные знаки в ГИС «Панорама»).
+     */
+    private _addHatchMesh(group: THREE.Group, geom: THREE.BufferGeometry, h: NonNullable<FillBatch['hatch']>, renderOrder: number): void {
+        const tile = hatchTile({ angle: h.angle, stepPx: symbolStepPx(h.stepMkm), color: h.color, widthPx: Math.max(1, symbolStepPx(h.widthMkm)) });
+        const tex = new THREE.CanvasTexture(tile);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        const mat = new THREE.MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+        });
+        this._hatchMaterials.push(mat);
+        // UV один раз по мировым координатам (буфер не меняется на кадре — это важно для скорости).
+        const pos = geom.attributes.position.array as Float32Array;
+        const uv = new Float32Array((pos.length / 3) * 2);
+        for (let i = 0, k = 0; i < pos.length; i += 3, k += 2) {
+            uv[k] = pos[i];
+            uv[k + 1] = pos[i + 2];
+        }
+        const hatchGeom = new THREE.BufferGeometry();
+        hatchGeom.setAttribute('position', geom.attributes.position);
+        hatchGeom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        if (geom.index) hatchGeom.setIndex(geom.index);
+        hatchGeom.computeBoundingSphere();
+        this._geometries.push(hatchGeom);
+
+        const mesh = new THREE.Mesh(hatchGeom, mat);
+        mesh.renderOrder = renderOrder;
+        // Экранный шаг: repeat держит плитку в пикселях — пересчёт по масштабу карты на кадре.
+        const tileWorldPx = tile.width;
+        mesh.onBeforeRender = (renderer, _scene, camera) => {
+            const h = (renderer.domElement.clientHeight || 1);
+            const worldPerPx = (camera as any).isOrthographicCamera
+                ? ((camera as any).top - (camera as any).bottom) / h
+                : (2 * Math.tan(((camera as any).fov * Math.PI) / 360) * Math.abs((camera as any).position.y || 1)) / h;
+            // Плитка tileWorldPx пикселей → в мировых единицах; repeat = 1 / (единиц на плитку).
+            const repeat = 1 / (tileWorldPx * worldPerPx);
+            tex.repeat.set(repeat, repeat);
+        };
         group.add(mesh);
     }
 

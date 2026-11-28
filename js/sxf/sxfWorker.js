@@ -103,7 +103,10 @@ export function buildSheet(req) {
         }
         const color = key.split('|')[2];
         fillArea.set(key, f.count ? f.area / f.count : 0);
-        fills.push({ color, order: Number(order), positions: pos, indices: new Uint32Array(f.idx) });
+        // Штриховка — из стиля класса (ключ батча содержит код, поэтому у батча один стиль штриховки).
+        const code = Number(key.split('|')[1]);
+        const hatch = req.styles[code]?.hatch;
+        fills.push({ color, hatch, order: Number(order), positions: pos, indices: new Uint32Array(f.idx) });
     }
     const fillKeys = [...fillMap.keys()];
     const areaOfIndex = fills.map((_, i) => fillArea.get(fillKeys[i]) ?? 0);

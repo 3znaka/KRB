@@ -20,7 +20,7 @@ await KRB.crs.add('EPSG:28407');
 
 const layer =  new KRB.Sxf({
             sxfUrl: 'N-37-005-А-б_ex.sxf',   // лист SXF (бинарный)
-            rscUrl: 'sveta.rsc',         // классификатор RSC
+            rscUrl: '25t05gm.rsc',         // классификатор RSC
             theme: 'default',
         });
 
@@ -32,7 +32,7 @@ const map = new KRB.Map({
        layer
     ],
     view: new KRB.View({
-        centerLonLat: [37.6, 55.75],      // Москва — район листа N-37-004
+        centerLonLat: [38.196, 55.945],      // Москва — район листа N-37-004
         zoom: 11,
         maxZoom: 20,
     }),

@@ -19,7 +19,11 @@ export interface SxfTransform { a: number; b: number; c: number; d: number; e: n
 /** Конфиг стилей, который главный поток передаёт в воркер (по classCode). */
 export interface SxfStyleMap {
     /** Стиль по classCode: цвета в #rrggbb, толщина в пикселях, пунктир [штрих, пробел]. */
-    [classCode: number]: { fill?: string; stroke?: string; line?: string; width?: number; dash?: number[] };
+    [classCode: number]: {
+        fill?: string; stroke?: string; line?: string; width?: number; dash?: number[];
+        /** Штриховка (тип 153): угол (град.), шаг (мкм), цвет и толщина штриховой линии. */
+        hatch?: { angle: number; stepMkm: number; color: string; widthMkm: number };
+    };
 }
 
 export interface SxfBuildRequest {
@@ -43,6 +47,8 @@ export interface SxfBuildRequest {
 export interface FillBatch {
     /** Цвет заливки (rgb как число), прозрачность — на стороне главного потока. */
     color: string;
+    /** Штриховка поверх заливки (тип 153), если есть. */
+    hatch?: { angle: number; stepMkm: number; color: string; widthMkm: number };
     /** Порядок отображения слоя (Таблица 11): меньший — рисуется раньше (ниже). */
     order: number;
     positions: Float32Array;   // x,y,z,... (y = 0)
@@ -171,7 +177,10 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
         }
         const color = key.split('|')[2];
         fillArea.set(key, f.count ? f.area / f.count : 0);
-        fills.push({ color, order: Number(order), positions: pos, indices: new Uint32Array(f.idx) });
+        // Штриховка — из стиля класса (ключ батча содержит код, поэтому у батча один стиль штриховки).
+        const code = Number(key.split('|')[1]);
+        const hatch = req.styles[code]?.hatch;
+        fills.push({ color, hatch, order: Number(order), positions: pos, indices: new Uint32Array(f.idx) });
     }
     const fillKeys = [...fillMap.keys()];
     const areaOfIndex = fills.map((_, i) => fillArea.get(fillKeys[i]) ?? 0);

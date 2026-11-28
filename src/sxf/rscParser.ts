@@ -68,6 +68,9 @@ export interface RscStyle {
     offset?: number;
     angle?: number;
     step?: number;
+    /** Штриховка (153): цвет и толщина штриховой линии. */
+    hatchColor?: RscColor;
+    hatchWidth?: number;
     more?: RscStyle[];
 }
 
@@ -230,6 +233,42 @@ export function parseRasterSymbol(dv: DataView, b: Uint8Array, off: number, pale
     return { kind: 'raster', size, anchor, masks };
 }
 
+/**
+ * Составная площадь (код 147): вложенные перья. Структура подтверждена сырыми байтами:
+ * после заголовка идут пары (тип пера, длина, параметры). Заливка — перо 135 (цвет),
+ * контур — перо 128 (цвет и толщина). Читаем, пока перья корректны.
+ */
+function parseFill147(dv: DataView, off: number, palette: RscRgb[] | null): { fill?: RscColor; color?: RscColor; width?: number } {
+    const out: { fill?: RscColor; color?: RscColor; width?: number } = {};
+    const u16 = (o: number) => dv.getUint16(o, true);
+    const u32 = (o: number) => dv.getUint32(o, true);
+    // Сырые байты (sveta.rsc): после сигнатуры 0x7FFF7FFE идут длина вложенной записи, число перьев,
+    // затем перья. Перо: длина(2) | тип(2) | параметры. Заливка — тип 0xA7 (167), контур — 128.
+    const start = off;
+    const total = u32(start);
+    const count = u32(start + 4);
+    let p = start + 8;
+    const end = Math.min(dv.byteLength, start + total);
+    for (let k = 0; k < count && p + 4 <= end; k++) {
+        const plen = u16(p);
+        const kind = u16(p + 2);
+        if (plen < 4 || p + plen > end) break;
+        // Заливка встречается в двух видах: тип 0xA7 (167) и тип 135 (площадь). Оба — цвет заливки.
+        if ((kind === 0xA7 || kind === 135) && !out.fill && plen >= 8) {
+            const v = u32(p + 4);
+            if ((v >>> 24) === 0xF0) out.fill = colorFrom(v, palette);
+        } else if (kind === 128 && !out.color && plen >= 12) {
+            const v = u32(p + 4);
+            if ((v >>> 24) === 0xF0) {
+                out.color = colorFrom(v, palette);
+                out.width = u32(p + 8);
+            }
+        }
+        p += plen;
+    }
+    return out;
+}
+
 /** Разбор классификатора RSC целиком. */
 export function parseRsc(buffer: ArrayBuffer): RscClassifier {
     const dv = new DataView(buffer);
@@ -328,11 +367,24 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
                     style.gap = u32(prm + 12);
                 }
                 if (fn === 148) style.offset = i32(prm + 16);
+            } else if (fn === 147) {
+                // Составная площадь (Таблица 31–36 по аналогии): вложенные перья — заливка (135) и контур (128).
+                // Проверено по сырым байтам: заливка — индекс палитры, контур — линия с толщиной в мкм.
+                // Параметры записи 147 начинаются с сигнатуры 0x7FFF7FFE: длина, число перьев, перья.
+                const sub = parseFill147(dv, prm + 4, palette);
+                if (sub.fill) style.fillColor = sub.fill;
+                if (sub.color) style.color = sub.color;
+                if (sub.width != null) style.width = sub.width;
             } else if (fn === 135) {
                 style.fillColor = colorFrom(u32(prm), palette);
             } else if (fn === 153) {
                 style.angle = u32(prm + 4);
                 style.step = u32(prm + 8);
+                // Штриховая линия (перо 128) внутри параметров: цвет и толщина в мкм (Таблица 29).
+                if (u32(prm + 12) === 128 || u16(prm + 12) === 128) {
+                    style.hatchColor = colorFrom(u32(prm + 16), palette);
+                    style.hatchWidth = u32(prm + 20);
+                }
             } else if (fn === 149) {
                 // Векторный точечный знак (Таблица 34). Ошибки разбора не должны ронять классификатор.
                 try { style.symbol = parseVectorSymbol(dv, b, prm, palette); } catch { /* пропуск */ }

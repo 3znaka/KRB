@@ -265,8 +265,8 @@ export function parseRasterSymbol(dv: DataView, b: Uint8Array, off: number, pale
  * после заголовка идут пары (тип пера, длина, параметры). Заливка — перо 135 (цвет),
  * контур — перо 128 (цвет и толщина). Читаем, пока перья корректны.
  */
-function parseFill147(dv: DataView, off: number, palette: RscRgb[] | null): { fill?: RscColor; color?: RscColor; width?: number } {
-    const out: { fill?: RscColor; color?: RscColor; width?: number } = {};
+function parseFill147(dv: DataView, off: number, palette: RscRgb[] | null): { fill?: RscColor; color?: RscColor; width?: number; symbol?: RscVectorSymbol } {
+    const out: { fill?: RscColor; color?: RscColor; width?: number; symbol?: RscVectorSymbol } = {};
     const u16 = (o: number) => dv.getUint16(o, true);
     const u32 = (o: number) => dv.getUint32(o, true);
     // Сырые байты (sveta.rsc): после сигнатуры 0x7FFF7FFE идут длина вложенной записи, число перьев,
@@ -290,6 +290,10 @@ function parseFill147(dv: DataView, off: number, palette: RscRgb[] | null): { fi
                 out.color = colorFrom(v, palette);
                 out.width = u32(p + 8);
             }
+        } else if (kind === 149 && !out.symbol) {
+            // Перо 149 внутри площади (проверено по sveta.rsc, коды 71132100 и 72340000): векторный знак.
+            // Его цвет даёт заливку/узор площади; тело знака — от p + 4 (как у точечного знака).
+            try { out.symbol = parseVectorSymbol(dv, new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), p + 4, palette); } catch { /* пропуск */ }
         }
         p += plen;
     }
@@ -433,6 +437,14 @@ export function parseRsc(buffer: ArrayBuffer): RscClassifier {
                 if (sub.fill) style.fillColor = sub.fill;
                 if (sub.color) style.color = sub.color;
                 if (sub.width != null) style.width = sub.width;
+                // Площадь из векторного знака (перо 149): знак сохраняем, цвет его первого пера — заливка.
+                if (sub.symbol) {
+                    style.symbol = sub.symbol;
+                    if (!style.fillColor) {
+                        const pen = sub.symbol.fragments.find(f => f.pen?.color)?.pen;
+                        if (pen?.color) style.fillColor = pen.color;
+                    }
+                }
             } else if (fn === 135) {
                 style.fillColor = colorFrom(u32(prm), palette);
             } else if (fn === 153) {

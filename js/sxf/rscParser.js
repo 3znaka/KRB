@@ -139,6 +139,14 @@ function parseFill147(dv, off, palette) {
                 out.width = u32(p + 8);
             }
         }
+        else if (kind === 149 && !out.symbol) {
+            // Перо 149 внутри площади (проверено по sveta.rsc, коды 71132100 и 72340000): векторный знак.
+            // Его цвет даёт заливку/узор площади; тело знака — от p + 4 (как у точечного знака).
+            try {
+                out.symbol = parseVectorSymbol(dv, new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), p + 4, palette);
+            }
+            catch { /* пропуск */ }
+        }
         p += plen;
     }
     return out;
@@ -288,6 +296,15 @@ export function parseRsc(buffer) {
                     style.color = sub.color;
                 if (sub.width != null)
                     style.width = sub.width;
+                // Площадь из векторного знака (перо 149): знак сохраняем, цвет его первого пера — заливка.
+                if (sub.symbol) {
+                    style.symbol = sub.symbol;
+                    if (!style.fillColor) {
+                        const pen = sub.symbol.fragments.find(f => f.pen?.color)?.pen;
+                        if (pen?.color)
+                            style.fillColor = pen.color;
+                    }
+                }
             }
             else if (fn === 135) {
                 style.fillColor = colorFrom(u32(prm), palette);

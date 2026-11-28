@@ -23,6 +23,8 @@ export interface SxfStyleMap {
         fill?: string; stroke?: string; line?: string; width?: number; dash?: number[];
         /** Штриховка (тип 153): угол (град.), шаг (мкм), цвет и толщина штриховой линии. */
         hatch?: { angle: number; stepMkm: number; color: string; widthMkm: number };
+        /** Площадной стиль классификатора (примитив 147): точечный объект рисуется заливкой. */
+        isArea?: boolean;
     };
 }
 
@@ -35,7 +37,7 @@ export interface SxfBuildRequest {
     /** Стили по classCode, уже свёрнутые главным потоком (слой + код). */
     styles: SxfStyleMap;
     /** Стиль по умолчанию для объектов без записи в styles. */
-    defaultStyle: { fill?: string; stroke?: string; line?: string; width?: number; dash?: number[] };
+    defaultStyle: { fill?: string; stroke?: string; line?: string; width?: number; dash?: number[]; isArea?: boolean };
     /** Классы с векторным знаком (149): true — объект выводится знаком, а не линией. */
     symbols: Record<number, true>;
     /** Наборные линии (158) по classCode: секции вдоль метрики. */
@@ -166,6 +168,14 @@ export function buildSheet(req: SxfBuildRequest): SxfBuildResult {
                 angle = Math.atan2(bz - wz, bx - wx);
             }
             vectors.push({ x: wx, z: wz, angle, classCode: obj.classCode });
+            continue;
+        }
+
+        // Точечный объект классификатора с площадным стилем (147, без векторного знака): рисуем площадь
+        // (заливка и штриховка), а не OSM-спрайт. Так ведёт себя Панорама (ОТД.ДЕРЕВЬЯ, ЗАБОЛОЧЕННОСТЬ).
+        if (loc === 'DOT' && style.fill && style.isArea) {
+            const layerOrder = orderOf(obj.classCode);
+            addFill(fillMap, `${layerOrder}|${obj.classCode}|${style.fill}`, obj, doc, req.transform);
             continue;
         }
 

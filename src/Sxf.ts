@@ -51,6 +51,8 @@ export interface SxfOptions {
     lineWidthMultiplier?: number;
     /** Показывать POI (точечные объекты как иконки с подписью). */
     poi?: boolean;
+    /** Показывать подписи у точечных знаков классификатора. По умолчанию выключено (только значки). */
+    symbolLabels?: boolean;
     /** Минимальный и максимальный зум отображения слоя. */
     minZoom?: number;
     maxZoom?: number;
@@ -173,6 +175,8 @@ export class Sxf {
     fillOpacity: number;
     lineWidthMultiplier: number;
     poiEnabled: boolean;
+    /** Подписи у точечных знаков классификатора (опция symbolLabels). */
+    private _symbolLabels: boolean;
 
     private _includeLayers: string[] | null = null;
     private _excludeLayers: string[] | null = null;
@@ -345,6 +349,7 @@ export class Sxf {
         this.fillOpacity = options.fillOpacity ?? 1;
         this.lineWidthMultiplier = options.lineWidthMultiplier ?? 1;
         this.poiEnabled = options.poi ?? true;
+        this._symbolLabels = options.symbolLabels ?? false;
         this._includeLayers = (options.includeLayers ?? options.visibleLayers) ?? null;
         this._excludeLayers = (options.excludeLayers ?? options.invisibleLayers) ?? null;
         if (options.backgroundColor) this._backgroundOverride = options.backgroundColor;
@@ -583,6 +588,8 @@ export class Sxf {
                 hatch: st && st.primitive === 'hatch' && st.step != null && st.angle != null && st.hatchColor?.hex
                     ? { angle: st.angle, stepMkm: st.step, color: st.hatchColor.hex, widthMkm: st.hatchWidth ?? 100 }
                     : undefined,
+                // Площадь классификатора (147) — точечный объект рисуется заливкой, а не OSM-спрайтом.
+                isArea: st?.primitive === 147,
             };
         }
         return out;
@@ -967,12 +974,16 @@ export class Sxf {
         // Приоритет: векторный знак из классификатора (canvas) → иконка атласа → без иконки.
         this._lastSymbolAnchor = null;
         const symbolCanvas = this._symbolCanvas(p.classCode);
-        const src = new SxfPoiLabelSource(this._map, p.x, p.z, p.label, {
+        // Подписи у знаков классификатора — только по опции symbolLabels (по умолчанию выкл.).
+        // Текст убираем, иконка остаётся видимой.
+        const labelText = symbolCanvas && !this._symbolLabels ? '' : p.label;
+        const src = new SxfPoiLabelSource(this._map, p.x, p.z, labelText, {
             iconName: !symbolCanvas && this._sprite ? p.icon : null,
             sprite: this._sprite,
             iconColor: p.color,
             symbolCanvas,
             symbolAnchor: this._lastSymbolAnchor,
+            // Видимость подписи (вместе с иконкой): как раньше — есть ли текст. Иконку знака не скрываем.
             visible: !!p.label,
         });
         const id = `sxf:${this._rootGroup.uuid}:${idx}`;

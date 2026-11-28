@@ -78,6 +78,13 @@ export function buildSheet(req) {
             vectors.push({ x: wx, z: wz, angle, classCode: obj.classCode });
             continue;
         }
+        // Точечный объект классификатора с площадным стилем (147, без векторного знака): рисуем площадь
+        // (заливка и штриховка), а не OSM-спрайт. Так ведёт себя Панорама (ОТД.ДЕРЕВЬЯ, ЗАБОЛОЧЕННОСТЬ).
+        if (loc === 'DOT' && style.fill && style.isArea) {
+            const layerOrder = orderOf(obj.classCode);
+            addFill(fillMap, `${layerOrder}|${obj.classCode}|${style.fill}`, obj, doc, req.transform);
+            continue;
+        }
         if (loc === 'DOT') {
             if (!req.poi)
                 continue;

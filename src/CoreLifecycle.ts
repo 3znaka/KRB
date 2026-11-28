@@ -250,15 +250,6 @@ export const CoreLifecycleMixin: CoreLifecycleMethods & ThisType<KrbMap> = {
             const now = performance.now();
             const step = this._globeInertia.step(now);
             if (step) this._globeOrbit(step.dx, step.dy, true);
-            if ((window as any).__krbInertiaDebug && step) {
-                const self = this as any;
-                const g = this._globeTargetGeo(self._dbgGeo ?? (self._dbgGeo = { lon: 0, lat: 0, h: 0 }));
-                console.log('[inertia]',
-                    'zoom=' + this.continuousZoom.toFixed(2),
-                    'step=(' + step.dx.toFixed(2) + ',' + step.dy.toFixed(2) + ')',
-                    'lon=' + g.lon.toFixed(3),
-                    'lat=' + g.lat.toFixed(3));
-            }
             return;
         }
 

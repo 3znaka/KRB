@@ -315,11 +315,6 @@ export const CoreLifecycleMixin = {
             const step = this._globeInertia.step(now);
             if (step)
                 this._globeOrbit(step.dx, step.dy, true);
-            if (window.__krbInertiaDebug && step) {
-                const self = this;
-                const g = this._globeTargetGeo(self._dbgGeo ?? (self._dbgGeo = { lon: 0, lat: 0, h: 0 }));
-                console.log('[inertia]', 'zoom=' + this.continuousZoom.toFixed(2), 'step=(' + step.dx.toFixed(2) + ',' + step.dy.toFixed(2) + ')', 'lon=' + g.lon.toFixed(3), 'lat=' + g.lat.toFixed(3));
-            }
             return;
         }
         if (this._panVelX === 0 && this._panVelZ === 0)

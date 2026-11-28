@@ -249,20 +249,11 @@ export class TextManager {
 
     _lastMoved: boolean | null = null;
 
-    _onKeyDown: (e: KeyboardEvent) => void;
-
     constructor(map: any) {
         this.map = map;
         this._gridIndex = new _GridIndex<Label>(128);
 
         this._initPane();
-
-        this._onKeyDown = (e: KeyboardEvent) => {
-            if (e.ctrlKey && e.shiftKey && e.code === 'KeyL') {
-                this.debugLabels();
-            }
-        };
-        window.addEventListener('keydown', this._onKeyDown);
     }
 
     setMaxLabels(max: number): void {
@@ -323,7 +314,6 @@ export class TextManager {
     }
 
     dispose(): void {
-        window.removeEventListener('keydown', this._onKeyDown);
         for (const label of this.labels) {
             if (label._hideTimeout) { clearTimeout(label._hideTimeout); label._hideTimeout = null; }
             if (label.element && label.element.parentNode) {
@@ -1235,67 +1225,6 @@ if (!anchorOverride
             span.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${c.angle}deg)`;
         }
         el.style.transform = 'translate3d(0,0,0)';
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // Дебаг
-    // ═══════════════════════════════════════════════════════════════
-
-    debugLabels(): void {
-        console.log('%c=== LINE LABELS DEBUG ===', 'color: #00ff00; font-weight: bold; font-size: 14px');
-        const zoom = this.map.continuousZoom;
-        let visibleCount = 0;
-        let hiddenCount = 0;
-
-        for (const label of this.labels) {
-            const src = label.source;
-            if (src.getLabelType() !== 'line-curved') continue;
-
-            const text = src.getText();
-            const zb = src.getTextZoomBounds();
-
-            let status = 'UNKNOWN';
-            let reason = '';
-
-            if (zoom < zb.min || zoom > zb.max) {
-                status = 'HIDDEN';
-                reason = `Zoom ${zoom.toFixed(2)} out of bounds [${zb.min}, ${zb.max}]`;
-            } else if (!src.isVisible()) {
-                status = 'HIDDEN';
-                reason = 'Source isVisible() false';
-            } else if (label.hiddenByPriority) {
-                status = 'HIDDEN';
-                reason = label._chosenT == null
-                    ? 'No valid candidate found (collision or filters)'
-                    : 'Collision with other label';
-            } else {
-                status = 'VISIBLE';
-            }
-
-            if (status === 'VISIBLE') visibleCount++;
-            else hiddenCount++;
-
-            const color = status === 'VISIBLE' ? 'color: #00ff00' : 'color: #ffaa00';
-            console.group(`%c[${status}] "${text}" — ${reason}`, color);
-
-            const data = src._getScreenData?.();
-            if (data) {
-                console.log(`tMidVisible: ${data.tMidVisible.toFixed(2)}`);
-                if ((src as any).diagnose) {
-                    console.log('Diagnose tMidVisible:', (src as any).diagnose(data.tMidVisible));
-                    if (label._chosenT != null) {
-                        console.log(`Diagnose chosenT (${label._chosenT.toFixed(2)}):`,
-                            (src as any).diagnose(label._chosenT));
-                    }
-                }
-            } else {
-                console.log('getScreenData() returned null (line invisible or fully behind camera)');
-            }
-            console.groupEnd();
-        }
-
-        console.log(`%cSummary: ${visibleCount} visible, ${hiddenCount} hidden.`, 'font-weight: bold;');
-        console.log('If a line is missing entirely from this list, it was rejected by VectorTileLayer._collectLabelCandidates.');
     }
 
     // ═══════════════════════════════════════════════════════════════

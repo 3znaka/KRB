@@ -1409,24 +1409,11 @@ applyZoomDistance() {
 
     if (pivotActive && P_before) {
         const P_after = this._raycastToGround(pivotSx, pivotSy, this._tempVec3b);
-        let shiftX = 0, shiftZ = 0;
         if (P_after) {
-            shiftX = P_after.x - P_before.x;
-            shiftZ = P_after.z - P_before.z;
-            this.worldGroup.position.x += shiftX;
-            this.worldGroup.position.z += shiftZ;
+            this.worldGroup.position.x += P_after.x - P_before.x;
+            this.worldGroup.position.z += P_after.z - P_before.z;
             // worldGroup changed — invalidate cached bounds check
             (this as any)._lastBoundsCheck = null;
-        }
-        if ((window as any).__krbDebugZoom) {
-            console.log(
-                '[zoom] z=%s dist=%s shift=(%s,%s) frameDt=%s',
-                this.continuousZoom.toFixed(3),
-                this.camera.position.distanceTo(this.controls.target).toFixed(1),
-                shiftX.toFixed(3),
-                shiftZ.toFixed(3),
-                (this._currentDeltaTime * 1000).toFixed(1),
-            );
         }
     }
 

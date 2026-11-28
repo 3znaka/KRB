@@ -3,7 +3,6 @@ import { THREE } from './js_TP/tpb.js';
 import { DEFAULT_STYLES, resolveStyle } from './styles/resolve.js';
 import { OPENMAPTILES_SPEC } from './styles/spec.openmaptiles.js';
 import { LIGHT_THEME } from './styles/theme.light.js';
-import { VectorTileDiagnosticsMixin } from './VectorTileDiagnostics.js';
 import { Sprite } from './Sprite.js';
 import { VectorTileMaterialsMixin } from './VectorTileMaterials.js';
 import { VectorTileLabelsMixin } from './VectorTileLabels.js';
@@ -328,6 +327,5 @@ applyMixin(VectorTile.prototype, VectorTileWorkerMixin);
 applyMixin(VectorTile.prototype, VectorTileCoverageMixin);
 applyMixin(VectorTile.prototype, VectorTileLoadingMixin);
 applyMixin(VectorTile.prototype, VectorTileLifecycleMixin);
-applyMixin(VectorTile.prototype, VectorTileDiagnosticsMixin);
 // Backward compatibility.
 export const VectorTileLayer = VectorTile;

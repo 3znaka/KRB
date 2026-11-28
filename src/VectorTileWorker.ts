@@ -840,12 +840,6 @@ const clickLocalZ = localZ - centerZ;
                 this._pendingWorkerRequests.delete(id);
                 reject(err);
             }
-        }).then((result) => {
-            if (this._debug) {
-                try { this.diagnoseAt(sceneX, sceneZ, result); }
-                catch (e) { console.warn('[VT DIAG] diagnoseAt failed:', e); }
-            }
-            return result;
         });
     },
 };

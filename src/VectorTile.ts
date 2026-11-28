@@ -3,7 +3,6 @@ import { THREE, LineMaterial } from './js_TP/tpb.js';
 import { DEFAULT_STYLES, resolveStyle } from './styles/resolve.js';
 import { OPENMAPTILES_SPEC } from './styles/spec.openmaptiles.js';
 import { LIGHT_THEME } from './styles/theme.light.js';
-import { VectorTileDiagnosticsMixin } from './VectorTileDiagnostics.js';
 import { Sprite } from './Sprite.js';
 
 import type {
@@ -406,7 +405,6 @@ export interface VectorTile {
     _sendToWorker(buffer: ArrayBuffer, z: number, x: number, y: number, is3d: boolean,
         existingGroup?: THREE.Group | null, generation?: number, styleZoom?: number): Promise<THREE.Group | null>;
     identify(sceneX: number, sceneZ: number, opts?: { tolerance?: number }): Promise<any>;
-    diagnoseAt(sceneX: number, sceneZ: number): Promise<void>;
 
     // --- coverage ---
     _is3dNow(): boolean;
@@ -462,7 +460,6 @@ applyMixin(VectorTile.prototype, VectorTileWorkerMixin);
 applyMixin(VectorTile.prototype, VectorTileCoverageMixin);
 applyMixin(VectorTile.prototype, VectorTileLoadingMixin);
 applyMixin(VectorTile.prototype, VectorTileLifecycleMixin);
-applyMixin(VectorTile.prototype, VectorTileDiagnosticsMixin);
 
 // Backward compatibility.
 export const VectorTileLayer = VectorTile;

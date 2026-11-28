@@ -134,7 +134,7 @@ export interface MapObjectLayer {
  *   - CoreCamera      — управление камерой, анимации, fitTo / fitToBounds
  *   - CoreCoordinates — проекции, тайловые индексы, URL-ы
  *   - CoreLayers      — порядок и видимость слоёв, tileManager, статичный фон
- *   - CoreInput       — мышь, тач, resize, shift-click
+ *   - CoreInput       — мышь, тач, resize
  *   - CoreLifecycle   — pause/resume, dispose, animation loop, инерция
  *
  * Класс ниже содержит только свойства, конструктор и несколько

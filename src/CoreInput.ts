@@ -66,7 +66,6 @@ export interface CoreInputMethods {
     onTouchMove(e: TouchEvent): void;
     onTouchEnd(e: TouchEvent): void;
     onResize(): void;
-    onClick(e: MouseEvent): void;
     bindEvents(): void;
         _globeOrbit(dx: number, dy: number, inertial?: boolean): void;
         _globeInertialShift(dx: number, dy: number): void;
@@ -90,7 +89,6 @@ initDragTools() {
     //    на реальной высоте и убирает покадровый LOD-шум при hasElevation.
     //  - в onMouseMove/onTouchMove по этой плоскости идёт линейный рейкаст,
     //    стабильный при любом pitch-угле.
-    //  - в onClick — точка «сэмплинга» debug'а shift-click.
     // Между жестами значение constant может быть любым, но первый же
     // mousedown/touchstart его переустанавливает.
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -238,15 +236,6 @@ _globeInertialShift(dx: number, dy: number): void {
                    Math.min( GLOBE_MAX_LAT * 180 / Math.PI, g.lat + dLatRad * 180 / Math.PI));
     if (!Number.isFinite(newLon) || !Number.isFinite(newLat)) return;
 
-    if ((window as any).__krbInertiaDebug) {
-        console.log('[orbit-tangent]',
-            'in=(' + dx.toFixed(2) + ',' + dy.toFixed(2) + ')',
-            'dLon=' + (dLonRad * 180 / Math.PI).toFixed(3),
-            'dLat=' + (dLatRad * 180 / Math.PI).toFixed(3),
-            'lat0=' + g.lat.toFixed(3),
-            'newLat=' + newLat.toFixed(3));
-    }
-
     this._globeSetTargetLonLat(newLon, newLat);
     const d = this.getTargetDistanceForZoom(this.continuousZoom);
     this._globeApplyPose(d, this._globePitchNow(), this._globeBearingNow());
@@ -337,18 +326,6 @@ _globeOrbit(dx: number, dy: number, inertial = false): void {
     const newLon = lon0 + dLon * 180 / Math.PI;
     const newLat = Math.max(-GLOBE_MAX_LAT * 180 / Math.PI,
                    Math.min( GLOBE_MAX_LAT * 180 / Math.PI, lat0 + dLat * 180 / Math.PI));
-    if (inertial && (window as any).__krbInertiaDebug) {
-        // picked=false → шаг посчитан по fallback (луч ушёл с диска).
-        console.log('[orbit]',
-            'picked=' + picked,
-            'in=(' + dx.toFixed(2) + ',' + dy.toFixed(2) + ')',
-            'dLon=' + (dLon * 180 / Math.PI).toFixed(3),
-            'dLat=' + (dLat * 180 / Math.PI).toFixed(3),
-            'capped=' + (cap !== Infinity),
-            'lat0=' + lat0.toFixed(3),
-            'newLat=' + newLat.toFixed(3),
-            'rpp=' + this._globeRadPerPx.toExponential(2));
-    }
     if (!Number.isFinite(newLon) || !Number.isFinite(newLat)) return;
     this._globeSetTargetLonLat(newLon, newLat);
     const dist = this.getTargetDistanceForZoom(this.continuousZoom);
@@ -653,18 +630,6 @@ _rotateAroundPivot(dxPixels: number, dyPixels: number, pivot: any) {
 
     this._applyRotationDelta(dTheta, dPhi, pivot);
 
-    if ((window as any).__krbDebugRotate) {
-        // sanity-check: пивот должен проецироваться туда же, куда в начале драга
-        const rect = this._getCanvasRect();
-        const p = pivot.clone().project(this.camera);
-        const sx = ( p.x * 0.5 + 0.5) * rect.width  + rect.left;
-        const sy = (-p.y * 0.5 + 0.5) * rect.height + rect.top;
-        console.log('[rotate] pivot=(%s,%s) start=(%s,%s) diff=(%s,%s)',
-            sx.toFixed(1), sy.toFixed(1),
-            this._rotatePivotX, this._rotatePivotY,
-            (sx - this._rotatePivotX).toFixed(2),
-            (sy - this._rotatePivotY).toFixed(2));
-    }
 },
 
 // Применяет уже вычисленные dTheta/dPhi — переиспользуется и при drag, и при инерции.
@@ -1114,13 +1079,6 @@ if (this.globe) {
                     ts.prevPitch   = Math.acos(Math.max(-1, Math.min(1, _d.y / _l)));
                 }
 
-                if ((window as any).__krbDebugGesture) {
-                    console.log('[gesture] switch → %s (zoom=%s rot=%s tilt=%s)',
-                        winner,
-                        ts.smoothZoom.toFixed(2),
-                        ts.smoothRotate.toFixed(2),
-                        ts.smoothTilt.toFixed(2));
-                }
             }
         } else {
             // жест стабилен — сбрасываем кандидата
@@ -1273,91 +1231,6 @@ onResize() {
     if (this._padding) this._applyPadding(this._padding);
 },
 
-onClick(e) {
-    if (!e.shiftKey) return;
-    if (this._mouseMoved) return;
-    const rect = this._getCanvasRect();
-    this._tempMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this._tempMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    this._tempRaycaster.setFromCamera(this._tempMouse, this.camera);
-    const groundPoint = new THREE.Vector3();
-    // Глобус: точка на ЭЛЛИПСОИДЕ через surface.raycast (как _raycastToGround).
-    // Плоскость groundPlane на глобусе даёт неверные lon/lat и identify.
-    if (this.globe && this.surface) {
-        if (!this.surface.raycast(this._tempRaycaster, groundPoint, this.worldGroup)) {
-            console.log('[shift-click] Ray did not hit globe (looking at horizon?)');
-            return;
-        }
-    } else if (!this._tempRaycaster.ray.intersectPlane(this.groundPlane, groundPoint)) {
-        // groundPlane к этому моменту уже стоит на высоте террейна под точкой
-        // клика (его только что установил onMouseDown).
-        console.log('[shift-click] Ray did not hit ground plane (looking at horizon?)');
-        return;
-    }
-    const localX = groundPoint.x - this.worldGroup.position.x;
-    const localZ = groundPoint.z - this.worldGroup.position.z;
-    const [lon, lat] = this.unprojectToLonLat(localX, localZ);
-    let elevation = null;
-    const meshes: any[] = [];
-    for (const mgr of this._tileManagers) {
-        for (const inst of mgr.tiles.values()) {
-            if (inst.mesh && inst.mesh.visible) meshes.push(inst.mesh);
-        }
-    }
-    const intersects = this._tempRaycaster.intersectObjects(meshes, false);
-    if (intersects.length > 0) elevation = intersects[0].point.y;
-    const identLayers = this._getLayersInOrder().filter((layer: any) =>
-        layer.visible !== false &&
-        (!layer._map || layer._map === this) &&
-        typeof layer.identify === 'function'
-    );
-    if (identLayers.length === 0) {
-        console.log(`[shift-click] Lon ${lon.toFixed(6)}, Lat ${lat.toFixed(6)}` +
-            (elevation !== null ? `, Height ${elevation.toFixed(2)}` : '') + ` — no vector layers`);
-        return;
-    }
-    const promises = identLayers.map((l: any, idx: number) => {
-        const tag = (l.url || `layer${idx}`).split('/').slice(-3).join('/');
-        return Promise.resolve(l.identify(groundPoint.x, groundPoint.z))
-            .then((res: any) => ({ tag, ...res }))
-            .catch((err: any) => ({ tag, error: err.message }));
-    });
-    Promise.all(promises).then(allResults => {
-        const report = {
-            click: {
-                lon: +lon.toFixed(6), lat: +lat.toFixed(6),
-                worldX: +groundPoint.x.toFixed(2), worldZ: +groundPoint.z.toFixed(2),
-                elevation: elevation !== null ? +elevation.toFixed(2) : null,
-            },
-            zoom: { continuous: +this.continuousZoom.toFixed(2), discrete: this.currentDiscreteZoom },
-            layers: allResults,
-        };
-        console.groupCollapsed(`[shift-click] Lon ${lon.toFixed(6)}, Lat ${lat.toFixed(6)} ` +
-            `— z${this.currentDiscreteZoom} — ${allResults.length} layer(s)`);
-        for (const lr of allResults as any[]) {
-            if (lr.error) { console.warn(`[${lr.tag}] error: ${lr.error}`); continue; }
-            if (!lr.tile) { console.warn(`[${lr.tag}] no tile info`); continue; }
-            const head = `[${lr.tag}] tile ${lr.tile.z}/${lr.tile.x}/${lr.tile.y} — ${lr.features.length} feature(s)`;
-            if (lr.features.length === 0) { console.warn(head + ' (nothing nearby — try larger tolerance)'); continue; }
-            console.group(head);
-            for (const f of lr.features) {
-                const pass = f.filterPass ? '✓' : '✗ FILTER';
-                console.groupCollapsed(`${pass}  ${f.layer} (${f.type}) — dist ${f.distance.toFixed(1)} — order ${f.renderOrder}`);
-                console.log('properties:', f.properties);
-                console.log('resolvedStyle:', f.style);
-                console.groupEnd();
-            }
-            console.groupEnd();
-        }
-        console.groupEnd();
-        console.log('[shift-click] JSON dump:');
-        console.log(JSON.stringify(report, null, 2));
-        (window as any).__lastShiftClick = report;
-    });
-},
-
-
-
 bindEvents() {
     this._abortController = new AbortController();
     const signal = this._abortController.signal;
@@ -1376,7 +1249,6 @@ bindEvents() {
     el.addEventListener('touchmove', (e: TouchEvent) => this.onTouchMove(e), { passive: false, signal });
     el.addEventListener('touchend', (e: TouchEvent) => this.onTouchEnd(e), { signal });
     el.addEventListener('touchcancel', (e: TouchEvent) => this.onTouchEnd(e), { signal });
-    el.addEventListener('click', (e: MouseEvent) => this.onClick(e), { signal });
     this._bindPointerEvents();
 },
 

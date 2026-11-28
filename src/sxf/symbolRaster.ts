@@ -4,15 +4,32 @@ import type { RscVectorSymbol, RscSymbolFragment, RscColor } from './rscParser.j
  * SYMBOL_PX_PER_MM. Одинаковый коэффициент для всех знаков сохраняет их соотношения из классификатора.
  */
 export const SYMBOL_PX_PER_MM = 30;
-/** Минимальный размер знака на экране, px (мелкие знаки не должны исчезнуть). */
+/** Минимальный размер знака на экране, px (точечные знаки; прежнее поведение). */
 export const SYMBOL_MIN_PX = 8;
-/** Максимальный размер знака на экране, px (крупные знаки не должны закрывать карту). */
+/** Максимальный размер знака на экране, px (точечные знаки; прежнее поведение). */
 export const SYMBOL_MAX_PX = 96;
-/** Размер canvas знака (CSS-px) по его максимальному габариту. */
+/** Размер canvas точечного знака (CSS-px) по его максимальному габариту. Не менять для DOT. */
 export function symbolSizePx(maxGabaritMkm: number): number {
     const mm = Math.max(0, maxGabaritMkm) / 1000;
     const px = Math.round(mm * SYMBOL_PX_PER_MM);
     return Math.min(SYMBOL_MAX_PX, Math.max(SYMBOL_MIN_PX, px));
+}
+/**
+ * Разрешение текстуры ВЕКТОРНОГО знака: пикселей на мм знака. Крупный знак получает больше пикселей,
+ * поэтому не мылится при масштабировании меша. Ограничен видеопамятью (MAX_VECTOR_TEX_PX).
+ */
+export const SYMBOL_TEX_PX_PER_MM = 64;
+const MAX_VECTOR_TEX_PX = 2048;
+/** Размер текстуры векторного знака по его габариту (мкм). */
+export function vectorTexSizePx(extentMkm: number): number {
+    const mm = Math.max(0, extentMkm) / 1000;
+    return Math.min(MAX_VECTOR_TEX_PX, Math.max(16, Math.round(mm * SYMBOL_TEX_PX_PER_MM)));
+}
+/** Габарит знака по фрагментам (мкм): наибольшее удаление точек от точки отсчёта. */
+export function symbolFragmentExtent(sym: RscVectorSymbol): number {
+    let m = 0;
+    for (const f of sym.fragments) for (const [x, y] of f.points) m = Math.max(m, Math.abs(x), Math.abs(y));
+    return m > 0 ? m : 1000;
 }
 const cache = new Map<string, HTMLCanvasElement>();
 function cssColor(c: RscColor | undefined, fallback = '#545454'): string {
@@ -72,10 +89,12 @@ function drawFragment(ctx: CanvasRenderingContext2D, f: RscSymbolFragment, scale
  * Растеризует векторный знак в canvas. Возвращает canvas SYMBOL_PX × SYMBOL_PX.
  * Знак вписывается в квадрат с сохранением пропорций; привязка совпадает с центром квадрата.
  */
-export function rasterizeVectorSymbol(key: string, sym: RscVectorSymbol): HTMLCanvasElement {
-    const cached = cache.get(key);
+export function rasterizeVectorSymbol(key: string, sym: RscVectorSymbol, texture = false): HTMLCanvasElement {
+    const cacheKey = texture ? `tex:${key}` : key;
+    const cached = cache.get(cacheKey);
     if (cached) return cached;
-    const cssPx = symbolSizePx(sym.maxGabarit);
+    // Точечные подписи — прежний размер по maxGabarit; текстуры мешей — по габариту фрагментов и с разрешением.
+    const cssPx = texture ? vectorTexSizePx(symbolFragmentExtent(sym)) : symbolSizePx(sym.maxGabarit);
     const canvas = document.createElement('canvas');
     const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? Math.min(2, window.devicePixelRatio) : 1;
     const px = cssPx * dpr;
@@ -136,7 +155,7 @@ export function rasterizeVectorSymbol(key: string, sym: RscVectorSymbol): HTMLCa
             drawFragment(ctx, shifted, scale, px / 2, px / 2);
         }
     }
-    cache.set(key, canvas);
+    cache.set(cacheKey, canvas);
     return canvas;
 }
 /** Очистка кэша (например, при смене классификатора). */

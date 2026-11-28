@@ -77,6 +77,8 @@ export interface LabelSource {
     // ── опциональные (point / line) ──
     getPriority?(): number;
     getAllowOverflow?(): boolean;
+    /** Наложение разрешено: подпись вне очереди и отсева коллизий. */
+    getAllowOverlap?(): boolean;
     getScreenPosition?(): LabelScreenPoint | null;
     getTitleOffset?(): [number, number] | null;
     getTitleAlign?(): TitleAlignH;
@@ -227,6 +229,10 @@ export class TextManager {
     maxLabels = 500;
 
     _gridIndex: _GridIndex<Label>;
+    /** Подписи с наложением (getAllowOverlap): не проверяются на коллизии и не участвуют в очереди. */
+    _overlapFree = new Set<Label>();
+    /** Удаляем подпись из набора без наложения при снятии (вызывается из removeLabel). */
+    _forgetOverlapFree(label: Label): void { this._overlapFree.delete(label); }
     _measureQueue: Label[] = [];
     _measureScheduled = false;
     _dirty = true;
@@ -727,6 +733,7 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
         if (!label) return;
         if (label._hideTimeout) { clearTimeout(label._hideTimeout); label._hideTimeout = null; }
         label._staleAt = null;
+        this._forgetOverlapFree(label);
         const idx = this.labels.indexOf(label);
         if (idx > -1) {
             this.labels.splice(idx, 1);
@@ -1189,6 +1196,7 @@ if (!anchorOverride
         for (let i = 0; i < others.length; i++) {
             const other = others[i];
             if (other === selfLabel) continue;
+            if (this._overlapFree.has(other)) continue;
             if (!other._bbox) continue;
             if (!this._bboxOverlap(bbox, other._bbox)) continue;
 
@@ -1404,6 +1412,20 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
             label.allowOverflow = src.getAllowOverflow ? src.getAllowOverflow() : false;
             label.hiddenByPriority = false;
 
+            // Наложение разрешено (например, векторные знаки): не участвуют в очереди и отсеве коллизий.
+            if (src.getAllowOverlap && src.getAllowOverlap()) {
+                const pos = src.getScreenPosition!();
+                if (!pos) { label.screenPos = null; label.hiddenByPriority = true; continue; }
+                label.screenPos = pos;
+                const rect = this._getLabelCorners(label);
+                if (!rect) { label.hiddenByPriority = true; continue; }
+                label.rect = rect;
+                label._bbox = this._getBBox(rect);
+                label.hiddenByPriority = false;
+                this._overlapFree.add(label);
+                continue;
+            }
+
             if (type === 'line') {
                 const iv = src.getVisibleInterval!();
                 if (!iv) { label.hiddenByPriority = true; continue; }
@@ -1445,6 +1467,7 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
         });
 
         this._gridIndex.clear();
+        // Подписи с наложением видимы сами по себе: они уже помечены в visibleLabels и сюда не попадают.
         for (let i = 0; i < sorted.length; i++) {
             const lbl = sorted[i];
 
@@ -1488,6 +1511,8 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
         if (placeLines) this._placeLineLabels(zoom);
 
         const visibleSet = new Set<Label>(sorted);
+        // Подписи с наложением видимы без очереди: добавляем те, что прошли проверку видимости.
+        for (const lbl of this._overlapFree) if (!lbl.hiddenByPriority) visibleSet.add(lbl);
         if (placeLines) {
             for (let i = 0; i < this.labels.length; i++) {
                 const lbl = this.labels[i];

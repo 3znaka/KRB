@@ -274,7 +274,8 @@ export class GlobeSurface {
                     fullLon = true;
             }
         }
-        const PAD = 1;
+        // PAD: запас в тайлах по краям. Растр — 1 (как раньше); вектор передаёт 0 через view.pad.
+        const PAD = view && Number.isFinite(view.pad) ? view.pad : 1;
         const clampX = (v) => Math.max(0, Math.min(n - 1, v));
         const yMin = Math.max(0, Math.floor(yOfLat(latMax)) - PAD);
         const yMax = Math.min(n - 1, Math.floor(yOfLat(latMin)) + PAD);

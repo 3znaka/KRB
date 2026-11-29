@@ -284,7 +284,9 @@ export const VectorTileLifecycleMixin = {
             const cam = map.camera.position;
             if (!this._lastGlobeCamPos)
                 this._lastGlobeCamPos = new THREE.Vector3().copy(cam);
-            if (this._lastGlobeCamPos.distanceToSquared(cam) > 0.01) {
+            // Порог 0.01 (≈0.1 ед.) слишком мал: инерция орбиты дёргала
+            // refresh подписей на каждом кадре. Берём 1 ед. (≈1 м на шаре).
+            if (this._lastGlobeCamPos.distanceToSquared(cam) > 1) {
                 this._lastGlobeCamPos.copy(cam);
                 this._lastMovementTime = performance.now();
                 this._labelsDirty = true;
@@ -384,6 +386,22 @@ export const VectorTileLifecycleMixin = {
             this._lineMaterialsSet.forEach((mat) => mat.resolution.copy(this._canvasSizeVec));
         }
         const visibleTiles = this._getVisibleTileKeys(sourceZoom);
+        // Набор тайлов не изменился — не пересобираем очередь загрузки и
+        // coverage (раньше это делалось на каждом тике в глобусе).
+        const prevRequired = this._requiredKeys;
+        let sameSet = prevRequired && prevRequired.size === visibleTiles.size;
+        if (sameSet) {
+            for (const k of visibleTiles) {
+                if (!prevRequired.has(k)) {
+                    sameSet = false;
+                    break;
+                }
+            }
+        }
+        if (sameSet && this._lastSourceZoom === sourceZoom && this._sortedLoadQueue.length === 0) {
+            this._processQueue();
+            return;
+        }
         this._requiredKeys = visibleTiles;
         this._coverageDirty = true;
         for (const key of Array.from(this._tileCache.keys())) {

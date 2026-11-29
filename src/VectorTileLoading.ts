@@ -442,23 +442,14 @@ if (found.size === 0) {
             this._tmpInv.copy(worldGroup.matrixWorld).invert();
             viewDir.transformDirection(this._tmpInv).normalize();
         }
-        const view = { dir: viewDir, fovY: camera.fov, aspect: camera.aspect };
+        // pad: 0 — без лишнего тайла по краям (растр по-прежнему с pad=1).
+        const view = { dir: viewDir, fovY: camera.fov, aspect: camera.aspect, pad: 0 };
 
         const ranges = surface.visibleTileRanges(camLocal, z, tileCrs, view);
         const found = new Map<string, number>();
-        // Полюсный ряд всегда в наборе — даже если visibleTileRanges его не захватил
-        // (на 5–6 уровнях конус взгляда часто не доходит до y=0/y=n-1).
-        // Полюсные тайлы: по долготам видимого сегмента (cxTile ± 2 тайла),
-        // а не весь ряд — иначе набор раздувается и лимит срезает остальное.
-        const nRow = 1 << z;
-        const polarRows = [0, nRow - 1];
-        const cxCenter = ranges && ranges.length ? ranges[0].cxTile : nRow / 2;
-        for (const y of polarRows) {
-            for (let d = -2; d <= 2; d++) {
-                const wx = ((Math.round(cxCenter + d) % nRow) + nRow) % nRow;
-                found.set(`${z},${wx},${y}`, -1);
-            }
-        }
+        // Полюсные ряды добавляются ТОЛЬКО если их реально захватил конус взгляда
+        // (как у растра). Раньше они вставлялись всегда — это и давало дальность
+        // отрисовки дальше, чем у растра при том же наклоне.
         if (!ranges || !ranges.length) return new Set(found.keys());
 
         // Frustum-отсечение по сфере тайла (как у растра).
@@ -472,6 +463,17 @@ if (found.size === 0) {
         const radius = map.R * (Math.PI / n) * 1.5;
 
         const maxTile = n - 1;
+
+        // Дальность как у плоской ветки: тайлы дальше maxDist от камеры не берём.
+        // maxDist = дистанция камера→цель × maxTileDistanceFactor (по умолчанию 4),
+        // но не меньше минимума, чтобы при очень близком зуме не терять тайлы.
+        const camTargetDist = camera.position.distanceTo(map.controls.target);
+        // Глобус ужесточён относительно плоской ветки (там 4): по умолчанию 2.
+        const factor = this.maxTileDistanceFactor ?? 2;
+        const maxDistGlobe = Math.max(camTargetDist * factor, map.R * 0.02);
+        const maxDistSq = maxDistGlobe * maxDistGlobe;
+        const camWorld = camera.position;
+
         for (const rg of ranges) {
             for (let y = Math.max(0, rg.yMin); y <= Math.min(maxTile, rg.yMax); y++) {
                 for (let vx = Math.max(0, rg.xMin); vx <= Math.min(maxTile, rg.xMax); vx++) {
@@ -479,27 +481,26 @@ if (found.size === 0) {
                     const cy = tileCrs.halfExtentY - ((y + 0.5) / n) * 2 * tileCrs.halfExtentY;
                     const ll = tileCrs.toLonLat([cx, cy]);
                     if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) continue;
-                    // Полюсный ряд (y=0 север, y=n-1 юг) всегда в наборе: его заливка
-                    // и полоса до полюса нужны даже когда центр тайла вне кадра.
-                    const polarRow = y === 0 || y === maxTile;
-                    if (!polarRow) {
-                        surface.position(ll[0], ll[1], 0, tmp);
-                        if (worldGroup) worldGroup.localToWorld(tmp);
-                        sphere.center.copy(tmp);
-                        sphere.radius = radius;
-                        if (!frustum.intersectsSphere(sphere)) continue;
-                    }
+                    surface.position(ll[0], ll[1], 0, tmp);
+                    if (worldGroup) worldGroup.localToWorld(tmp);
+                    // Отсечение по дальности до центра тайла (в мировых координатах).
+                    const ddx = tmp.x - camWorld.x, ddy = tmp.y - camWorld.y, ddz = tmp.z - camWorld.z;
+                    if (ddx * ddx + ddy * ddy + ddz * ddz > maxDistSq) continue;
+                    sphere.center.copy(tmp);
+                    sphere.radius = radius;
+                    if (!frustum.intersectsSphere(sphere)) continue;
                     const wx = ((vx % n) + n) % n;
                     const key = `${z},${wx},${y}`;
                     const dx = vx + 0.5 - rg.cxTile, dy = y + 0.5 - rg.cyTile;
-                    // Полюсные тайлы получают приоритет в лимите.
-                    found.set(key, polarRow ? -1 : dx * dx + dy * dy);
+                    found.set(key, dx * dx + dy * dy);
                 }
             }
         }
 
         // Ограничение бюджета: ближайшие к центру экрана тайлы.
-        const limit = this.maxVisibleTiles ?? 96;
+        // Глобус: лимит не выше maxVisibleTiles и не больше 24 — дальние тайлы
+        // здесь только дорогие (геометрия на сфере + воркер).
+        const limit = Math.min(this.maxVisibleTiles ?? 50, 24);
         const sorted = Array.from(found.entries()).sort((a, b) => a[1] - b[1]);
         if (sorted.length > limit) sorted.length = limit;
         return new Set(sorted.map(([k]) => k));

@@ -48,10 +48,9 @@ _getFillMaterial(this: any, styleKey: string): THREE.Material {
 _getFillMaterialFromData(layerName, color, opacity) {
     const op = opacity ?? 1;
     const key = `fill:${layerName}:${color.toString(16)}:${op}`;
-    const mat = this._getFillMaterial(key);
-    applyGapMaskToMaterial(mat, this._map);
-
-    return mat;
+    // applyGapMaskToMaterial уже вызван при создании материала в _getFillMaterial —
+    // повторный вызов на каждом кадре/тайле убран.
+    return this._getFillMaterial(key);
 },
 
     _getLineMaterial(this: any, styleKey: string, dash?: number[]): LineMaterial {

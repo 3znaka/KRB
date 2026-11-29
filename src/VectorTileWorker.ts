@@ -354,7 +354,7 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
                // ── Fills ─────────────────────────────────────────────────────
         for (const fill of result.fills || []) {
             // DEBUG (временно): window.DEBUG_ONLY_POLAR = true — оставить только полюсные заливки.
-            if ((globalThis as any).DEBUG_ONLY_POLAR && !fill.polar) continue;
+            if (this._debug && (globalThis as any).DEBUG_ONLY_POLAR && !fill.polar) continue;
             const mat = this._getFillMaterialFromData(fill.layerName, fill.color, fill.opacity);
             
             const geom = new THREE.BufferGeometry();
@@ -372,7 +372,7 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
             mesh.renderOrder = isTransportationFill ? 200_000 + rawFillOrder : rawFillOrder;
             mesh.position.y = isTransportationFill ? 0.04 : 0;
             // DEBUG (временно): меши заливок полюсных тайлов.
-            if (this._map?.globe === true && fill.layerName !== 'transportation') {
+            if (this._debug && this._map?.globe === true && fill.layerName !== 'transportation') {
                 mesh.userData.debugFill = true;
                 const cnt = fill.positions ? fill.positions.length / 3 : 0;
                 const tcount = fill.indices ? fill.indices.length / 3 : 0;

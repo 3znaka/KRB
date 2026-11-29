@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Проверка интерпретатора MapLibre Style Spec</title>
+    <style>
+        body { font-family: sans-serif; margin: 16px; color: #222; }
+        h1 { font-size: 18px; margin: 0 0 8px; }
+        .row { margin: 8px 0; }
+        input[type=text] { width: 420px; padding: 4px; }
+        button { padding: 4px 12px; cursor: pointer; }
+        #summary { margin: 12px 0; font-weight: bold; }
+        table { border-collapse: collapse; width: 100%; font-size: 13px; }
+        th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; vertical-align: top; }
+        th { background: #f2f2f2; position: sticky; top: 0; }
+        .ok { color: #1a7f37; }
+        .warn { color: #b26a00; }
+        .err { color: #c62828; }
+        code { font-size: 12px; background: #f6f6f6; padding: 1px 3px; }
+        .muted { color: #777; }
+    </style>
+</head>
+<body>
+<h1>Проверка интерпретатора MapLibre Style Spec на реальном style.json</h1>
+
+<div class="row">
+    <label>style.json URL:<br>
+        <input type="text" id="styleUrl"
+               value="https://api.maptiler.com/maps/ocean-v4/style.json">
+    </label>
+</div>
+<div class="row">
+    <label>API key:
+        <input type="text" id="apiKey" value="ge9WOe86yjSCm8MvSG1Y">
+    </label>
+    <button id="run">Проверить</button>
+</div>
+
+<div id="summary" class="muted">Нажмите «Проверить».</div>
+<div id="out"></div>
+
+<script type="module">
+// Модуль собирается скриптом scripts/build-mapLibre-tests.mjs в dist-test/.
+import {
+    parseStyle,
+    evaluateExpression,
+    evaluateFilter,
+    SUPPORTED_OPERATORS,
+    StyleParseError,
+    ExpressionError,
+} from '../dist-test/mapLibre/index.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Тестовые фичи: по одной на каждый геометрический тип. Свойства — типичные для ocean-v4.
+const SAMPLE_FEATURES = {
+    1: { type: 1, geometryType: 1, properties: { name: 'Sample', class: 'ocean', rank: 1, depth: -50, covered: false, intermittent: false } },
+    2: { type: 2, geometryType: 2, properties: { name: 'Sample line', class: 'river', depth: -200, intermittent: false, brunnel: 'bridge' } },
+    3: { type: 3, geometryType: 3, properties: { name: 'Sample area', class: 'lake', depth: -50, covered: false, intermittent: false } },
+};
+
+// Список ключей-операторов, которые считаем известными (по SUPPORTED_OPERATORS).
+const KNOWN = new Set(SUPPORTED_OPERATORS);
+
+// Позиции аргументов, которые НЕ являются выражениями, а служат литералами:
+// тип интерполяции (["linear"], ["exponential", base]), метки match/case-подобных
+// операторов, списки значений для in/!in. Их содержимое нельзя принимать за оператор.
+const LITERAL_ARG_POSITIONS = {
+    interpolate: [0],            // тип интерполяции
+    'interpolate-hcl': [0],
+    'interpolate-lab': [0],
+    step: [],                    // все аргументы выражения/значения — проверяем
+    match: 'labels',             // нечётные позиции (после input) — метки
+    literal: 'all',              // содержимое ["literal", ...] — не выражение
+    in: 'after-first-if-array',
+    '!in': 'after-first-if-array',
+};
+
+/**
+ * Собирает имена операторов, реально встречающихся в выражениях.
+ * Обход учитывает, какие аргументы — литералы (метки match, тип interpolate,
+ * содержимое literal), и пропускает их, поэтому ["linear"] и ["recognized"] не попадают в набор.
+ */
+function collectOperators(node, acc = new Set()) {
+    if (!Array.isArray(node) || node.length === 0) {
+        if (node && typeof node === 'object' && !Array.isArray(node)) {
+            for (const v of Object.values(node)) collectOperators(v, acc);
+        }
+        return acc;
+    }
+    const [head, ...args] = node;
+    if (typeof head !== 'string') {
+        // Массив-литерал без оператора (например, список значений) — обходим содержимое.
+        for (const x of node) collectOperators(x, acc);
+        return acc;
+    }
+    // Ключи легаси-фильтров и свойств стиля ("filter", "paint"…) сюда не попадают:
+    // сюда приходят только массивы выражений.
+    if (!KNOWN.has(head) && !LEGACY_OPS.has(head)) {
+        // Не оператор — это значение (например, строка-метка). Не считаем.
+        return acc;
+    }
+    acc.add(head);
+
+    const skip = LITERAL_ARG_POSITIONS[head];
+    args.forEach((arg, i) => {
+        if (skip === 'all') return;
+        if (Array.isArray(skip) && skip.includes(i)) return;
+        if (skip === 'labels') {
+            // match: args = [input, label1, out1, label2, out2, ..., fallback].
+            // i=0 — input (выражение). Метки — на i = 1, 3, 5… (пропускаем).
+            // Значения out и fallback — выражения (обходим).
+            if (i === 0) collectOperators(arg, acc);
+            else if (i % 2 === 1) return;          // метка
+            else collectOperators(arg, acc);       // значение/fallback
+            return;
+        }
+        if (skip === 'after-first-if-array') {
+            if (i === 0) collectOperators(arg, acc);
+            else if (Array.isArray(arg) && arg[0] === 'literal') return;   // список значений
+            else if (!Array.isArray(arg)) return;                          // скаляр-значение
+            else collectOperators(arg, acc);
+            return;
+        }
+        collectOperators(arg, acc);
+    });
+    return acc;
+}
+
+// Легаси-операторы фильтров, которые нормализуются в expression-форму.
+const LEGACY_OPS = new Set(['has', '!has', 'none']);
+
+/** Проверяет слой: разбор фильтра и paint/layout на тестовых фичах. */
+function checkLayer(layer) {
+    const issues = [];
+    const results = [];
+
+    // 1. Все операторы, встречающиеся в слое, должны быть известны интерпретатору.
+    const ops = collectOperators({ filter: layer.filter, paint: layer.paint, layout: layer.layout });
+    const unknown = [...ops].filter((op) => !KNOWN.has(op) && !['==', '!=', '<', '<=', '>', '>=', 'in', '!in', 'has', '!has', 'none'].includes(op));
+    if (unknown.length) issues.push(`неизвестные операторы: ${unknown.join(', ')}`);
+
+    // 2. Фильтр на каждой тестовой фиче.
+    if (layer.filter !== undefined) {
+        for (const [gt, feat] of Object.entries(SAMPLE_FEATURES)) {
+            try {
+                const ok = evaluateFilter(layer.filter, { properties: feat.properties, zoom: 10, geometryType: feat.geometryType });
+                results.push(`фильтр (geom ${gt}): ${ok}`);
+            } catch (e) {
+                issues.push(`фильтр, геометрия ${gt}: ${e.message}`);
+            }
+        }
+    }
+
+    // 3. Paint-свойства со значениями-выражениями: вычисляем на первой подходящей фиче.
+    for (const [prop, value] of Object.entries(layer.paint ?? {})) {
+        if (!Array.isArray(value) || typeof value[0] !== 'string') continue;
+        try {
+            const v = evaluateExpression(value, { properties: SAMPLE_FEATURES[3].properties, zoom: 10, geometryType: 3 });
+            results.push(`${prop} = ${JSON.stringify(v)}`);
+        } catch (e) {
+            if (e instanceof ExpressionError) issues.push(`${prop}: ${e.message}`);
+            else issues.push(`${prop}: ${e.message}`);
+        }
+    }
+
+    return { issues, results };
+}
+
+function renderTable(parsed, rows) {
+    const head = `<tr><th>#</th><th>id</th><th>type</th><th>source / source-layer</th><th>статус</th><th>детали</th></tr>`;
+    const body = rows.map((r) => {
+        const cls = r.issues.length ? (r.fatal ? 'err' : 'warn') : 'ok';
+        const status = r.issues.length ? (r.fatal ? 'ошибка' : 'частично') : 'ок';
+        const details = [...r.issues.map((i) => `⚠ ${esc(i)}`), ...r.results.map((x) => esc(x))].join('<br>');
+        return `<tr>
+            <td>${r.index}</td>
+            <td><code>${esc(r.id)}</code></td>
+            <td>${esc(r.type)}</td>
+            <td>${esc(r.source ?? '—')}${r.sourceLayer ? ' / <code>' + esc(r.sourceLayer) + '</code>' : ''}</td>
+            <td class="${cls}">${status}</td>
+            <td>${details || '<span class="muted">—</span>'}</td>
+        </tr>`;
+    }).join('');
+    return `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+async function run() {
+    const url = $('styleUrl').value.trim();
+    const key = $('apiKey').value.trim();
+    $('summary').textContent = 'Загрузка style.json…';
+    $('out').innerHTML = '';
+
+    let json;
+    try {
+        const resp = await fetch(url.includes('key=') || !key ? url : `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        json = await resp.json();
+    } catch (e) {
+        $('summary').innerHTML = `<span class="err">Не удалось загрузить style.json: ${esc(e.message)}</span>`;
+        return;
+    }
+
+    let parsed;
+    try {
+        parsed = parseStyle(json, { apiKey: key });
+    } catch (e) {
+        const msg = e instanceof StyleParseError ? e.message : `${e.name}: ${e.message}`;
+        $('summary').innerHTML = `<span class="err">Стиль не разобран: ${esc(msg)}</span>`;
+        return;
+    }
+
+    const rows = parsed.layers.map((layer) => {
+        const { issues, results } = checkLayer(layer);
+        return {
+            index: layer.index,
+            id: layer.id,
+            type: layer.type,
+            source: layer.source,
+            sourceLayer: layer.sourceLayer,
+            issues,
+            results,
+            fatal: false,
+        };
+    });
+
+    const bad = rows.filter((r) => r.issues.length).length;
+    const sources = Object.keys(parsed.sources).length;
+    $('summary').innerHTML =
+        `Слоёв: <b>${parsed.layers.length}</b>, источников: <b>${sources}</b>. ` +
+        `Без проблем: <span class="ok">${rows.length - bad}</span>, с замечаниями: <span class="warn">${bad}</span>. ` +
+        `Версия стиля: ${parsed.version}, name: ${esc(parsed.name ?? '—')}.`;
+    $('out').innerHTML = renderTable(parsed, rows);
+}
+
+$('run').addEventListener('click', run);
+</script>
+</body>
+</html>

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>MapLibre style → KRB (этап B: заливки и линии)</title>
+    <link href="../KRB.css" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; }
+        #map { width: 100%; height: 100dvh; touch-action: none; position: relative; }
+        #status {
+            position: absolute; left: 8px; top: 8px; z-index: 10;
+            background: rgba(255,255,255,0.92); padding: 6px 10px; border-radius: 6px;
+            font-size: 12px; max-width: 420px; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+        }
+        #status b { color: #1a7f37; }
+        #status .warn { color: #b26a00; }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status">Загрузка стиля…</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+import {
+    parseStyle,
+    evaluateExpression,
+    isExpression,
+    parseColor,
+} from '../dist-test/mapLibre/index.js';
+
+const API_KEY = 'ge9WOe86yjSCm8MvSG1Y';
+const STYLE_URL = 'https://api.maptiler.com/maps/ocean-v4/style.json';
+const status = document.getElementById('status');
+const setStatus = (html) => { status.innerHTML = html; };
+
+// Пустая карта: слои добавим после разбора стиля.
+const map = new KRB.Map({
+    target: 'map',
+    globe: false,
+    layers: [],
+    view: new KRB.View({
+        centerLonLat: [0, 20],
+        zoom: 2,
+        maxZoom: 14,
+    }),
+});
+
+/* ───────── перевод MapLibre → формат стиля KRB ───────── */
+
+// Значение paint-свойства. Литерал или выражение; выражение вычисляется на зум карты.
+// Для воркера (который вычисляет по свойствам фичи) выражения, зависящие от фичи,
+// передаём как есть в формате, который воркер понимает; зум-зависимые — через zoom-стопы.
+const SUPPORTED_ZOOM_EXPR = new Set(['interpolate', 'step']);
+
+/** Извлекает из interpolate/step по зуму стопы в формате KRB { type:'zoom', stops }. */
+function zoomStopsFromExpression(expr) {
+    if (!Array.isArray(expr)) return null;
+    const [op, type, input, ...rest] = expr;
+    if (op === 'interpolate' && Array.isArray(input) && input[0] === 'zoom') {
+        const stops = [];
+        for (let i = 0; i + 1 < rest.length; i += 2) stops.push([Number(rest[i]), rest[i + 1]]);
+        return stops;
+    }
+    // step: ["step", ["zoom"], out0, stop1, out1, stop2, out2, ...]
+    // out0 — значение ДО первого стопа: берём с зумом ниже первого порога.
+    if (op === 'step' && Array.isArray(type) && type[0] === 'zoom') {
+        const stops = [];
+        // type здесь — ["zoom"], поэтому входной параметр "input" — это out0.
+        const out0 = input;
+        const pairs = rest;
+        stops.push([0, out0]);
+        for (let i = 0; i + 1 < pairs.length; i += 2) {
+            stops.push([Number(pairs[i]), pairs[i + 1]]);
+        }
+        return stops;
+    }
+    return null;
+}
+
+/** Переводит цветовое значение paint в число 0xRRGGBB (с учётом zoom-стопов). */
+function colorValue(v) {
+    if (typeof v === 'string') {
+        const c = parseColor(v);
+        return c ? (c[0] << 16) | (c[1] << 8) | c[2] : undefined;
+    }
+    return undefined;
+}
+
+/**
+ * Превращает paint-свойство в значение для стиля KRB.
+ * kind: 'color' | 'number'. Возвращает значение или undefined, если не переводится.
+ */
+function translatePaint(value, kind) {
+    if (value === undefined) return undefined;
+    // Старый формат MapLibre (function): {stops:[[zoom, value], ...]} — переводим в zoom-стопы KRB.
+    if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.stops)) {
+        const conv = value.stops.map(([z, v]) => [Number(z), kind === 'color' ? colorValue(v) : Number(v)])
+                                .filter(([, v]) => v !== undefined && !Number.isNaN(v));
+        return conv.length ? { type: 'zoom', stops: conv } : undefined;
+    }
+    if (!isExpression(value)) {
+        return kind === 'color' ? colorValue(value) : value;
+    }
+    const stops = zoomStopsFromExpression(value);
+    if (stops) {
+        const conv = stops.map(([z, v]) => [z, kind === 'color' ? colorValue(v) : Number(v)])
+                          .filter(([, v]) => v !== undefined && !Number.isNaN(v));
+        if (conv.length === 0) return undefined;
+        return { type: 'zoom', stops: conv };
+    }
+    // Выражение, не зависящее от зума (например, match по свойству фичи) — вычисляем
+    // на пустых свойствах, чтобы получить базовое значение; полная фича-зависимость — этап B+.
+    try {
+        const v = evaluateExpression(value, { properties: {}, zoom: 10, geometryType: 3 });
+        return kind === 'color' ? colorValue(v) : v;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Переводит фильтр MapLibre в формат фильтров воркера ({type:'eq'|'in'|'all'|…}).
+ * Воркер понимает только свой формат: для MapLibre-массива он возвращает true
+ * (default в evalFilter), то есть фильтр молча не работает. Поэтому переводим явно.
+ * Непереводимый фильтр возвращает null и НЕ передаётся: слой тогда не рисует лишнего.
+ */
+function translateFilter(filter) {
+    if (filter === undefined) return undefined;
+    const f = normalizeForKRB(filter);
+    return f === null ? null : f;
+}
+
+/** Метки match, которым соответствует выход false (нужны при fallback=true). */
+function falseLabelsOf(pairs) {
+    const out = [];
+    for (const [labels, val] of pairs) {
+        if (val === false) out.push(...(Array.isArray(labels) ? labels : [labels]));
+    }
+    return out;
+}
+
+/** Нормализация legacy- и expression-форм в узлы KRB-фильтра. null — не переводится. */
+function normalizeForKRB(node) {
+    if (!Array.isArray(node) || node.length === 0) return null;
+    const [op, ...args] = node;
+
+    // Ключ поля: строка (legacy) или ["get", key]. Объявлено до всех веток, которые его используют.
+    const keyOf = (x) => {
+        if (typeof x === 'string') return x;
+        if (Array.isArray(x) && x[0] === 'get' && typeof x[1] === 'string') return x[1];
+        return null;
+    };
+
+    if (op === 'all' || op === 'any') {
+        const of = args.map(normalizeForKRB);
+        if (of.some((x) => x === null)) return null;
+        return { type: op, of };
+    }
+    if (op === '!') {
+        const inner = normalizeForKRB(args[0]);
+        return inner === null ? null : { type: 'not', of: inner };
+    }
+    if (op === 'none') {
+        const of = args.map(normalizeForKRB);
+        if (of.some((x) => x === null)) return null;
+        return { type: 'not', of: { type: 'any', of } };
+    }
+
+    // geometry-type: ["==", ["geometry-type"], "Polygon"] → geometry in [тип]
+    if ((op === '==' || op === 'in') && Array.isArray(args[0]) && args[0][0] === 'geometry-type') {
+        const GEOM_CODE = { Point: 1, LineString: 2, Polygon: 3 };
+        const names = op === '==' ? [args[1]] : args.slice(1).flat();
+        const codes = names.map((n) => GEOM_CODE[n]).filter((c) => c !== undefined);
+        return { type: 'geometry', in: codes };
+    }
+
+    if (op === 'has' || op === '!has') {
+        const node2 = { type: 'exists', key: args[0] };
+        return op === 'has' ? node2 : { type: 'not', of: node2 };
+    }
+
+    // match как булев фильтр: ["match", ["get", key], label|[labels], true, fallback]
+    // Переводим в in по ключу, если выходы — булевы (true/false). Иначе не переводим.
+    if (op === 'match') {
+        const key = keyOf(args[0]);
+        if (key === null) return null;
+        const pairs = [];
+        for (let i = 1; i + 1 < args.length; i += 2) pairs.push([args[i], args[i + 1]]);
+        const fallback = args.length % 2 === 0 ? args[args.length - 1] : undefined;
+        // Нужны только булевы выходы: иначе результат — не фильтр, а значение.
+        if (pairs.some(([, out]) => typeof out !== 'boolean')) return null;
+        if (typeof fallback !== 'boolean' && fallback !== undefined) return null;
+        const trueLabels = [];
+        for (const [labels, out] of pairs) {
+            if (out === true) trueLabels.push(...(Array.isArray(labels) ? labels : [labels]));
+        }
+        const inNode = { type: 'in', key, values: trueLabels };
+        // Совпадение с меткой → out; иначе → fallback. Если fallback=true, инвертируем смысл.
+        if (fallback === true) return { type: 'not', of: { type: 'in', key, values: falseLabelsOf(pairs) } };
+        return inNode;
+    }
+
+    if (op === '==' || op === '!=') {
+        const key = keyOf(args[0]);
+        if (key === null || Array.isArray(args[1])) return null;
+        const eq = { type: 'eq', key, value: args[1] };
+        return op === '==' ? eq : { type: 'not', of: eq };
+    }
+    if (op === 'in' || op === '!in') {
+        const key = keyOf(args[0]);
+        if (key === null) return null;
+        const values = args.slice(1).flatMap((v) => (Array.isArray(v) && v[0] === 'literal' ? v[1] : [v]));
+        const inNode = { type: 'in', key, values };
+        return op === 'in' ? inNode : { type: 'not', of: inNode };
+    }
+    if (op === '<' || op === '<=' || op === '>' || op === '>=') {
+        const key = keyOf(args[0]);
+        if (key === null) return null;
+        const map = { '<': 'lt', '<=': 'lte', '>': 'gt', '>=': 'gte' };
+        return { type: map[op], key, value: args[1] };
+    }
+
+    // Выражения, которые воркер не понимает (match внутри фильтра и т.п.).
+    return null;
+}
+
+/** Ссылается ли выражение ширины на свойство nth_line (как у Grid в ocean-v4). */
+function widthDependsOnNthLine(expr) {
+    return JSON.stringify(expr ?? null).includes('"nth_line"');
+}
+
+/**
+ * Ширина с вложенным выражением по свойству фичи (case/match по nth_line, degree и т.п.).
+ * Разбиваем слой на подслои по значению свойства: для каждого значения вычисляем
+ * ширину по зуму на свойствах этого значения. Возвращает список { value, width } или null.
+ */
+function splitWidthByProperty(widthExpr, key, values) {
+    if (!isExpression(widthExpr)) return null;
+    const out = [];
+    for (const v of values) {
+        // degree задаём ненулевым: иначе условие abs(degree) <= 0.01 из стиля (экватор/нулевой
+        // меридиан) срабатывает для всех уровней и перебивает различие по nth_line.
+        const props = { [key]: v, degree: 1000 };
+        const stops = zoomStopsFromExpression(widthExpr);
+        if (stops) {
+            const perStop = stops.map(([z, sub]) => {
+                let val;
+                try { val = evaluateExpression(sub, { properties: props, zoom: z, geometryType: 2 }); }
+                catch { val = undefined; }
+                return [z, Number(val)];
+            }).filter(([, n]) => Number.isFinite(n));
+            if (perStop.length) out.push({ value: v, width: { type: 'zoom', stops: perStop } });
+            continue;
+        }
+        try {
+            const n = Number(evaluateExpression(widthExpr, { properties: props, zoom: 10, geometryType: 2 }));
+            if (Number.isFinite(n)) out.push({ value: v, width: n });
+        } catch { /* не переводится */ }
+    }
+    return out.length ? out : null;
+}
+
+/**
+ * Шрифт MapLibre (text-font) → CSS-поля для воркера: fontFamily, fontWeight, textFontStyle.
+ * У нас нет SDF-глифов с сервера MapTiler, поэтому рисуется ближайший системный шрифт
+ * того же семейства (serif/sans) с тем же начертанием. Точный файл шрифта не воспроизводится.
+ */
+const SERIF_FAMILIES = ['Merriweather', 'Noto Serif', 'Georgia', 'Times', 'Playfair', 'PT Serif'];
+function translateFont(textFont) {
+    if (!Array.isArray(textFont)) return {};
+    // Берём первое имя шрифта из списка; ["literal", [...]] тоже встречается.
+    let names = textFont;
+    if (names[0] === 'literal' && Array.isArray(names[1])) names = names[1];
+    const first = names.find((n) => typeof n === 'string');
+    if (!first) return {};
+
+    const isSerif = SERIF_FAMILIES.some((f) => first.includes(f));
+    const family = isSerif ? 'serif' : 'sans-serif';
+
+    // Начертание: из суффиксов имени шрифта.
+    const weight = /Bold/.test(first) ? 'bold' : /Medium|Semibold/.test(first) ? '600' : /Light/.test(first) ? '300' : 'normal';
+    const style = /Italic/.test(first) ? 'italic' : '';
+    return { fontFamily: family, fontWeight: weight, textFontStyle: style };
+}
+
+/**
+ * Строит словарь стилей KRB для VectorTile одного источника.
+ * Значения, которые не удалось перевести, НЕ передаются (ни undefined, ни null):
+ * воркер применяет свои умолчания только к отсутствующим ключам.
+ */
+function buildStylesForSource(layers) {
+    const styles = {};
+    const put = (obj, key, value) => { if (value !== undefined && value !== null) obj[key] = value; };
+    for (const layer of layers) {
+        const entry = {};
+        put(entry, 'sourceLayer', layer.sourceLayer);
+        const filter = translateFilter(layer.filter);
+        // Фильтр есть в стиле, но не переводится: слой пропускаем, а не рисуем все фичи.
+        if (layer.filter !== undefined && filter === null) {
+            console.warn(`[mapLibre] слой "${layer.id}" пропущен: фильтр не переводится`, layer.filter);
+            continue;
+        }
+        put(entry, 'filter', filter);
+        if (layer.minzoom !== undefined) entry.minZoom = layer.minzoom;
+        if (layer.maxzoom !== undefined) entry.maxZoom = layer.maxzoom;
+
+        if (layer.type === 'fill') {
+            put(entry, 'color', translatePaint(layer.paint['fill-color'], 'color'));
+            put(entry, 'opacity', translatePaint(layer.paint['fill-opacity'], 'number'));
+        } else if (layer.type === 'line') {
+            put(entry, 'color', translatePaint(layer.paint['line-color'], 'color'));
+            put(entry, 'opacity', translatePaint(layer.paint['line-opacity'], 'number'));
+            const widthExpr = layer.paint['line-width'];
+            // Ширина, зависящая от свойства фичи (nth_line в Grid): подслой на каждое значение.
+            const split = widthDependsOnNthLine(widthExpr)
+                ? splitWidthByProperty(widthExpr, 'nth_line', [1, 5, 15, 30])
+                : null;
+            if (split) {
+                for (const { value, width } of split) {
+                    styles[`${layer.id}#${value}`] = {
+                        ...entry,
+                        width,
+                        filter: { type: 'eq', key: 'nth_line', value },
+                    };
+                }
+                continue;
+            }
+            put(entry, 'width', translatePaint(widthExpr, 'number'));
+        } else if (layer.type === 'symbol') {
+            // Подписи: текст берёт воркер (name:en → name). Здесь — оформление и приоритет.
+            // Пока только точечные подписи; линейные (placement=line) — следующим шагом.
+            if (layer.layout['symbol-placement'] === 'line' || layer.layout['symbol-placement'] === 'line-center') {
+                console.warn(`[mapLibre] подпись "${layer.id}" пропущена: линейная подпись (этап C2)`);
+                continue;
+            }
+            // Воркер читает textColor как CSS-строку, а не число: берём строку из стиля.
+            const tc = layer.paint['text-color'];
+            if (typeof tc === 'string') put(entry, 'textColor', tc);
+            const size = translatePaint(layer.layout['text-size'], 'number');
+            put(entry, 'fontSize', size);
+            // Шрифт: семейство и начертание из text-font (см. translateFont).
+            const font = translateFont(layer.layout['text-font']);
+            for (const [k, v] of Object.entries(font)) put(entry, k, v);
+            put(entry, 'textPriority', 60);
+            const offsetLayout = layer.layout['text-offset'];
+            if (Array.isArray(offsetLayout) && offsetLayout.length === 2) put(entry, 'textOffset', offsetLayout);
+        } else {
+            continue;
+        }
+        styles[layer.id] = entry;
+    }
+    return styles;
+}
+
+/* ───────── загрузка и сборка ───────── */
+
+async function loadStyle() {
+    const url = `${STYLE_URL}?key=${encodeURIComponent(API_KEY)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`style.json: HTTP ${resp.status}`);
+    return parseStyle(await resp.json(), { apiKey: API_KEY });
+}
+
+async function build() {
+    const style = await loadStyle();
+
+    // 1. Фон из background-слоя.
+    const bg = style.layers.find((l) => l.type === 'background');
+    const bgColor = bg ? translatePaint(bg.paint['background-color'], 'color') : undefined;
+    if (bgColor !== undefined) map.setBackgroundColor(bgColor);
+
+    // 2. Группируем fill/line по источнику (один VectorTile на источник).
+    const bySource = new Map();
+    for (const layer of style.layers) {
+        if (layer.type !== 'fill' && layer.type !== 'line' && layer.type !== 'symbol') continue;
+        if (!layer.source) continue;
+        if (!bySource.has(layer.source)) bySource.set(layer.source, []);
+        bySource.get(layer.source).push(layer);
+    }
+
+    // 3. Для каждого источника — VectorTile с его url и переведёнными стилями.
+    // Пока подключаем ОДИН источник (основной планетарный): остальные источники
+    // (contours/grid/land/ocean) отдают тайлы в своих зум-диапазонах и требуют
+    // отдельной проверки, иначе одновременные запросы ломают отрисовку.
+    // Источники, которые подключаем на этом шаге. Остальные — по одному, после проверки лога.
+    const ENABLED_SOURCES = new Set(['maptiler_planet_v4', 'land', 'ocean', 'grid']);
+    const added = [];
+    const skipped = [];
+    for (const [sourceId, layers] of bySource) {
+        const src = style.sources[sourceId];
+        if (!ENABLED_SOURCES.has(sourceId)) {
+            skipped.push(`${sourceId} (отложен)`);
+            continue;
+        }
+        if (!src || src.type !== 'vector' || !src.url) {
+            skipped.push(`${sourceId} (тип ${src?.type ?? '?'})`);
+            continue;
+        }
+        const styles = buildStylesForSource(layers);
+        // Диагностика: что реально уходит в воркер (вывод в консоли браузера).
+        console.groupCollapsed(`[mapLibre] стили для ${sourceId}: ${Object.keys(styles).length}`);
+        console.table(Object.entries(styles).map(([name, s]) => ({
+            name,
+            sourceLayer: s.sourceLayer,
+            color: s.color === undefined ? '—' : (typeof s.color === 'number' ? '0x' + s.color.toString(16) : JSON.stringify(s.color)),
+            opacity: s.opacity === undefined ? '—' : JSON.stringify(s.opacity),
+            width: s.width === undefined ? '—' : JSON.stringify(s.width),
+            filter: s.filter === undefined ? '—' : 'есть',
+        })));
+        console.groupEnd();
+        // Порядок наложения: источник, чей первый слой раньше в стиле, рисуется ниже.
+        // Для каждого источника берём индекс его первого слоя в style.layers.
+        const firstIndex = Math.min(...layers.map((l) => l.index));
+        const vt = new KRB.VectorTile({
+            url: src.url,
+            styles,
+            tileGroupRenderOrder: 1000 + firstIndex * 10,
+            attributionTitle: src.attribution ?? '',
+            // Зум-границы источника из tiles.json/стиля, чтобы не запрашивать тайлы вне охвата.
+            minNativeZoom: src.minzoom ?? 0,
+            maxNativeZoom: src.maxzoom ?? 14,
+        });
+        vt.addTo(map);
+        added.push(`${sourceId}: ${layers.length} сл.`);
+    }
+
+    // 4. Итог.
+    const unsupported = style.layers.filter((l) => !['background', 'fill', 'line'].includes(l.type));
+    const byType = {};
+    for (const l of unsupported) byType[l.type] = (byType[l.type] ?? 0) + 1;
+    setStatus(
+        `<b>Стиль: ${style.name ?? '—'}</b><br>` +
+        `Источники с заливками/линиями: ${added.join(', ') || '—'}<br>` +
+        (skipped.length ? `<span class="warn">Пропущены источники: ${skipped.join(', ')}</span><br>` : '') +
+        `<span class="warn">Пока не рисуется (этапы C/D): ${Object.entries(byType).map(([t, n]) => `${t}: ${n}`).join(', ')}</span>`
+    );
+}
+
+build().catch((e) => {
+    console.error(e);
+    setStatus(`<span class="warn">Ошибка: ${e.message}</span>`);
+});
+</script>
+</body>
+</html>

@@ -139,6 +139,18 @@ function collectTransferables(obj, list) {
 // РЕЗОЛВЕРЫ СПЕК
 // ════════════════════════════════════════════════════════════════════════
 
+/**
+ * Текст подписи: name:en (как coalesce(name:en, name) в MapLibre-стилях), иначе name.
+ * Пустые строки пропускаются.
+ */
+function labelText(props) {
+    const en = props['name:en'];
+    if (en !== undefined && en !== null && String(en) !== '') return String(en);
+    const name = props.name;
+    if (name !== undefined && name !== null) return String(name);
+    return '';
+}
+
 function resolveValue(spec, props, zoom, geomType) {
     if (spec === null || spec === undefined) return undefined;
     if (typeof spec !== 'object') return spec;
@@ -1388,7 +1400,7 @@ const worldZ = (pt.y / 4095 - 0.5) * tileSizeY;
                                 layerStyle.fontSize !== undefined;
 
                 if (hasText) {
-                    const text = props.name || '';
+                    const text = labelText(props);
                     if (!text) continue;
 
 textPoints.push({
@@ -1651,7 +1663,7 @@ renderOrder: semanticOrder - 0.5,
                                 layerStyle.textPlacement !== undefined;
 
                 if (hasText) {
-                    const featureName = props.name || props.ref || '';
+                    const featureName = labelText(props) || props.ref || '';
                     if (!featureName) continue;
 
                     const minSegmentFactor = resolveNumber(

@@ -12,11 +12,20 @@ import { VectorTileLoadingMixin } from './VectorTileLoading.js';
 import { VectorTileLifecycleMixin } from './VectorTileLifecycle.js';
 import { assetUrl } from './assets.js';
 import { IS_BUNDLE_BUILD } from './build-flag.js';
+import { isTileJsonUrl } from './TileJSON.js';
 let _nextVectorLabelLayerId = 1;
 const _MODULE_DIR = IS_BUNDLE_BUILD ? '' : new URL('.', import.meta.url).href; // только для пользовательских workerScripts
 export class VectorTile {
+    /** Признак векторного слоя (для isRasterLayer в Tiles.ts). */
+    isVectorTile = true;
     // Config
     url;
+    _tileJsonUrl = null;
+    _tileJsonPending = false;
+    name;
+    _metaVectorLayers = null;
+    _userStyles = {};
+    _userStyleOverrides = false;
     attributionTitle;
     attributionUrl;
     visible;
@@ -125,6 +134,9 @@ export class VectorTile {
     _lastSelectedLabelIds = new Set();
     constructor(options = {}) {
         this.url = options.url;
+        // tiles.json: url остаётся ссылкой на документ, пока не разрешён (см. addTo).
+        this._tileJsonPending = isTileJsonUrl(options.url);
+        this._tileJsonUrl = this._tileJsonPending ? options.url : null;
         const rawScripts = options.workerScripts ?? getDefaultWorkerScripts();
         this._crsCode = options.crs ?? null;
         this._tileCrs = null;
@@ -192,6 +204,9 @@ export class VectorTile {
             ? resolveStyle(options.tileSpec ?? OPENMAPTILES_SPEC, options.theme ?? LIGHT_THEME)
             : DEFAULT_STYLES;
         this._styles = this._mergeStyles(baseStyles, options.styles || {});
+        // Явно заданные стили/спецификация отключают авто-подстройку под схему TileJSON.
+        this._userStyles = options.styles || {};
+        this._userStyleOverrides = !!(options.tileSpec || options.theme || options.styles);
         this._tileGroupRenderOrder = options.tileGroupRenderOrder ?? 1_000_000;
         this._rootGroup = new THREE.Group();
         this._rootGroup.visible = this.visible;

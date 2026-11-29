@@ -1,6 +1,9 @@
 // VectorTileLifecycle.ts
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
+import { getTileJson } from './TileJSON.js';
+import { isMapTilerV4Vector } from './styles/spec.maptiler-v4.js';
+import { MAPTILER_V4_THEME_LAYERS } from './styles/theme.maptiler-v4.js';
 export const VectorTileLifecycleMixin = {
     setVisible(visible) {
         const v = !!visible;
@@ -80,7 +83,58 @@ export const VectorTileLifecycleMixin = {
         this._labelsDirty = true;
         this._lastCheckInit = false;
         this._disposed = false;
+        if (this._tileJsonPending)
+            this._resolveTileJsonSource(map);
         return this;
+    },
+    /**
+     * Переназначает стили темы на слои MapTiler v4 и передаёт их воркеру.
+     * Вызывается один раз после разбора tiles.json.
+     */
+    _applyMapTilerV4Styles() {
+        // Стиль каждого слоя v4 задан явно: sourceLayer = имя слоя, без алиасов темы.
+        const styles = {};
+        for (const [name, style] of Object.entries(MAPTILER_V4_THEME_LAYERS)) {
+            styles[name] = { ...structuredClone(style), sourceLayer: name, classFromLayer: true };
+        }
+        this._styles = this._mergeStyles(styles, this._userStyles ?? {});
+        this._worker?.postMessage({ type: 'config', styles: this._styles });
+    },
+    /** Разрешает tiles.json в шаблон {z}/{x}/{y} или .pmtiles (см. TileJSON.ts). */
+    _resolveTileJsonSource(map) {
+        const url = this._tileJsonUrl;
+        if (!url)
+            return;
+        getTileJson(url).then((info) => {
+            if (this._map !== map || this._tileJsonUrl !== url)
+                return;
+            this.url = info.tileSource;
+            this._tileJsonPending = false;
+            if (info.minzoom != null)
+                this.minNativeZoom = info.minzoom;
+            if (info.maxzoom != null)
+                this.maxNativeZoom = info.maxzoom;
+            if (info.attribution && !this.attributionTitle)
+                this.attributionTitle = info.attribution;
+            if (info.name && !this.name)
+                this.name = info.name;
+            if (info.vectorLayers && !this._metaVectorLayers)
+                this._metaVectorLayers = info.vectorLayers;
+            // Схема слоёв: для MapTiler v4 стили темы переназначаются на её слои,
+            // иначе подписи и заливки не находят своих исходных слоёв.
+            if (isMapTilerV4Vector(info.vectorLayers) && !this._userStyleOverrides) {
+                this._applyMapTilerV4Styles();
+            }
+            // Сбрасываем кэш тайлов: новый источник — старые данные не годятся.
+            this._invalidateAllTiles();
+            this._labelsDirty = true;
+            this._lastCheckInit = false;
+            map.maybeUpdateVisibleTiles?.(true);
+        }).catch((err) => {
+            console.warn('VectorTile: не удалось загрузить tiles.json', url, err?.message ?? err);
+            this._tileJsonPending = false;
+            map.emit?.('error', { source: 'tilejson', layer: this, url, error: err });
+        });
     },
     removeFromMap() {
         if (!this._map)
@@ -193,6 +247,9 @@ export const VectorTileLifecycleMixin = {
     },
     _postUpdate(map) {
         if (!this._map)
+            return;
+        // tiles.json ещё грузится — тайлы не запрашиваем.
+        if (this._tileJsonPending)
             return;
         if (!this.visible) {
             if (this._rootGroup.visible) {

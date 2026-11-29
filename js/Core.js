@@ -2,7 +2,7 @@
 import { THREE } from './js_TP/tpb.js';
 import { DEFAULTS } from './Defaults.js';
 import { Projections } from './Projections.js';
-import { TileManager } from './Tiles.js';
+import { TileManager, isRasterLayer } from './Tiles.js';
 import { TextManager } from './TextManager.js';
 import { initUI } from './Ui.js';
 import { PopupManager } from './PopupManager.js';
@@ -263,7 +263,7 @@ export class KrbMap {
             throw new Error('View required');
         this.globalElevCache = new Map();
         this.view = options.view;
-        this.hasTileLayers = this.layers.some((layer) => !!(layer.texture || layer.elevation) ||
+        this.hasTileLayers = this.layers.some((layer) => !!(isRasterLayer(layer) || layer.elevation) ||
             (typeof layer?.addTo === 'function' &&
                 (layer?.isTileLayer === true || layer?.constructor?.name?.includes?.('Tile'))));
         this.allowRotate = this.view.allowRotate ?? true;
@@ -482,7 +482,7 @@ export class KrbMap {
             });
         }
         const objectsToAdd = new Set();
-        const isTileConfig = (l) => !!l && (!!l.texture || !!l.elevation);
+        const isTileConfig = (l) => !!l && (isRasterLayer(l) || !!l.elevation);
         const isObjectLayer = (l) => !!l && !isTileConfig(l) && typeof l.addTo === 'function';
         // 1) из layers[]
         for (const layer of this.layers) {

@@ -2,7 +2,7 @@
 import { THREE } from './js_TP/tpb.js';
 import { DEFAULTS } from './Defaults.js';
 import { Projections } from './Projections.js';
-import { TileManager } from './Tiles.js';
+import { TileManager, isRasterLayer } from './Tiles.js';
 import { TextManager } from './TextManager.js';
 import { initUI } from './Ui.js';
 import { PopupManager } from './PopupManager.js';
@@ -398,7 +398,7 @@ this.debug = options.debug ?? false;
         this.globalElevCache = new Map();
         this.view = options.view;
 this.hasTileLayers = this.layers.some((layer: any) =>
-    !!(layer.texture || layer.elevation) ||
+    !!(isRasterLayer(layer) || layer.elevation) ||
     (typeof layer?.addTo === 'function' &&
      (layer?.isTileLayer === true || layer?.constructor?.name?.includes?.('Tile')))
 );
@@ -662,7 +662,7 @@ for (const mgr of this._tileManagers) {
 const objectsToAdd = new Set<MapObjectLayer>();
 
 const isTileConfig = (l: any): boolean =>
-    !!l && (!!l.texture || !!l.elevation);
+    !!l && (isRasterLayer(l) || !!l.elevation);
 
 const isObjectLayer = (l: any): boolean =>
     !!l && !isTileConfig(l) && typeof l.addTo === 'function';

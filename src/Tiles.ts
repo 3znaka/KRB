@@ -4,6 +4,8 @@ import { DEFAULTS } from './Defaults.js';
 import { getVirtKey, getOriginZ } from './TileKey.js';
 import { Projections } from './Projections.js';
 import { applyGapMaskToMaterial } from './PolygonUtils.js';
+import { getPMTilesSource, parsePMTilesTileKey, PMTILES_TILE_TYPE } from './PMTiles.js';
+import { isTileJsonUrl, getTileJson } from './TileJSON.js';
 
 const MAX_CACHED_TILES = 350;
 const ANCESTOR_FALLBACK = 4;
@@ -30,10 +32,46 @@ const STABLE_LOAD_BUDGET = 24;
 const GC_SOFT_BUDGET = 16;
 const GC_HARD_BUDGET = 64;
 
+/**
+ * Растровый слой: экземпляр Tile либо объект с url/texture, не являющийся векторным.
+ * Векторные слои (VectorTile) тоже имеют url, поэтому по одному url их не отличить.
+ */
+export function isRasterLayer(layer) {
+    if (!layer) return false;
+    if (layer.isRasterTile === true) return true;
+    // Легаси: объекты без класса Tile, заданные через texture.
+    if (layer.isRasterTile === undefined && layer.texture && !layer.isVectorTile) return true;
+    return false;
+}
+
 /** Растровый тайловый слой (z/x/y сетка `crs`). */
 export class Tile {
+    /** Признак растрового слоя (отличает от VectorTile, у которого тоже есть url). */
+    get isRasterTile() { return true; }
+
+    /** Источник тайлов: шаблон {z}/{x}/{y}, ссылка на .pmtiles или tiles.json. */
+    get url() { return this._url; }
+    set url(v) { this._url = v; }
+
+    /** @deprecated Используйте `url`. Оставлено для совместимости с легаси-кодом. */
+    get texture() {
+        if (!this._textureWarned) {
+            this._textureWarned = true;
+            console.warn('Tile: свойство texture устарело, используйте url.');
+        }
+        return this._url;
+    }
+    set texture(v) { this._url = v; }
+
     constructor(options) {
-        this.texture = options.texture;
+        // url — основной параметр. texture принимается как deprecated-алиас; url приоритетнее.
+        if (options.texture !== undefined && options.url !== undefined && options.texture !== options.url) {
+            console.warn(`Tile: заданы и url='${options.url}', и texture='${options.texture}'; использую url.`);
+        }
+        this.url = options.url ?? options.texture;
+        // tiles.json: url остаётся ссылкой на документ, пока не разрешён (см. addTo).
+        this._tileJsonPending = isTileJsonUrl(this.url);
+        this._tileJsonUrl = this._tileJsonPending ? this.url : null;
         this.elevation = options.elevation;
         this.noise = options.noise;
         this.attributionTitle = options.attributionTitle || '';
@@ -122,7 +160,38 @@ addTo(map) {
             feather: this.maskFeather,
         });
     }
+    if (this._tileJsonPending) this._resolveTileJsonSource(map);
     return this;
+}
+
+/**
+ * Разрешает tiles.json в конкретный источник (шаблон или .pmtiles).
+ * Пока документ не загружен, тайлы не запрашиваются; после — слой обновляется.
+ */
+_resolveTileJsonSource(map) {
+    const url = this._tileJsonUrl;
+    if (!url) return;
+    getTileJson(url).then((info) => {
+        // Слой могли отцепить или заменить, пока шёл запрос.
+        if (this._map !== map || this._tileJsonUrl !== url) return;
+        this.url = info.tileSource;
+        this._tileJsonPending = false;
+        if (info.minzoom != null) this.minNativeZoom = info.minzoom;
+        if (info.maxzoom != null) this.maxNativeZoom = info.maxzoom;
+        if (info.attribution && !this.attributionTitle) this.attributionTitle = info.attribution;
+        if (info.name && !this.name) this.name = info.name;
+        // Сбрасываем старые тайлы (если были) и перерисовываем с новым источником.
+        const mgr = map._tileManagerForLayer?.(this);
+        mgr?._disposeAllTiles?.();
+        mgr?.textureCache?.clear?.();
+        // Фон пересобираем, если этот слой — подложка (первый растровый).
+        if (map._rasterLayers?.[0] === this) map.createStaticBackgroundLayer?.();
+        map._onRasterLayersChanged?.();
+    }).catch((err) => {
+        console.warn('Tile: не удалось загрузить tiles.json', url, err?.message ?? err);
+        this._tileJsonPending = false;
+        map.emit?.('error', { source: 'tilejson', layer: this, url, error: err });
+    });
 }
 
     removeFromMap() {
@@ -1297,6 +1366,8 @@ if (isDeformed) {
     }
 
     ensureTile(z, virtX, y, k = null) {
+        // tiles.json ещё не разрешён — тайлы не создаём, иначе они уйдут в failed.
+        if (this.layer?._tileJsonPending) return null;
         k = k ?? this.key(z, virtX, y);
         if (this._deadKeys.has(k)) {
             const inst = {
@@ -1648,6 +1719,25 @@ if (this.tiles.get(k) !== inst || (this.frame - inst.lastUsed > 15 && inst.z !==
         return texture;
     }
 
+    /** Тайл растра из PMTiles-архива: Range-чтение → декодирование в текстуру. */
+    async _loadPMTilesTexture({ url, z, x, y }) {
+        const src = getPMTilesSource(url);
+        const bytes = await src.getTile(z, x, y);
+        if (!bytes || bytes.byteLength === 0) return null;
+        const mime = src.tileType === PMTILES_TILE_TYPE.WEBP ? 'image/webp'
+            : src.tileType === PMTILES_TILE_TYPE.JPEG ? 'image/jpeg'
+            : src.tileType === PMTILES_TILE_TYPE.AVIF ? 'image/avif'
+            : 'image/png';
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
+        // flipY по умолчанию у THREE.Texture — тот же порядок строк, что у TextureLoader.
+        const tex = new THREE.Texture(bitmap);
+        tex.generateMipmaps = false;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        return tex;
+    }
+
     _pumpTextureQueue() {
         const q = this._textureQueue;
         if (q.length === 0) return;
@@ -1691,7 +1781,17 @@ if (this.tiles.get(k) !== inst || (this.frame - inst.lastUsed > 15 && inst.z !==
                 job.resolve(tex);
                 this._pumpTextureQueue();
             };
-            this.textureLoader.load(job.url, done, undefined, () => done(null));
+            const pm = parsePMTilesTileKey(job.url);
+            if (pm) {
+                this._loadPMTilesTexture(pm)
+                    .then((tex) => done(tex))
+                    .catch((err) => {
+                        console.warn('PMTiles: texture load failed', pm, err?.message ?? err);
+                        done(null);
+                    });
+            } else {
+                this.textureLoader.load(job.url, done, undefined, () => done(null));
+            }
         }
     }
 

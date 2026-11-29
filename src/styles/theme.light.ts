@@ -154,6 +154,9 @@ poiCategories: {
           ice_shelf: 0xffffff,
           ice:       0xf0f8ff,
           wood:      0x66aa44,
+          forest:    0x66aa44,   // v4: отдельный слой
+          vegetation:0xc0dca8,   // v4: отдельный слой
+          scrub:     0xc8dca0,   // v4: отдельный слой
           grass:     0xd8e8c8,
           sand:      0xf5eebc,
           farmland:  0xf0ecdc,
@@ -170,6 +173,9 @@ poiCategories: {
           ice_shelf: { type: 'zoom', stops: [[0, 0.9], [10, 0.3]] },
           ice:       0.8,
           wood:      0.1,
+          forest:    0.1,
+          vegetation:0.4,
+          scrub:     0.4,
           grass:     1,
           sand:      1,
           farmland:  0.7,

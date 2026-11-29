@@ -1,6 +1,6 @@
 // CoreLayers.ts
 import { Projections } from './Projections.js';
-import { TileManager } from './Tiles.js';
+import { TileManager, isRasterLayer } from './Tiles.js';
 import { getOriginZ } from './TileKey.js';
 export const CoreLayersMixin = {
     _isLayerLinear(layer) {
@@ -100,10 +100,10 @@ export const CoreLayersMixin = {
     // Реестр растровых слоёв
     // ========================================================================
     _rebuildRasterRegistry() {
-        this._rasterLayers = this.layers.filter((l) => !!l.texture);
+        this._rasterLayers = this.layers.filter((l) => isRasterLayer(l));
         this._elevationLayer = this.layers.find((l) => !!l.elevation) ?? null;
         this._tileLayer = this._rasterLayers[0] ?? this._elevationLayer ?? null;
-        this.hasTileLayers = this.layers.some((layer) => !!(layer.texture || layer.elevation) ||
+        this.hasTileLayers = this.layers.some((layer) => !!(isRasterLayer(layer) || layer.elevation) ||
             (typeof layer?.addTo === 'function' &&
                 (layer?.isTileLayer === true || layer?.constructor?.name?.includes?.('Tile'))));
         const tileCrsCode = this._tileLayer?.crs ?? this._tileLayer?.projection ?? 'EPSG:3857';
@@ -178,7 +178,7 @@ export const CoreLayersMixin = {
             this.layers.push(layer);
         // Менеджер нужен любому слою, который что-то грузит:
         // растр (texture) и/или рельеф (elevation).
-        if (layer.texture || layer.elevation) {
+        if (isRasterLayer(layer) || layer.elevation) {
             this._ensureTileManagerFor(layer);
         }
         this._rebuildRasterRegistry();
@@ -226,22 +226,33 @@ export const CoreLayersMixin = {
     // Static background
     // ========================================================================
     createStaticBackgroundLayer() {
+        // Плоская подложка (y≈-1.5) нужна только для плоской карты. В глобусе
+        // она не строится никогда — ни из конструктора, ни из addTo.
+        const clearStatic = () => {
+            if (!this.staticBgGroup)
+                return;
+            while (this.staticBgGroup.children.length > 0) {
+                const child = this.staticBgGroup.children[0];
+                this.staticBgGroup.remove(child);
+                if (child.geometry)
+                    child.geometry.dispose();
+                if (child.material) {
+                    if (child.material.map)
+                        child.material.map.dispose();
+                    child.material.dispose();
+                }
+            }
+        };
+        if (this.globe) {
+            clearStatic();
+            return;
+        }
         if (this._rasterLayers.length === 0)
             return;
         const bgLayer = this._rasterLayers[0];
         if (!this._isLayerLinear(bgLayer))
             return;
-        while (this.staticBgGroup.children.length > 0) {
-            const child = this.staticBgGroup.children[0];
-            this.staticBgGroup.remove(child);
-            if (child.geometry)
-                child.geometry.dispose();
-            if (child.material) {
-                if (child.material.map)
-                    child.material.map.dispose();
-                child.material.dispose();
-            }
-        }
+        clearStatic();
         // Менеджер ищем по слою, а не по индексу — после addTo/removeFromMap
         // порядок _tileManagers может не совпадать с порядком _rasterLayers.
         const mgr = this._tileManagerForLayer(bgLayer) ?? this._tileManagers?.[0];

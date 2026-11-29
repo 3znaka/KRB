@@ -1,5 +1,6 @@
 // VectorTileLoading.ts
 import { THREE } from './js_TP/tpb.js';
+import { fetchVectorTileBytes } from './PMTiles.js';
 
 export const VectorTileLoadingMixin = {
     _prefetchNextZoom(this: any, z: number): void {
@@ -23,12 +24,7 @@ export const VectorTileLoadingMixin = {
             if (this._tileDataCache.has(dataKey)) continue;
             if (this._prefetchInFlight.has(dataKey)) continue;
 
-            const url = this.url!
-                .replaceAll('{z}', String(pz))
-                .replaceAll('{x}', String(px))
-                .replaceAll('{y}', String(py));
-            const promise = fetch(url)
-                .then((r) => (r.ok ? r.arrayBuffer() : null))
+            const promise = fetchVectorTileBytes(this.url!, pz, px, py)
                 .then((buf) => {
     if (buf && this._map && !this._disposed) {
         this._setTileDataCache(dataKey, buf);   // без slice — владение буфером уходит в кэш
@@ -151,10 +147,6 @@ _processQueue(this: any): void {
             if (buffer) {
                 buffer = buffer.slice(0);
             } else {
-                const url = this.url!
-                    .replaceAll('{z}', String(z))
-                    .replaceAll('{x}', String(xSlippy))
-                    .replaceAll('{y}', String(ySlippy));
                 const prefetchPromise = this._prefetchInFlight.get(dataCacheKey);
                 if (prefetchPromise) {
                     buffer = await prefetchPromise ?? undefined;
@@ -162,11 +154,15 @@ _processQueue(this: any): void {
                     if (!isCurrent()) return;
                 }
                 if (!buffer) {
-                    const response = await fetch(url);
+                    const fetched = await fetchVectorTileBytes(this.url!, z, xSlippy, ySlippy);
                     if (!isCurrent()) return;
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    buffer = await response.arrayBuffer();
-                    if (!isCurrent()) return;
+                    if (!fetched) {
+                        // PMTiles: тайла нет в архиве — это штатно, фиксируем пустой тайл.
+                        this._settledKeys.add(key);
+                        this._coverageDirty = true;
+                        return;
+                    }
+                    buffer = fetched;
                     this._setTileDataCache(dataCacheKey, buffer.slice(0));
                 }
             }

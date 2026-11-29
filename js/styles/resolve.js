@@ -27,6 +27,29 @@ export function resolveStyle(spec, theme) {
     }
     return result;
 }
+/**
+ * Для схемы MapTiler v4: размножает стиль каждого ключа темы на все исходные
+ * слои v4 (`sourceLayer` — один исходный слой на стиль). Ключи без соответствия
+ * пропускаются. Стиль без sourceLayer в теме наследует имя ключа.
+ */
+export function expandStylesForMapTilerV4(styles, map) {
+    const out = {};
+    for (const [key, style] of Object.entries(styles)) {
+        const sources = map[key];
+        if (!sources || sources.length === 0)
+            continue;
+        sources.forEach((src, i) => {
+            const clone = structuredClone(style);
+            clone.sourceLayer = src;
+            // Категория = имя слоя, если в v4 у слоя нет поля class (см. воркер).
+            clone.classFromLayer = true;
+            // Для первого источника сохраняем исходное имя ключа (подписи, порядок
+            // слоёв и фильтры в LAYER_RENDER_ORDER опираются на него).
+            out[i === 0 ? key : `${key}__${src}`] = clone;
+        });
+    }
+    return out;
+}
 // Экспортируем «собранный» дефолт — совместим с тем, что раньше лежало
 // в vectorTileDefaults.ts.
 import { OPENMAPTILES_SPEC } from './spec.openmaptiles.js';

@@ -3,6 +3,7 @@ import { THREE, Line2, LineSegmentsGeometry } from './js_TP/tpb.js';
 import { stringToBase64, createWorkerCode } from './vectorTileWorkerCode.js';
 import { VECTOR_TILE_RENDER_ORDER } from './VectorTileTypes.js';
 import { assetUrl, getBundledWorkerSources } from './assets.js';
+import { fetchVectorTileBytes } from './PMTiles.js';
 // Функция, а не константа: ресурсы бандла регистрируются после загрузки модуля.
 export const getDefaultWorkerScripts = () => [
     assetUrl('js_TP/tpb.js'),
@@ -721,15 +722,11 @@ export const VectorTileWorkerMixin = {
             buffer = buffer.slice(0);
         }
         else {
-            const url = this.url
-                .replaceAll('{z}', String(sourceZoom))
-                .replaceAll('{x}', String(xSlippy))
-                .replaceAll('{y}', String(ySlippy));
             try {
-                const response = await fetch(url);
-                if (!response.ok)
-                    return { error: `HTTP ${response.status} for ${url}` };
-                buffer = await response.arrayBuffer();
+                const fetched = await fetchVectorTileBytes(this.url, sourceZoom, xSlippy, ySlippy);
+                if (!fetched)
+                    return { error: `no tile ${sourceZoom}/${xSlippy}/${ySlippy} in archive` };
+                buffer = fetched;
                 this._setTileDataCache(dataCacheKey, buffer.slice(0));
             }
             catch (err) {

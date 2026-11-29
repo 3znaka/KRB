@@ -1354,6 +1354,9 @@ const processLayer = (name) => {
         for (let i = 0; i < layer.length; i++) {
             const feature = layer.feature(i);
             const props = feature.properties || {};
+            // MapTiler v4: категория задаётся именем слоя (wood, forest, ice…), а не полем class.
+            // Если стиль просит class-from-layer и поля class нет — подставляем имя слоя.
+            if (layerStyle.classFromLayer && props.class === undefined) props.class = srcName;
 
             if (layerStyle.filter && !resolveFilter(layerStyle.filter, feature)) continue;
 

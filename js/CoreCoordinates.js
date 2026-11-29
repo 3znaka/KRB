@@ -2,6 +2,8 @@
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { assetUrl } from './assets.js';
+import { isPMTilesUrl, pmtilesTileKey } from './PMTiles.js';
+import { isRasterLayer } from './Tiles.js';
 // ── Temp-объекты для проверки перекрытия глобусом (без аллокаций на кадр) ──
 const _occPoint = new THREE.Vector3();
 const _occCam = new THREE.Vector3();
@@ -302,13 +304,24 @@ export const CoreCoordinatesMixin = {
         return /\+proj=merc\b/.test(def) || /\+proj=longlat\b/.test(def);
     },
     getTextureUrl(layer, z, x, y) {
-        if (!layer || !layer.texture)
+        if (!isRasterLayer(layer))
             return null;
-        if (layer.texture === 'demo') {
+        // url — основной; texture читаем для легаси-объектов без класса Tile.
+        if (!layer.url)
+            layer = { ...layer, url: layer.texture };
+        if (!layer.url)
+            return null;
+        if (layer._tileJsonPending)
+            return null; // tiles.json ещё не разрешён
+        if (layer.url === 'demo') {
             const n = 1 + Math.floor(Math.random() * 24);
             return assetUrl(`demotiles/${n}.webp`);
         }
-        return layer.texture.replace(/\{z\}/g, z).replace(/\{x\}/g, x).replace(/\{y\}/g, y);
+        // PMTiles: прямая ссылка на .pmtiles → синтетический ключ тайла (читается через Range).
+        if (isPMTilesUrl(layer.url)) {
+            return pmtilesTileKey(layer.url, z, x, y);
+        }
+        return layer.url.replace(/\{z\}/g, z).replace(/\{x\}/g, x).replace(/\{y\}/g, y);
     },
     getElevationUrl(layer, z, x, y) {
         const elevLayer = (layer && layer.elevation) ? layer : this._elevationLayer;

@@ -99,7 +99,7 @@ export class Area3D extends SpatialObject {
         this._primitiveType = options.primitiveType ?? 'box';
         this._size = options.size ?? null;
         this._fit = options.fit ?? 'stretch';
-        this._rotate = options.rotate ?? 0;
+        this._rotate = options.turns ?? options.rotate ?? 0;
         this._altitude = options.altitude ?? 0;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
         this._anchor = options.anchor ?? [0.5, 0, 0.5];
@@ -721,6 +721,32 @@ export class Area3D extends SpatialObject {
         return this;
     }
     getRotate() { return this._rotate; }
+    /** Канонический алиас `setRotate`. Четверти оборота (0..3). */
+    setTurns(turns) { return this.setRotate(turns); }
+    getTurns() { return this.getRotate(); }
+    setPrimitiveType(type) {
+        this._primitiveType = type;
+        if (this._object3D && !this._modelUrl) {
+            this._applyModelTransform();
+        }
+        return this;
+    }
+    getPrimitiveType() { return this._primitiveType; }
+    setModelUrl(url) {
+        this._modelUrl = url ?? null;
+        // Сбрасываем кэш, иначе _loadModel вернёт предыдущий промис.
+        this._modelPromise = null;
+        this._isModelLoading = false;
+        if (this._modelUrl && this._object3D) {
+            this._isModelLoading = true;
+            this._loadModel();
+        }
+        else if (this._object3D) {
+            this._applyModelTransform();
+        }
+        return this;
+    }
+    getModelUrl() { return this._modelUrl; }
     setAnchor(anchor) {
         this._anchor = [anchor[0], anchor[1], anchor[2]];
         if (this._object3D)

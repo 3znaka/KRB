@@ -1,26 +1,9 @@
-/**
- * Единая точка доступа к встроенным ресурсам библиотеки.
- *
- * Два режима:
- *  - обычный (ESM-файлы рядом): ресурсы грузятся по URL относительно модуля,
- *    как и раньше (папки sprite/, img/, js_TP/draco/ и т.д.);
- *  - бандл (сборка build.bundle.mjs, флаг __KRB_BUNDLED__): ресурсы вшиты в
- *    сам JS-файл как data-URI / строки, внешних файлов не нужно.
- *
- * Все модули должны получать ресурсы ТОЛЬКО через эти функции, а не
- * через `new URL(..., import.meta.url)`, иначе бандл будет тянуть файлы по сети.
- *
- * @module assets
- */
+/** Единая точка доступа к встроенным ресурсам; не использовать `new URL(..., import.meta.url)`. */
 import { IS_BUNDLE_BUILD } from './build-flag.js';
 const _IS_BUNDLED = IS_BUNDLE_BUILD;
 // В бандле (IIFE) import.meta недоступен — путь не нужен, т.к. assetUrl возвращает вшитые данные.
 const _MODULE_DIR = _IS_BUNDLED ? '' : new URL('.', import.meta.url).href;
-/**
- * Реестр вшитых ресурсов. Заполняется сгенерированным кодом бандла
- * (build.bundle.mjs) и пуст в обычном режиме.
- * Ключ — относительный путь внутри библиотеки (например 'img/marker.png').
- */
+/** Реестр вшитых ресурсов (ключ — относительный путь, например 'img/marker.png'). */
 const _bundledAssets = new Map();
 /** Регистрирует вшитый ресурс (вызывается сгенерированным кодом бандла). */
 export function registerBundledAsset(relPath, dataUrl) {
@@ -40,10 +23,7 @@ function normalizeAssetKey(p) {
     }
     return out.join('/');
 }
-/**
- * Возвращает URL ресурса по относительному пути внутри библиотеки.
- * В бандле — data-URI, иначе — URL относительно модуля.
- */
+/** Возвращает URL ресурса: data-URI в бандле, иначе URL относительно модуля. */
 export function assetUrl(relPath) {
     if (_IS_BUNDLED) {
         // Нормализуем путь: схлопываем '.' и '..' сегменты, чтобы
@@ -87,10 +67,7 @@ export function registerBundledCustomCrs(code, mod) {
 export function getBundledCustomCrs(code) {
     return _IS_BUNDLED ? (_bundledCustomCrs.get(code) ?? null) : null;
 }
-/**
- * epsg_defs.json вшит сжатым: gzip → base64. Регистрируется строка base64.
- * Распаковка ленивая: только при первом обращении (addCrs), результат кешируется.
- */
+/** epsg_defs.json вшит как gzip → base64; распаковка ленивая, результат кешируется. */
 let _epsgDefsGzB64 = null;
 let _epsgDefsPromise = null;
 export function registerBundledEpsgDefsGz(gzBase64) {

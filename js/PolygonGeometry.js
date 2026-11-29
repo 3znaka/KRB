@@ -1,16 +1,8 @@
-/**
- * PolygonGeometry.ts — построение геометрии: заливка, экструзия, обводка, UV,
- * fill-pattern, поверхностные материалы.
- */
+/** PolygonGeometry.ts — построение геометрии полигона: заливка, экструзия, обводка, UV. */
 import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { POLYGON_RENDER_ORDER, INVALID_EDGE_FRACTION, DEFAULT_FILL_PATTERN_SCALE, crossY, flipIndices, approxVisualCenter, getSharedPatternTexture, applyGapMaskToMaterial, triangulatePolygonCDT, triangulatePolygonEarcut, azimuthalEquidistant, inverseAzimuthalEquidistant, sphericalCentroidLonLat, centralAngle, } from './PolygonUtils.js';
-/**
- * Earcut may emit tiny-area triangles around long runs of nearly collinear
- * boundary vertices. On a globe those degenerate faces can show up as long,
- * dark hairline slivers. Filter only triangles whose altitude/edge ratio is
- * below 1e-6; their removed area is negligible compared with the source ring.
- */
+/** Убирает почти вырожденные треугольники earcut (тонкие «волоски» на глобусе). */
 function filterNearDegenerateTriangles(coords, indices, relativeAreaEpsilon = 1e-6) {
     if (indices.length < 3)
         return indices;
@@ -31,10 +23,7 @@ function filterNearDegenerateTriangles(coords, indices, relativeAreaEpsilon = 1e
     }
     return out;
 }
-/**
- * Максимальная длина ребра на сфере, после которой ребро делится (градусы).
- * Крупный шаг (для больших полигонов), по умолчанию 0.75.
- */
+/** Максимальная длина ребра на сфере до деления, градусы (крупный шаг, по умолчанию 0.75). */
 let globeSubdivideDeg = 0.75;
 /** Шаг для самых мелких полигонов (размер ≤ SMALL_SIZE_DEG), градусы. */
 let globeSubdivideSmallDeg = 5;
@@ -53,13 +42,7 @@ export function setGlobeSubdivideSmallDeg(deg) {
     if (Number.isFinite(deg) && deg > 0)
         globeSubdivideSmallDeg = deg;
 }
-/**
- * Шаг субдивизии (радианы) для полигона.
- * Крупные и вытянутые полигоны (размер ≥ LARGE_SIZE_DEG) получают
- * globeSubdivideDeg; мелкие (≤ SMALL_SIZE_DEG) — globeSubdivideSmallDeg;
- * между ними — линейная интерполяция. Размер — наибольший угловой
- * размер ограничивающего прямоугольника по lon/lat вершинам.
- */
+/** Шаг субдивизии (радианы) по размеру полигона: крупный, мелкий или интерполяция между ними. */
 export function subdivideStepRadFor(lonLats) {
     let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
     for (const p of lonLats) {
@@ -90,20 +73,7 @@ export function subdivideStepRadFor(lonLats) {
 const DECIMATE_INTERIOR = false;
 /** Порог углового отклонения точки контура от её соседей на сфере, градусы. */
 const DECIMATE_TOLERANCE_DEG = 0.2;
-/**
- * Децимация контуров с последующей перетриангуляцией earcut.
- *
- * Для каждой вершины контура (внутри каждого кольца) считается угловое
- * отклонение от сферического центра её соседей по кольцу. Если оно меньше
- * порога, точка удаляется. Кольцо всегда сохраняет минимум 3 точки. Затем
- * earcut перетриангулирует полигон по выжившим точкам с теми же дырами —
- * треугольники гарантированно лежат внутри полигона, отдельная проверка
- * валидности звёзд не нужна.
- *
- * Возвращает новый массив индексов. Координаты в `coords` (плоские) заменяются
- * на выжившие, поэтому вызывающий код должен пересобрать свои массивы по
- * возвращённому порядку — см. `result.coords`.
- */
+/** Децимация контуров по угловому отклонению на сфере с перетриангуляцией earcut. */
 function decimateContourAndRetriangulate(coords, holeIndices, sphere, toleranceRad) {
     const vertCount = coords.length / 2;
     const ringStarts = [0, ...holeIndices].map(s => s);
@@ -188,10 +158,7 @@ function earcutRing(coords) {
     return idx && idx.length ? idx : null;
 }
 export const PolygonGeometryMixin = {
-    /**
-     * 3D-позиции вершин на поверхности (для углового критерия децимации).
-     * Вершина без lon/lat получает null и не участвует в децимации.
-     */
+    /** 3D-позиции вершин на поверхности для углового критерия децимации (без lon/lat — null). */
     _sphereVerticesFor(lonLats) {
         const surface = this._map?.surface;
         const out = new Array(lonLats.length).fill(null);
@@ -208,14 +175,7 @@ export const PolygonGeometryMixin = {
         }
         return out;
     },
-    /**
-     * Subdivide earcut triangles on the globe surface.
-     *
-     * MapLibre follows the same high-level strategy: fast earcut topology,
-     * then split triangles before the globe projection. Here overlong edges
-     * are bisected on the sphere; shared edge midpoints are cached by the
-     * unordered endpoint pair so adjacent triangles stitch exactly.
-     */
+    /** Делит длинные ребра earcut-треугольников на сфере (середины кэшируются для бесшовности). */
     _subdivideGlobeTriangles(indices, lonLats, contourCount, holeIndices, maxStepRad, planeCenter = null) {
         if (!indices.length || !(maxStepRad > 0))
             return indices;
@@ -391,11 +351,7 @@ export const PolygonGeometryMixin = {
         });
         return result;
     },
-    /**
-     * Полигон разорван антимеридианом (скачок долготы больше 180° между соседними
-     * вершинами) или касается полюса (|широта| ≥ 80°). Для таких полигонов lon/lat
-     * развёртка не отражает форму на сфере, и используется earcut без Steiner.
-     */
+    /** Полигон разорван антимеридианом или касается полюса (|широта| ≥ 80°). */
     _isPolarOrWrapping() {
         const ll = this._vertexLonLat;
         if (!ll || !ll.length)
@@ -412,10 +368,7 @@ export const PolygonGeometryMixin = {
         }
         return false;
     },
-    /**
-     * Лепестковая проекция (расщеплённая развёртка с lobes, как FLOWER/Гуд):
-     * только в них контур Антарктиды уходит за ±180° и требует рамки-вычитания.
-     */
+    /** Проекция с lobes (расщеплённая развёртка): контур может уходить за ±180°. */
     _projectionHasLobes(map) {
         try {
             const proj = map?.getProjection?.();

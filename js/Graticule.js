@@ -1,5 +1,5 @@
 /**
- * Graticule — картографическая сетка.
+ * Картографическая сетка (меридианы и параллели).
  * @module graticule
  */
 import { THREE, Line2, LineMaterial, LineGeometry, } from './js_TP/tpb.js';
@@ -463,12 +463,7 @@ export class Graticule {
             lbl.visibleOnScreen = true;
         }
     }
-    /**
-     * Точка силуэта на параллели: граница видимой дуги (переход видно ↔ невидно между
-     * соседними сэмплами), интерполированная по экрану. Выбираем переход на нужной стороне:
-     * для 'left' — тот, у которого экранный X минимален, для 'right' — максимален.
-     * Интерполяция даёт непрерывную позицию, поэтому подпись плавно скользит по параллели.
-     */
+    /** Точка силуэта на параллели (переход видно↔невидно), интерполированная по экрану. */
     _findSilhouetteCrossing(scr, side, pts, mvMatrix, projMatrix, W, H, nearZ) {
         // Порог видимости: точка на силуэте, если cos(угла между нормалью и камерой) = R/C.
         const surf = this._map?.surface;
@@ -527,10 +522,7 @@ export class Graticule {
         }
         return best;
     }
-    /**
-     * Края глобуса видны, если диск целиком помещается в экран. Если диск выходит
-     * за границы (глобус заполняет экран), силуэтные подписи не имеют смысла.
-     */
+    /** Силуэтные подписи имеют смысл, только если диск глобуса целиком в экране. */
     _silhouetteVisible(mvMatrix, projMatrix, W, H, nearZ) {
         const disk = this._silhouetteDisk(mvMatrix, projMatrix, W, H, nearZ);
         if (!disk)
@@ -538,11 +530,7 @@ export class Graticule {
         return disk.cx - disk.r >= 0 && disk.cx + disk.r <= W
             && disk.cy - disk.r >= 0 && disk.cy + disk.r <= H;
     }
-    /**
-     * Силуэт глобуса на экране: центр диска (проекция центра Земли) и его радиус.
-     * Радиус — проекция точки на видимом краю: расстояние от центра до камеры C,
-     * угловой радиус диска α = asin(R/C), точка края — на касательной плоскости.
-     */
+    /** Силуэт глобуса на экране: центр диска и радиус (в пикселях). */
     _silhouetteDisk(mvMatrix, projMatrix, W, H, nearZ) {
         const surf = this._map?.surface;
         const R = surf?.b ?? surf?.a ?? 6378137;
@@ -594,10 +582,7 @@ export class Graticule {
             return null;
         return { x: sx, y: sy };
     }
-    /**
-     * Точка сетки (в local-координатах worldGroup, как points3D) за горизонтом?
-     * Переводим в мировые координаты и спрашиваем карту (isWorldPointOccluded).
-     */
+    /** Точка сетки за горизонтом (проверка через map.isWorldPointOccluded). */
     _isPointOccluded(p) {
         const m = this._map;
         if (!m || typeof m.isWorldPointOccluded !== 'function')

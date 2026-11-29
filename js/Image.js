@@ -1,19 +1,4 @@
-/**
- * Image — плоское изображение на карте (nodes / position + size + anchor).
- * После `addTo()` мутабелен.
- *
- * Наследует SpatialObject: zoom bounds, видимость, tooltip, onClick/onHover,
- * подпись, altitude (= elevationOffset), zoom bounds и TextManager-контракт
- * берутся из базового класса.
- *
- * Специфика Image: собственный статический реестр интерактивных
- * (`Image._interactiveImages` + глобальные DOM-слушатели на canvas) вместо
- * `map.interaction`, две модели геометрии (nodes / position+size+anchor+
- * rotation), текстура, blending и "alwaysOnTop" как единственный control
- * над depthTest/polygonOffset.
- *
- * @module Image
- */
+/** Плоское изображение на карте (nodes или position + size + anchor); мутабельно после addTo(). */
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -74,7 +59,7 @@ export class Image extends SpatialObject {
         this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         this._size = options.size ?? [100, 100];
         this._anchor = options.anchor ?? [0.5, 0.5];
-        this._rotation = options.rotation ?? [0, 0, 0];
+        this._rotation = options.rotate ?? options.rotation ?? [0, 0, 0];
         this._opacity = options.opacity ?? 1;
         this._blending = options.blending ?? 'normal';
         this._minZoom = options.minZoom ?? -Infinity;
@@ -292,12 +277,7 @@ export class Image extends SpatialObject {
         return this.getAltitude();
     }
     // ── AlwaysOnTop / PolygonOffset ──────────────────────────────────
-    /**
-     * Единственный control над depth для Image: `alwaysOnTop` одновременно
-     * переключает `depthTest` и `polygonOffset` на материале. Отдельных
-     * `setDepthTest`/`setDepthWrite` у Image нет — this._alwaysOnTop и есть
-     * абстракция глубины.
-     */
+    /** Единственный control глубины: переключает depthTest и polygonOffset материала. */
     setAlwaysOnTop(alwaysOnTop) {
         this._alwaysOnTop = !!alwaysOnTop;
         if (this._material) {
@@ -370,6 +350,9 @@ export class Image extends SpatialObject {
     getSize() { return [...this._size]; }
     getAnchor() { return [...this._anchor]; }
     getRotation() { return [...this._rotation]; }
+    /** Канонический алиас `setRotation`. Поворот в градусах `[x, y, z]`. */
+    setRotate(rotate) { return this.setRotation(rotate); }
+    getRotate() { return this.getRotation(); }
     getCenter() {
         const b = this.getBounds('EPSG:4326');
         if (!b)
@@ -510,11 +493,7 @@ export class Image extends SpatialObject {
         const rotatedCorners = cornersLocal.map(local => local.clone().applyQuaternion(quaternion));
         return rotatedCorners.map(local => new THREE.Vector3(center.x + local.x, center.y + local.y, center.z + local.z));
     }
-    /**
-     * Глобус: прямоугольник, касательный к эллипсоиду в точке привязки.
-     * Углы строятся в локальной касательной СК (восток/север/вверх) и
-     * переводятся в мировые оси через геодезическую нормаль; итог — в СК worldGroup.
-     */
+    /** Глобус: прямоугольник в касательной плоскости точки привязки, углы — на эллипсоиде. */
     _computeGlobeCornersFromAnchor(nn, width, height, ax, ay, rx, ry, rz) {
         const map = this._map;
         const wg = map.worldGroup ? map.worldGroup.position : { x: 0, y: 0, z: 0 };

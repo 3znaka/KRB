@@ -1,6 +1,4 @@
-/**
- * GeojsonShapes.ts — линии, полигоны, Area3D, картодиаграммы.
- */
+/** Линии, полигоны, Area3D и картодиаграммы GeoJSONLayer. */
 import { Polyline, type PolylineOptions } from './Polyline.js';
 import { Polygon, type PolygonOptions } from './Polygon.js';
 import { Area3D, type Area3DOptions, type Area3DRing } from './Area3D.js';
@@ -103,10 +101,10 @@ export const ShapesMixin = {
             rings,
             crs: this.crs ?? undefined,
             properties: props,    
-            fillColor: choroplethColor || props.fill || props['fill-color'] || this.defaultFillColor,
+            fill: choroplethColor || props.fill || props['fill-color'] || this.defaultFillColor,
             fillOpacity: this._asNumber(props['fill-opacity']) ?? this.defaultFillOpacity,
-            strokeColor: props.stroke || props['stroke-color'] || this.defaultStrokeColor,
-            strokeWidth: this._asNumber(props['stroke-width']) ?? this.defaultStrokeWidth,
+            stroke: props.stroke || props['stroke-color'] || this.defaultStrokeColor,
+            width: this._asNumber(props['stroke-width']) ?? this.defaultStrokeWidth,
             strokeOpacity: this._asNumber(props['stroke-opacity']) ?? this.defaultStrokeOpacity,
             altitudeMode: props.altitudeMode || this.defaultPolygonAltitudeMode,
             altitude: this._asNumber(props.altitude) ?? this._asNumber(props.altitudeOffset) ?? this.defaultPolygonAltitude,
@@ -132,7 +130,7 @@ export const ShapesMixin = {
         const cbNorm = this._normalizeStyle<PolygonOptions>(cb, POLYGON_ALIASES);
         const merged: PolygonOptions = {
             ...defaults, ...(style ?? {}), ...(cbNorm ?? {}), rings,
-            fillColor: choroplethColor || cbNorm?.fillColor || style?.fillColor || defaults.fillColor,
+            fill: choroplethColor || cbNorm?.fill || style?.fill || defaults.fill,
         };
         if (merged.titleStyle) merged.titleStyle = this._interpolateStyle(merged.titleStyle, props);
         // `title` из style-правила может быть шаблоном ('{name}') — подставляем.

@@ -51,9 +51,9 @@ export interface VectorTileOptions {
     labelMaxPerTileClose?: number;
     labelCullMargin?: number;
     labelMaxCameraDistance?: number;
-    /** Размер ячейки экранной сетки подписей в CSS-пикселях. По умолчанию 256. */
+    /** Размер ячейки экранной сетки подписей (CSS px). По умолчанию 256. */
     labelScreenGridSize?: number;
-    /** Максимум подписей в одной ячейке экранной сетки. По умолчанию 3. */
+    /** Макс. подписей в ячейке сетки. По умолчанию 3. */
     labelMaxPerCell?: number;
     lineLabelTracking?: number;
     lineLabelPriorityMode?: string;
@@ -106,7 +106,7 @@ export interface WorkerPoint {
     radius: number; x: number; z: number; renderOrder?: number;
     /** Глобус: высота над origin тайла (world Y); на плоскости отсутствует. */
     y?: number;
-    /** Глобус: геодезическая нормаль в точке (для ориентации диска). */
+    /** Глобус: геодезическая нормаль в точке. */
     normal?: [number, number, number];
 }
 

@@ -464,8 +464,8 @@ export function buildDiagramLegend(layer, geojson, cfg, opts) {
                 segmentSizes: cfg.segmentSizes,
                 gap: cfg.gap,
                 padding: cfg.padding,
-                strokeColor: cfg.strokeColor,
-                strokeWidth: cfg.strokeWidth,
+                strokeColor: cfg.stroke ?? cfg.strokeColor,
+                strokeWidth: cfg.width ?? cfg.strokeWidth,
                 projection: cfg.projection,
             }, opts.dpr ?? (typeof window !== 'undefined' ? window.devicePixelRatio : 1));
         }
@@ -569,8 +569,8 @@ export function buildDiagram3DLegend(layer, _geojson, cfg, opts) {
         }));
         legend.example = renderDiagramCanvas(twoD, syntheticData, {
             unitPx: 6,
-            strokeColor: cfg.strokeColor,
-            strokeWidth: cfg.strokeWidthM ?? 1,
+            strokeColor: cfg.stroke ?? cfg.strokeColor,
+            strokeWidth: cfg.widthM ?? cfg.strokeWidthM ?? 1,
         }, opts.dpr ?? 1);
     }
     legend.classes = fields.map((f, i) => ({

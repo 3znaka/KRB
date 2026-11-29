@@ -1,16 +1,10 @@
-/**
- * PolygonLOD.ts — миксин LOD-упрощения (Douglas–Peucker по бакетам зума).
- */
+/** PolygonLOD.ts — миксин LOD-упрощения контуров (Douglas–Peucker по бакетам зума). */
 import { THREE } from './js_TP/tpb.js';
 import { simplifyRingIndices } from './Simplify.js';
 import { crossY, flipIndices, REBUILD_DEBOUNCE_MS, triangulatePolygonCDT, triangulatePolygonEarcut, globeSteinerLonLat, interpolateSurface, centralAngle, azimuthalEquidistant, sphericalCentroidLonLat, } from './PolygonUtils.js';
 import { subdivideStepRadFor } from './PolygonGeometry.js';
 import { createSimplifyWorker } from './simplifyWorker.js';
-/**
- * Допуск упрощения контура в пикселях экрана. Один на всю карту: уровень
- * детализации зависит только от зума, поэтому соседние полигоны стыкуются.
- * 0.1 px давал заметное падение производительности, 0.5 px — грубые страны.
- */
+/** Допуск упрощения контура, пиксели экрана (один на карту, чтобы соседние полигоны стыковались). */
 const GLOBE_LOD_PIXELS = 0.4;
 /** Угол (градусы), ниже которого вершина на LOD-бакете считается остриём клина. */
 const SHARP_ANGLE_DEG = 10;
@@ -21,12 +15,7 @@ export const PolygonLODMixin = {
         const map = this._map;
         return map.WORLD_SIZE / (Math.pow(2, z) * map.TILE_PIXELS);
     },
-    /**
-     * Глобус: Steiner-точки для constrained-триангуляции.
-     * Возвращает { world: [x,z][], lonLat: [lon,lat][] } — позиции в мировых
-     * координатах (как _worldCoords) и их lon/lat. Пусто для плоской карты.
-     * Один источник для всех путей триангуляции, чтобы батч и LOD совпадали.
-     */
+    /** Глобус: Steiner-точки для constrained-триангуляции (world + lon/lat); пусто для плоской карты. */
     _globeSteinerPoints() {
         const empty = { world: [], lonLat: [] };
         const map = this._map;
@@ -143,11 +132,7 @@ export const PolygonLODMixin = {
         });
         return this._fullRenderRings;
     },
-    /**
-     * Дорисовывает дугу prev → cur (БЕЗ самих концов) по поверхности
-     * эллипсоида. Точки кладутся в плоские world-координаты кольца
-     * ([-z] как обычно), высота — линейно между узлами.
-     */
+    /** Дорисовывает дугу prev → cur (без концов) по эллипсоиду; высота линейно между узлами. */
     _pushDensifiedEdge(prev, cur, maxStep, maxSub, minChord, R, worldCoords, heights, lonLats, map, curLonLat, prevLonLat) {
         const chord = prev.distanceTo(cur);
         if (!(chord > 1e-9) || chord <= minChord)
@@ -292,11 +277,7 @@ export const PolygonLODMixin = {
         this._pruneLODCaches(bucket);
         return result;
     },
-    /**
-     * Пункт 5: удаляем из кэшей LOD и субдивизии бакеты, далёкие от текущего
-     * (больше LOD_CACHE_KEEP_RADIUS). Иначе кэш растёт при каждом зуме и
-     * держит устаревшую геометрию в памяти.
-     */
+    /** Удаляет из кэшей бакеты дальше LOD_CACHE_KEEP_RADIUS от текущего. */
     _pruneLODCaches(current) {
         this._ensureCaches();
         for (const key of Array.from(this._simplifyCache.keys())) {
@@ -312,10 +293,7 @@ export const PolygonLODMixin = {
                 this._batchSnapCache.delete(key);
         }
     },
-    /**
-     * Применяет асинхронно посчитанные keptIdx (из воркера): собирает кольца
-     * бакета тем же способом, что синхронный _getRenderRings, и переключает LOD.
-     */
+    /** Применяет асинхронно посчитанные индексы из воркера и переключает LOD-бакет. */
     _applyAsyncSimplify(bucket, results) {
         const full = this._getFullRenderRings();
         const rings = full.map((ring, r) => {
@@ -553,12 +531,7 @@ export const PolygonLODMixin = {
         scheduleLODQueue();
     },
 };
-/**
- * Асинхронное упрощение колец в воркере (см. simplifyWorker.ts).
- * Возвращает false, если воркер недоступен — тогда вызывающий делает
- * синхронный путь (фоллбэк). Пока результат не пришёл, полигон остаётся на
- * текущем бакете, поэтому подвисания при зуме не возникает.
- */
+/** Асинхронное упрощение колец в воркере; false — воркер недоступен, используется синхронный путь. */
 let lodWorker = null;
 let lodWorkerFailed = false;
 let lodReqSeq = 0;

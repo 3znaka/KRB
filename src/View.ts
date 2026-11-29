@@ -1,8 +1,9 @@
 import { DEFAULTS } from './Defaults.js';
 
 export interface ViewOptions {
-    centerLonLat?: number[];
     center?: number[];
+    /** @deprecated Используйте `center`. */
+    centerLonLat?: number[];
     crs?: string;
     projection?: string;
     zoom: number;
@@ -33,10 +34,10 @@ export class View {
     constructor(options: ViewOptions) {
         if (!options) throw new Error('View: options object is required');
         if (!options.centerLonLat && !options.center) {
-            throw new Error('View: options.center или options.centerLonLat обязательны');
+            throw new Error('View: options.center обязателен (или устаревший centerLonLat)');
         }
         if (options.centerLonLat && options.center) {
-            console.warn('View: одновременно заданы centerLonLat и center — приоритет centerLonLat.');
+            console.warn('View: одновременно заданы center и centerLonLat — приоритет centerLonLat (устаревший, сохранён для совместимости).');
         }
 
         if (options.crs && options.projection && options.crs !== options.projection) {
@@ -45,8 +46,8 @@ export class View {
             );
         }
 
-        this.centerLonLat = options.centerLonLat ? options.centerLonLat.slice() : null;
         this.center = options.center ? options.center.slice() : null;
+        this.centerLonLat = options.centerLonLat ? options.centerLonLat.slice() : null;
         this.projection = options.crs ?? options.projection ?? 'EPSG:3857';
 
         this.zoom = options.zoom;

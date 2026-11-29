@@ -162,11 +162,7 @@ export const CoreLayersMixin = {
             return null;
         return this._tileManagers.find((m) => m.layer === layer) ?? null;
     },
-    /**
-     * Регистрирует тайловый слой, уже привязанный к карте через
-     * `Tile.addTo(map)`. Идемпотентно: повторный вызов для того же слоя
-     * ничего не дублирует.
-     */
+    /** Регистрирует тайловый слой (привязанный через `Tile.addTo(map)`); идемпотентно. */
     _registerRasterLayer(layer) {
         if (!layer)
             return;
@@ -190,10 +186,7 @@ export const CoreLayersMixin = {
         }
         this._onRasterLayersChanged();
     },
-    /**
-     * Отцепляет слой: dispose всех тайлов, terminate воркера,
-     * удаление из `layers[]` + пересборка производных структур.
-     */
+    /** Отцепляет слой: освобождает тайлы и воркер, удаляет из `layers[]` и пересобирает производные структуры. */
     _unregisterRasterLayer(layer) {
         if (!layer)
             return;
@@ -206,10 +199,7 @@ export const CoreLayersMixin = {
         this._rebuildLayerStack();
         this._onRasterLayersChanged();
     },
-    /**
-     * Единый хук «состав растровых слоёв изменился». Эмитит событие
-     * для UI/attribution и форсирует обновление тайлов.
-     */
+    /** Хук «состав растровых слоёв изменился»: эмитит событие `layers-changed` и обновляет тайлы. */
     _onRasterLayersChanged() {
         try {
             this.emit?.('layers-changed', { layers: this.layers });

@@ -1,21 +1,10 @@
-/**
- * LASParser — разбор несжатых LAS-файлов (форматы записи 0–3, 6–8, LAS 1.0–1.4).
- *
- * Логика взята из las-viewer (Rodosto): заголовок, масштабы/смещения,
- * классификация, RGB. Координаты возвращаются в той СК, в которой записаны
- * в файле — LAS её не хранит, поэтому интерпретацию задаёт вызывающий код
- * (опция `crs` модуля LAS).
- *
- * LAZ (сжатый) не поддерживается.
- *
- * @module LASParser
- */
+/** Разбор несжатых LAS (форматы записи 0–3, 6–8); LAZ не поддерживается. */
 
 export interface LASHeader {
     versionMinor: number;
     pointFormat: number;
     recordLength: number;
-    /** Число точек из заголовка (с учётом LAS 1.4 64-битного счётчика). */
+    /** Число точек из заголовка (с учётом 64-битного счётчика LAS 1.4). */
     total: number;
     scale: [number, number, number];
     offset: [number, number, number];
@@ -24,7 +13,7 @@ export interface LASHeader {
     hasColor: boolean;
 }
 
-/** Общая часть заголовка любого облака (LAS и E57): используется модулем KRB.LAS/E57. */
+/** Общая часть заголовка облака (LAS и E57). */
 export interface PointCloudFileHeader {
     total: number;
     bbox: [[number, number, number], [number, number, number]];
@@ -35,7 +24,7 @@ export interface LASData {
     header: LASHeader | PointCloudFileHeader;
     /** Число точек в результате (может быть меньше total, если включено прореживание). */
     count: number;
-    /** Позиции x,y,z в СК файла, плоским массивом (метры). */
+    /** Позиции x,y,z в СК файла, плоский массив (метры). */
     positions: Float64Array;
     intensity: Uint16Array;
     classification: Uint8Array;

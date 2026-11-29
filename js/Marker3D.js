@@ -1,15 +1,4 @@
-/**
- * Marker3D — 3D-маркер (примитив или GLB-модель). После `addTo()`
- * мутабелен: позиция, размер, поворот, anchor, цвет, видимость, текст
- * и тултип меняются без пересоздания объекта.
- *
- * Наследует SpatialObject: zoom bounds, видимость, tooltip, onClick/onHover,
- * подпись, altitude и TextManager-контракт берутся из базового класса.
- * Здесь остаётся только 3D-специфика: GLTF, примитивы, bbox/frustum,
- * анимация размера, рельеф, depth-флаги, `_titlePlacement`.
- *
- * @module Marker3D
- */
+/** Marker3D — 3D-маркер (примитив или GLB-модель); мутабелен после `addTo()`. */
 import { THREE, GLTFLoader } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -93,7 +82,7 @@ export class Marker3D extends SpatialObject {
         this._modelUrl = options.modelUrl ?? null;
         this._altitude = options.altitude ?? 0;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
-        this._rotation = options.rotation ?? [0, 0, 0];
+        this._rotation = options.rotate ?? options.rotation ?? [0, 0, 0];
         this._anchor = options.anchor ?? [0.5, 0, 0.5];
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
@@ -579,6 +568,38 @@ export class Marker3D extends SpatialObject {
     getRotation() {
         return [this._rotation[0], this._rotation[1], this._rotation[2]];
     }
+    /** Канонический алиас `setRotation`. Поворот в градусах `[x, y, z]`. */
+    setRotate(rotate) { return this.setRotation(rotate); }
+    getRotate() { return this.getRotation(); }
+    setPrimitiveType(type) {
+        this._primitiveType = type;
+        if (!this._object3D || this._isModel)
+            return this;
+        this._rebuildPrimitiveInPlace();
+        return this;
+    }
+    getPrimitiveType() { return this._primitiveType; }
+    setPlayAnimation(play) {
+        this._playAnimation = !!play;
+        return this;
+    }
+    getPlayAnimation() { return this._playAnimation; }
+    setModelUrl(url) {
+        this._modelUrl = url ?? null;
+        this._isModel = !!this._modelUrl;
+        // Сбрасываем кэш загрузки, иначе _loadModel вернёт предыдущий промис.
+        this._modelPromise = null;
+        if (!this._object3D)
+            return this;
+        if (this._isModel) {
+            this._loadModel();
+        }
+        else {
+            this._rebuildPrimitiveInPlace();
+        }
+        return this;
+    }
+    getModelUrl() { return this._modelUrl; }
     setAnchor(anchor) {
         this._anchor = [anchor[0], anchor[1], anchor[2]];
         if (!this._object3D)
@@ -936,17 +957,7 @@ export class Marker3D extends SpatialObject {
             y: (-v.y * 0.5 + 0.5) * canvas.clientHeight,
         };
     }
-    /**
-     * Точка привязки тултипа — ЦЕНТР соответствующей грани bbox.
-     *
-     * В отличие от `getScreenPosition()` (он проецирует все 8 углов AABB
-     * и берёт min/max — из-за перспективы дальний верхний угол
-     * проецируется выше видимой кромки объекта, и хвостик «висит»),
-     * здесь мы проецируем ОДНУ точку в центре нужной грани.
-     *
-     * По умолчанию — верхняя грань (titlePlacement 'top'), т.к. для
-     * тултипа это самое естественное место.
-     */
+    /** Точка привязки тултипа — центр грани bbox (по умолчанию верхняя). */
     getPopupAnchor() {
         if (!this._isVisible || !this._object3D || !this._map)
             return null;

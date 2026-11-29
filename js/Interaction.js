@@ -1,47 +1,13 @@
-/**
- * Модуль единого менеджера взаимодействия для объектов на карте.
- *
- * Отвечает за:
- *   - регистрацию mesh-объектов (`Polygon`, `Area3D`, `Marker3D`,
- *     `Polyline`, `Vector3D`, `Image`) для hover/click через raycast;
- *   - определение DOM-маркеров (`Marker`) по `elementFromPoint`;
- *   - публичный метод `queryRenderedFeatures({ x, y })` — «что под точкой».
- *
- * DOM-маркеры (`Marker`) в `register()` **не** попадают — у них свои
- * DOM-события. Для `queryRenderedFeatures` они находятся отдельной веткой
- * через `_getMarkerFromElement`.
- *
- * @module Interaction
- */
+/** Менеджер hover/click для mesh-объектов через raycast и запросов queryRenderedFeatures. */
 import { THREE } from './js_TP/tpb.js';
 import { _getMarkerFromElement } from './Marker.js';
 // =====================================================================
 // InteractionManager
 // =====================================================================
-/**
- * Менеджер взаимодействия (один на карту). Создаётся автоматически
- * в `KrbMap` как `map.interaction`.
- *
- * @example
- * // Регистрация полигона
- * const unregister = map.interaction.register(polygon, {
- *     getMeshes: () => [polygon._fillMesh, polygon._sideMesh, polygon._bottomMesh]
- *         .filter(Boolean),
- *     onHover: (isHovered) => polygon._applyHover(isHovered, map),
- *     onClick: (event) => polygon._onClick?.(event, polygon),
- *     getTooltip: () => polygon._tooltipText || null,
- *     isVisible: () => polygon._group.visible,
- * });
- *
- * // Позже
- * unregister();
- */
+/** Менеджер взаимодействия (один на карту, доступен как map.interaction). */
 export class InteractionManager {
     _map;
-    /**
-     * Зарегистрированные записи. `Set` — стабильный порядок обхода
-     * (порядок регистрации) + O(1) удаление.
-     */
+    /** Зарегистрированные записи (Set: порядок регистрации, O(1) удаление). */
     _entries = new Set();
     /** Маппинг Object3D → entry. Строится на каждый raycast. */
     _meshToEntry = new Map();
@@ -70,14 +36,7 @@ export class InteractionManager {
     // =================================================================
     // Публичный API
     // =================================================================
-    /**
-     * Регистрирует mesh-объект для обработки указателя.
-     *
-     * Если объект уже зарегистрирован — старая запись заменяется новой
-     * (позволяет «обновлять» колбэки без явного `unregister`).
-     *
-     * @returns функция отмены регистрации (эквивалент `unregister(obj)`).
-     */
+    /** Регистрирует mesh-объект; повторная регистрация заменяет запись. Возвращает функцию отмены. */
     register(obj, callbacks) {
         if (!obj || !callbacks || typeof callbacks.getMeshes !== 'function') {
             console.warn('InteractionManager.register: obj and callbacks.getMeshes are required');
@@ -99,11 +58,7 @@ export class InteractionManager {
         this._ensureListeners();
         return () => this.unregister(obj);
     }
-    /**
-     * Снимает регистрацию объекта. Если объект был в hover — вызывает
-     * `onHover(false)` (или скрывает popup). После удаления последней
-     * записи слушатели снимаются с canvas.
-     */
+    /** Снимает регистрацию объекта (вызывает onHover(false) при hover); без записей снимает слушатели. */
     unregister(obj) {
         for (const entry of this._entries) {
             if (entry.obj !== obj)
@@ -131,10 +86,7 @@ export class InteractionManager {
             this._detachListeners();
         }
     }
-    /**
-     * Полностью останавливает менеджер: снимает hover со всех записей,
-     * очищает реестр и слушатели.
-     */
+    /** Полностью останавливает менеджер: снимает hover, очищает реестр и слушатели. */
     destroy() {
         for (const entry of this._entries) {
             if (entry.wasHovered) {
@@ -153,32 +105,7 @@ export class InteractionManager {
         this._pressedEntry = null;
         this._detachListeners();
     }
-    /**
-     * Возвращает все видимые объекты под экранной точкой `(x, y)`.
-     *
-     * Работает для двух категорий объектов:
-     *   - mesh-объекты, зарегистрированные через `register()` — находятся
-     *     через raycast;
-     *   - DOM-маркеры (`Marker`) — через `elementFromPoint` +
-     *     `_getMarkerFromElement` (у них нет записи в `_entries`).
-     *
-     * Результат отсортирован от ближнего к дальнему (порядок raycast).
-     * Дубликаты (один `Polygon` = top + side + bottom в одной точке)
-     * схлопываются в один `QueryRenderedFeature`.
-     *
-     * Метод **не** меняет hover-состояние и **не** участвует в throttle
-     * hover-цикла — его можно безопасно вызывать из `click`-обработчиков.
-     *
-     * @example
-     * canvas.addEventListener('click', (e) => {
-     *     const rect = canvas.getBoundingClientRect();
-     *     const features = map.queryRenderedFeatures({
-     *         x: e.clientX - rect.left,
-     *         y: e.clientY - rect.top,
-     *     });
-     *     for (const f of features) console.log(f.object, f.properties, f.point);
-     * });
-     */
+    /** Возвращает объекты под экранной точкой (raycast + DOM-маркеры), без изменения hover. */
     queryRenderedFeatures(screen) {
         const result = [];
         const seen = new Set();
@@ -283,13 +210,7 @@ export class InteractionManager {
         const rect = this._map.renderer.domElement.getBoundingClientRect();
         this._mouseNDC.set((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1);
     }
-    /**
-     * Собирает меши всех видимых записей, прошедших broad-phase.
-     * Заполняет `_meshToEntry`.
-     *
-     * @param clearHover — если `true`, сбрасывает hover у отсечённых записей
-     *     (для hover-цикла). `false` — без побочных эффектов (для query).
-     */
+    /** Собирает меши видимых записей после broad-phase; clearHover сбрасывает hover у отсечённых. */
     _collectMeshes(clearHover = true) {
         this._meshToEntry.clear();
         const meshes = [];
@@ -372,10 +293,7 @@ export class InteractionManager {
         if (this._hoveredEntry === entry)
             this._hoveredEntry = null;
     }
-    /**
-     * Raycast из текущего NDC, возвращает верхнюю запись (или `null`).
-     * Для hover-цикла; `queryRenderedFeatures` использует raycast напрямую.
-     */
+    /** Raycast из текущего NDC: возвращает верхнюю запись или null (для hover-цикла). */
     _raycast() {
         this._raycaster.setFromCamera(this._mouseNDC, this._map.camera);
         const meshes = this._collectMeshes(true);

@@ -1,17 +1,4 @@
-/**
- * LAS — облако точек из LAS-файла.
- *
- * Интерфейс как у Marker3D / Area3D: конструктор принимает источник данных
- * (`url`, `file` или `buffer`), загрузка и разбор идут внутри объекта,
- * асинхронно, при присоединении к карте.
- *
- *   new KRB.LAS({ crs: 'EPSG:4978', url: 'cloud.las' }).addTo(map);
- *
- * Опция `crs` обязательна: LAS-файл не хранит систему координат.
- * Для геоцентрических координат (ECEF WGS84) — 'EPSG:4978'.
- *
- * @module LAS
- */
+/** Облако точек из LAS-файла; опция crs обязательна (LAS её не хранит). */
 
 import { PointCloud, type PointCloudMode, type PointCloudColor } from './PointCloud.js';
 import { parseLAS, type LASData } from './LASParser.js';
@@ -20,24 +7,24 @@ import type { SpatialPosition, ZoomInterpolation } from './SpatialObject.js';
 export type LASColorBy = 'rgb' | 'elevation' | 'intensity' | 'classification';
 
 export interface LASOptions {
-    /** СК координат в файле. Обязательна. Пример: 'EPSG:4978' (ECEF WGS84). */
+    /** СК координат в файле (обязательна, например 'EPSG:4978'). */
     crs: string;
-    /** Источник: адрес файла. Загрузка выполняется при addTo(map). */
+    /** Источник: адрес файла, загрузка при addTo(map). */
     url?: string;
-    /** Источник: File (например, из <input type="file">). */
+    /** Источник: File. */
     file?: File;
-    /** Источник: уже загруженное содержимое .las. */
+    /** Источник: уже загруженный ArrayBuffer. */
     buffer?: ArrayBuffer;
     /** Видимость. По умолчанию true. */
     visible?: boolean;
-    /** Раскраска. По умолчанию 'rgb', если в файле есть цвет, иначе 'elevation'. */
+    /** Раскраска; по умолчанию 'rgb' при наличии цвета, иначе 'elevation'. */
     colorBy?: LASColorBy;
     /** Режим отрисовки PointCloud. По умолчанию 'simple'. */
     mode?: PointCloudMode;
     /** Размер точки, px. */
     size?: number;
     opacity?: number;
-    /** Макс. число точек, загружаемых из файла (равномерное прореживание при разборе). */
+    /** Макс. число точек из файла (лишние отбрасываются равномерно). */
     maxPoints?: number;
     /** Бюджет точек за кадр после LOD. */
     lodBudget?: number;
@@ -51,9 +38,9 @@ export interface LASOptions {
     properties?: Record<string, any>;
     userData?: Record<string, any>;
     zoomInterpolate?: ZoomInterpolation | null;
-    /** Камера переходит к облаку после загрузки (fitTo). По умолчанию false. */
+    /** Камера переходит к облаку после загрузки. По умолчанию false. */
     fitOnLoad?: boolean;
-    /** Вызывается, когда облако загружено и отрисовано. */
+    /** Вызывается после загрузки и отрисовки. */
     onLoad?: (las: LAS) => void;
     /** Вызывается при ошибке загрузки или разбора. */
     onError?: (error: Error) => void;
@@ -175,10 +162,7 @@ export class LAS extends PointCloud {
         }
     }
 
-    /**
-     * Проверка опций до создания. LAS требует crs (LAS-файл её не хранит).
-     * E57 переопределяет: там CRS берётся из файла, поэтому crs необязателен.
-     */
+    /** Проверка опций: crs обязателен. E57 переопределяет (CRS берётся из файла). */
     protected static _validateOptions(options: LASOptions): void {
         if (!options || !options.crs) {
             throw new Error('LAS: опция crs обязательна (LAS-файл не хранит систему координат).');
@@ -188,11 +172,7 @@ export class LAS extends PointCloud {
         }
     }
 
-    /**
-     * Разбор содержимого файла. По умолчанию — LAS. Подклассы (например, E57)
-     * переопределяют его и возвращают тот же LASData, поэтому вся остальная
-     * логика (раскраска, LOD, fitOnLoad, состояния) работает без изменений.
-     */
+    /** Разбор файла в LASData; по умолчанию LAS, подклассы (E57) переопределяют. */
     protected _parseBuffer(ab: ArrayBuffer): LASData {
         return parseLAS(ab, { maxPoints: this._maxPoints });
     }
@@ -266,16 +246,10 @@ export class LAS extends PointCloud {
     // Раскраска
     // =================================================================
 
-    /**
-     * Текущий способ раскраски. До загрузки возвращает режим из опции colorBy
-     * (или null, если опция не задана — тогда выберется по наличию RGB в файле).
-     */
+    /** Текущий способ раскраски (до загрузки — из опции colorBy или null). */
     getColorBy(): LASColorBy | null { return this._colorBy; }
 
-    /**
-     * Перекрасить: 'rgb' (если есть цвет в файле), 'elevation', 'intensity', 'classification'.
-     * До загрузки запоминает режим; если файл без RGB, а просят 'rgb', — предупреждает и не меняет.
-     */
+    /** Перекрашивает облако; 'rgb' без цвета в файле игнорируется с предупреждением. */
     setColorBy(mode: LASColorBy): this {
         if (!this._las) { this._colorBy = mode; return this; }
         if (mode === 'rgb' && !this._las.color) {

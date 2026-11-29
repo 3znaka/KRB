@@ -1,24 +1,8 @@
 // @ts-nocheck
-/**
- * Модуль для экспорта 3D-объектов карты в формат GLB.
- * Позволяет передать массив объектов KRB (например, KRB.Image),
- * извлекает их внутренние Three.js меши, нормализует координаты
- * и скачивает готовый файл .glb.
- *
- * @module Exporter
- */
+/** Экспорт 3D-объектов карты (KRB.Image и др.) в GLB с нормализацией координат. */
 import { THREE, GLTFExporter } from './js_TP/tpb.js';
 
-/**
- * Извлекает мировую позицию объекта.
- * Приоритет: _centroidWorld (готовое свойство), затем среднее _worldPositions,
- * затем стандартный getWorldPosition.
- *
- * @param {Object} obj - Исходный объект (например, KRB.Image).
- * @param {THREE.Object3D} mesh - Three.js меш объекта.
- * @returns {THREE.Vector3} Мировая позиция объекта.
- * @private
- */
+/** Мировая позиция объекта: _centroidWorld, среднее _worldPositions или getWorldPosition. @private */
 function getObjectWorldPosition(obj, mesh) {
     if (obj._centroidWorld && obj._centroidWorld.isVector3) {
         return obj._centroidWorld.clone();
@@ -40,14 +24,7 @@ function getObjectWorldPosition(obj, mesh) {
     return worldPos;
 }
 
-/**
- * Нормализует позиции объектов, сдвигая их так, чтобы центроид оказался в начале координат.
- * Возвращает новые позиции в виде массива Vector3.
- *
- * @param {Array<{mesh: THREE.Object3D, worldPos: THREE.Vector3}>} items - Массив объектов с мешем и мировой позицией.
- * @returns {THREE.Vector3[]} Массив скорректированных позиций.
- * @private
- */
+/** Сдвигает позиции так, чтобы центроид оказался в начале координат. @private */
 function computeNormalizedPositions(items) {
     if (!items.length) return [];
 
@@ -60,30 +37,7 @@ function computeNormalizedPositions(items) {
     return items.map(({ worldPos }) => worldPos.clone().sub(center));
 }
 
-/**
- * Экспортирует переданные объекты в GLB-файл и автоматически скачивает его.
- *
- * @param {Array<Object>} objects - Массив объектов карты (например, KRB.Image),
- *                                  у которых есть свойство `_mesh` (Three.js Mesh).
- * @param {Object} [options] - Дополнительные параметры.
- * @param {boolean} [options.normalize=true] - Нормализовать координаты, чтобы центроид
- *                                             оказался в начале сцены.
- * @param {string} [options.filename='exported.glb'] - Имя скачиваемого файла.
- * @param {boolean} [options.binary=true] - Использовать бинарный формат GLB (если false, будет GLTF).
- * @param {Function} [options.onProgress] - Колбэк прогресса экспорта.
- * @param {Function} [options.onSuccess] - Колбэк при успешном экспорте (получает Blob).
- * @param {Function} [options.onError] - Колбэк при ошибке (получает Error).
- * @returns {Promise<Blob>} Промис, который разрешается Blob'ом после успешного экспорта.
- *
- * @example
- * import { exportToGLB } from './Exporter.js';
- *
- * const images = [imagePlane1, imagePlane2];
- * await exportToGLB(images, {
- *     filename: 'my-planes.glb',
- *     onSuccess: (blob) => console.log('Экспортировано', blob.size)
- * });
- */
+/** Экспортирует объекты (с `_mesh`) в GLB и скачивает файл; возвращает Blob. */
 export async function exportToGLB(objects, options = {}) {
     const {
         normalize = true,

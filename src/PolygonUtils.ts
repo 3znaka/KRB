@@ -1,7 +1,4 @@
-/**
- * PolygonUtils.ts — типы, константы и чистые вспомогательные функции
- * для Polygon.ts и PolygonLOD.ts.
- */
+/** PolygonUtils.ts — типы, константы и чистые вспомогательные функции для полигонов. */
 import { THREE } from './js_TP/tpb.js';
 import type { TitleAlignH, ZoomInterpolation } from './SpatialObject.js';
 import { Projections } from './Projections.js';
@@ -22,16 +19,32 @@ export type FillPatternSource = string | HTMLImageElement | HTMLCanvasElement | 
 export interface PolygonOptions {
     rings: PolygonRing[];
     crs?: string;
+    /** Заливка: цвет (с альфой `#rrggbbaa`/`rgba()`) или узор/изображение. */
+    fill?: string | number | FillPatternSource;
+    /** @deprecated Используйте `fill`. */
     fillColor?: string | number;
+    /** @deprecated Альфа задаётся в цвете `fill` или через `opacity`. */
     fillOpacity?: number;
     fillPattern?: FillPatternSource;
     fillPatternScale?: number;
     fillPatternFit?: FillPatternFit;
+    /** Цвет обводки (с альфой в цвете). */
+    stroke?: string | number;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string | number;
+    /** Толщина обводки. */
+    width?: number;
+    /** @deprecated Используйте `width`. */
     strokeWidth?: number;
+    /** @deprecated Альфа задаётся в цвете `stroke` или через `opacity`. */
     strokeOpacity?: number;
+    /** Общая прозрачность объекта (множитель к альфе цветов). */
+    opacity?: number;
     altitudeMode?: AltitudeMode;
     altitude?: number;
+    /** Смещение высоты (при `altitudeMode: 'clampToGround'`). */
+    offset?: number;
+    /** @deprecated Используйте `offset`. */
     altitudeOffset?: number;
     extruded?: boolean;
     height?: number;
@@ -86,38 +99,16 @@ export interface UVParams {
 export interface RenderRing {
     worldCoords: [number, number][];
     heights: number[];
-    /**
-     * Геодезические координаты узлов (параллельно worldCoords).
-     * На глобусе по ним каждая вершина кладётся на эллипсоид.
-     */
+    /** Геодезические координаты узлов (параллельно worldCoords); на глобусе по ним строится эллипсоид. */
     lonLats?: Array<[number, number] | null>;
 }
 
-/**
- * Компоненты мировой точки поверхности (плоской ИЛИ эллипсоидальной).
- *
- * Нужна для глобуса: interpolate() должен интерполировать по СФЕРЕ, а не в
- * плоских меркаторских координатах. Подклассы (Polygon) могут вернуть
- * такие же XYZ для своих вершин и гонять интерполяцию по ним.
- */
+/** Мировая точка поверхности (плоской или эллипсоидальной) в XYZ. */
 export interface WorldPoint3 {
     x: number; y: number; z: number;
 }
 
-/**
- * Геодезическая интерполяция между двумя точками поверхности.
- *
- * На плоскости — линейная (обратная совместимость: результат совпадает с
- * прежним `lerp` по worldCoords).
- * На глобусе — проверка «дороже порога?» идёт по углу между
- * направлениями из центра Земли; промежуточные точки берутся сферической
- * интерполяцией (slerp) и нормируются на радиус поверхности, поэтому
- * дуга идёт по эллипсоиду, а не хордой сквозь него.
- *
- * @param t  0…1
- * @param a,b мировые точки (см. WorldPoint3)
- * @param R  радиус эллипсоида (world). Плоскому режиму не нужен.
- */
+/** Интерполяция по поверхности: линейная на плоскости, slerp на глобусе; t 0…1, R — радиус (для глобуса). */
 export function interpolateSurface(a: WorldPoint3, b: WorldPoint3, t: number, R: number): WorldPoint3 {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const la = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
@@ -147,10 +138,7 @@ export function interpolateSurface(a: WorldPoint3, b: WorldPoint3, t: number, R:
     return { x: x * k, y: y * k, z: z * k };
 }
 
-/**
- * Угол (рад) между направлениями из центра Земли на две точки.
- * Для плоского режима возвращает NaN — вызывающий использует длину хорды.
- */
+/** Угол (рад) между направлениями из центра Земли; NaN для плоского режима. */
 export function centralAngle(a: WorldPoint3, b: WorldPoint3): number {
     const la = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
     const lb = Math.sqrt(b.x * b.x + b.y * b.y + b.z * b.z);
@@ -343,29 +331,12 @@ export let _rebuildSlotCounter = 0;
 import cdt2d from './js_TP/cdt2d.js';
 import earcut from './js_TP/earcut.js';
 
-/**
- * @param coords — все вершины: сначала контуры (внешнее кольцо, затем дыры),
- *   затем Steiner-точки без ограничений.
- * @param holeIndices — начало каждой дыры (в вершинах).
- * @param contourCount — сколько первых вершин принадлежат контурам (внешнее
- *   кольцо + дыры). Всё после них — Steiner, рёбер-ограничений не получает.
- */
-/**
- * Полярные и разорванные по антимеридиану полигоны: earcut по контуру без
- * Steiner и CDT. Для них constrained-триангуляция в lon/lat даёт клинья и
- * пустоты, а earcut ведёт себя предсказуемо (как в исходной версии).
- */
+/** Earcut по контуру без Steiner и CDT — для полярных и разорванных антимеридианом полигонов. */
 export function triangulatePolygonEarcut(coords: number[], holeIndices: number[]): number[] {
     return earcut(coords, holeIndices, 2);
 }
 
-/**
- * Азимутальная равнодистантная проекция (lon/lat → локальная плоскость)
- * с центром в (centerLon, centerLat). Непрерывна через антимеридиан и
- * полюс — в отличие от развёртки lon/lat, где кольцо, охватывающее полюс
- * (Антарктида), разрывается скачком ±180° и earcut соединяет далёкие вершины.
- * Возвращает [x, y] в радианах относительно центра.
- */
+/** Азимутальная равнодистантная проекция lon/lat → плоскость (радианы) с центром в (centerLon, centerLat). */
 export function azimuthalEquidistant(
     lon: number, lat: number, centerLon: number, centerLat: number,
 ): [number, number] {
@@ -398,11 +369,7 @@ export function inverseAzimuthalEquidistant(
     return [lon, φ / toRad];
 }
 
-/**
- * Центр локальной проекции для кольца: средняя точка единичных векторов
- * вершин (сферический центроид). Для полярного кольца это почти полюс,
- * для Антарктиды — ожидаемая точка «внутри» шапки.
- */
+/** Центр локальной проекции кольца: сферический центроид вершин. */
 export function sphericalCentroidLonLat(lonLats: Array<[number, number]>): [number, number] {
     const toRad = Math.PI / 180;
     let x = 0, y = 0, z = 0;
@@ -417,6 +384,7 @@ export function sphericalCentroidLonLat(lonLats: Array<[number, number]>): [numb
     return [lon, lat];
 }
 
+/** CDT: сначала контуры (внешнее кольцо и дыры), затем Steiner-точки без ограничений. */
 export function triangulatePolygonCDT(
     coords: number[], holeIndices: number[], contourCount: number,
 ): number[] {
@@ -486,18 +454,7 @@ export function triangulatePolygonCDT(
     return out;
 }
 
-/**
- * Steiner-точки внутри полигона для глобуса, в lon/lat [lon, lat].
- *
- * Сетка идёт вдоль меридианов (шаг по широте stepLat) и по параллелям с
- * шагом, пропорциональным 1/cos(lat), чтобы ячейки на сфере были примерно
- * квадратными. Точка берётся только внутри контура (even-odd по всем
- * кольцам, дыры учитываются) и не ближе 0.5·шага к любому ребру — поэтому
- * constrained-рёбра не нарушаются, а треугольники остаются невырожденными.
- *
- * rings — кольца в lon/lat (первое — внешнее, остальные — дыры).
- * stepDeg — шаг по широте в градусах; ограничивается maxPoints.
- */
+/** Steiner-точки внутри полигона для глобуса (lon/lat), не ближе половины шага к рёбрам. */
 export function globeSteinerLonLat(
     rings: Array<Array<[number, number]>>,
     stepDeg: number,

@@ -185,11 +185,7 @@ _rebuildRasterRegistry() {
         return this._tileManagers.find((m: any) => m.layer === layer) ?? null;
     },
 
-    /**
-     * Регистрирует тайловый слой, уже привязанный к карте через
-     * `Tile.addTo(map)`. Идемпотентно: повторный вызов для того же слоя
-     * ничего не дублирует.
-     */
+    /** Регистрирует тайловый слой (привязанный через `Tile.addTo(map)`); идемпотентно. */
     _registerRasterLayer(layer) {
         if (!layer) return;
         if (!this._tileManagers) this._tileManagers = [];
@@ -217,10 +213,7 @@ _rebuildRasterRegistry() {
         this._onRasterLayersChanged();
     },
 
-    /**
-     * Отцепляет слой: dispose всех тайлов, terminate воркера,
-     * удаление из `layers[]` + пересборка производных структур.
-     */
+    /** Отцепляет слой: освобождает тайлы и воркер, удаляет из `layers[]` и пересобирает производные структуры. */
     _unregisterRasterLayer(layer) {
         if (!layer) return;
         const idx = this.layers.indexOf(layer);
@@ -233,10 +226,7 @@ _rebuildRasterRegistry() {
         this._onRasterLayersChanged();
     },
 
-    /**
-     * Единый хук «состав растровых слоёв изменился». Эмитит событие
-     * для UI/attribution и форсирует обновление тайлов.
-     */
+    /** Хук «состав растровых слоёв изменился»: эмитит событие `layers-changed` и обновляет тайлы. */
     _onRasterLayersChanged() {
         try { this.emit?.('layers-changed', { layers: this.layers }); } catch (e) { /* noop */ }
         try { this.maybeUpdateVisibleTiles(true); } catch (e) {

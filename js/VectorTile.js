@@ -16,7 +16,7 @@ import { isTileJsonUrl } from './TileJSON.js';
 let _nextVectorLabelLayerId = 1;
 const _MODULE_DIR = IS_BUNDLE_BUILD ? '' : new URL('.', import.meta.url).href; // только для пользовательских workerScripts
 export class VectorTile {
-    /** Признак векторного слоя (для isRasterLayer в Tiles.ts). */
+    /** Признак векторного слоя (см. isRasterLayer в Tiles.ts). */
     isVectorTile = true;
     // Config
     url;
@@ -259,18 +259,7 @@ export class VectorTile {
     // ========================================================================
     // Проекционные хелперы (tile-CRS ↔ map-CRS)
     // ========================================================================
-    /**
-     * Нужна ли деформация геометрии из tile-CRS в map-CRS.
-     *
-     * Возвращает `false`, если проекции эквивалентны:
-     *  • один и тот же объект проекции;
-     *  • обе проекции принадлежат Mercator-семейству (численно совпадают
-     *    на уровне world-координат, деформация не требуется).
-     *
-     * В сценарии Mercator→Mercator (по умолчанию) деформация НЕ включается —
-     * вся ветка `if (this._isDeformed)` пропускается целиком, нулевая
-     * стоимость по сравнению с текущим поведением.
-     */
+    /** Нужна ли деформация tile-CRS → map-CRS (false, если проекции совпадают). */
     get _isDeformed() {
         const map = this._map;
         const tileCrs = this._tileCrs;
@@ -280,18 +269,7 @@ export class VectorTile {
             return false;
         return tileCrs.code !== map.projection.code;
     }
-    /**
-     * Проецирует точку из tile-CRS в map-CRS.
-     *
-     * Обе системы — world-координаты Three.js, где Z-ось направлена «вниз»
-     * (юг), а внутренние проекционные координаты используют Y-вверх. То есть
-     * `projY = -worldZ`.
-     *
-     * @param wx tile-CRS world X
-     * @param wz tile-CRS world Z (Z-вниз)
-     * @returns `{x, z}` в map-CRS world или `null`, если точка вне домена
-     *          проекции (например, полюс в Mercator).
-     */
+    /** Проецирует точку из tile-CRS в map-CRS (projY = −worldZ); null, если вне домена. */
     _tileToMap(wx, wz) {
         const map = this._map;
         const tileCrs = this._tileCrs;
@@ -307,11 +285,7 @@ export class VectorTile {
             return null;
         return { x: p[0], z: -p[1] };
     }
-    /**
-     * Обратное к {@link _tileToMap}: map-CRS world → tile-CRS world.
-     * Нужно для `identify` (проекция клика) и для сортировки загрузки
-     * новых тайлов по расстоянию до цели камеры.
-     */
+    /** Обратное к _tileToMap: map-CRS → tile-CRS (для identify и сортировки загрузки). */
     _mapToTile(mx, mz) {
         const map = this._map;
         const tileCrs = this._tileCrs;

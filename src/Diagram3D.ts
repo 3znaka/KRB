@@ -15,7 +15,13 @@ export interface Diagram3DOptions extends Omit<Marker3DOptions, 'primitiveType' 
     barWidthM?: number;
     barDepthM?: number;
     gapM?: number;
+    /** Цвет обводки сегментов. */
+    stroke?: string | number;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string | number;
+    /** Толщина обводки, м. */
+    widthM?: number;
+    /** @deprecated Используйте `widthM`. */
     strokeWidthM?: number;
     unitValue?: number;
     maxCols?: number;   
@@ -38,8 +44,8 @@ export class Diagram3D extends Marker3D {
     barWidthM: options.barWidthM,
     barDepthM: options.barDepthM,
     gapM: options.gapM,
-    strokeColor: options.strokeColor,
-    strokeWidthM: options.strokeWidthM,
+    strokeColor: options.stroke ?? options.strokeColor,
+    strokeWidthM: options.widthM ?? options.strokeWidthM,
     unitValue: options.unitValue, 
     maxCols: options.maxCols,     
     primitiveType: options.primitiveType,

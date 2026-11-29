@@ -1,8 +1,4 @@
-/**
- * Geojson.ts — класс GeoJSONLayer. Типы, константы, фильтры, парсеры
- * и стилевые хелперы вынесены в GeojsonUtils.ts (реэкспортируются ниже
- * для обратной совместимости).
- */
+/** Класс GeoJSONLayer; типы и хелперы — в GeojsonUtils.ts (реэкспорт ниже). */
 import { Layer } from './Layers.js';
 import { getAutoCoins, resolveDiagramUnitPx, MIN_COIN_DIAMETER_PX } from './DiagramTypes.js';
 import { calculateBreaks, makeBreaksPretty, getClassIndex } from './Classification.js';
@@ -18,7 +14,7 @@ export * from './GeojsonUtils.js';
 // =====================================================================
 // GeoJSONLayer
 // =====================================================================
-/** Сколько фич строится за один кадр при порционной постройке. */
+/** Число фич, строящихся за один кадр. */
 const PARSE_CHUNK_SIZE = 12;
 export class GeoJSONLayer extends Layer {
     url = null;
@@ -173,10 +169,10 @@ export class GeoJSONLayer extends Layer {
         this.defaultVectorSimplify = o.defaultVectorSimplify ?? true;
         this.defaultVectorSimplifyTolerance = o.defaultVectorSimplifyTolerance ?? 0.5;
         this.defaultVectorSimplifyZoomBucket = o.defaultVectorSimplifyZoomBucket ?? 1;
-        this.defaultFillColor = o.defaultFillColor ?? '#3388ff';
+        this.defaultFillColor = o.defaultFill ?? o.defaultFillColor ?? '#3388ff';
         this.defaultFillOpacity = o.defaultFillOpacity ?? 0.5;
-        this.defaultStrokeColor = o.defaultStrokeColor ?? '#000000';
-        this.defaultStrokeWidth = o.defaultStrokeWidth ?? 2;
+        this.defaultStrokeColor = o.defaultStroke ?? o.defaultStrokeColor ?? '#000000';
+        this.defaultStrokeWidth = o.defaultWidth ?? o.defaultStrokeWidth ?? 2;
         this.defaultStrokeOpacity = o.defaultStrokeOpacity ?? 1;
         this.defaultPolygonAltitudeMode = o.defaultPolygonAltitudeMode ?? 'absolute';
         this.defaultPolygonAltitude = o.defaultPolygonAltitude ?? o.defaultPolygonAltitudeOffset ?? 10;
@@ -194,7 +190,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygon3DAltitude = o.defaultPolygon3DAltitude ?? 0;
         this.defaultPolygon3DAltitudeMode = o.defaultPolygon3DAltitudeMode ?? 'clampToGround';
         this.defaultPolygon3DFit = o.defaultPolygon3DFit ?? 'stretch';
-        this.defaultPolygon3DRotate = o.defaultPolygon3DRotate ?? 0;
+        this.defaultPolygon3DRotate = o.defaultPolygon3DTurns ?? o.defaultPolygon3DRotate ?? 0;
         this.defaultPolygon3DModelUrl = o.defaultPolygon3DModelUrl ?? null;
         this.defaultPolygon3DDepthTest = o.defaultPolygon3DDepthTest ?? true;
         this.defaultPolygon3DDepthWrite = o.defaultPolygon3DDepthWrite ?? true;
@@ -248,22 +244,8 @@ export class GeoJSONLayer extends Layer {
         return this;
     }
     /**
-     * Обновляет данные **без пересоздания геометрии**.
-     *
-     * Полезно, когда набор объектов не меняется, а меняются только значения
-     * (например, картограмма по нескольким показателям на одной геометрии).
-     * В отличие от {@link setData}, не пересоздаёт полигоны/линии и не гоняет
-     * триангуляцию заново — на больших наборах это разница в секунды.
-     *
-     * Фича сопоставляется с объектом по значению `matchField` (по умолчанию
-     * `name`). Если хотя бы одну фичу не удалось сопоставить или количество
-     * объектов не совпало — выполняется обычная перезагрузка (`reload()`),
-     * чтобы результат всегда был корректным.
-     *
-     * @param data      новый GeoJSON
-     * @param options.matchField поле, по которому сопоставляются фичи и объекты
-     * @returns `true`, если удалось обновить «на месте»; `false` — если была
-     *          выполнена полная перезагрузка
+     * Обновляет значения без пересоздания геометрии; при несовпадении фич — полный reload().
+     * Возвращает true, если обновлено на месте.
      */
     updateData(data, options = {}) {
         const matchField = options.matchField ?? 'name';
@@ -839,7 +821,7 @@ export class GeoJSONLayer extends Layer {
         return {
             type: cfg.type ?? 'bar3d', data, unitM,
             barWidthM: cfg.barWidthM, barDepthM: cfg.barDepthM, gapM: cfg.gapM,
-            strokeColor: cfg.strokeColor, strokeWidthM: cfg.strokeWidthM,
+            strokeColor: cfg.stroke ?? cfg.strokeColor, strokeWidthM: cfg.widthM ?? cfg.strokeWidthM,
             minZoom: cfg.minZoom, maxZoom: cfg.maxZoom, tooltip,
             altitude: cfg.altitude, altitudeMode: cfg.altitudeMode,
             unitValue: cfg.unitValue, maxCols: cfg.maxCols, primitiveType: cfg.primitiveType,
@@ -873,7 +855,7 @@ export class GeoJSONLayer extends Layer {
         return {
             type: typeName, data, unitPx,
             orientation: cfg.orientation, barWidth: cfg.barWidth, gap: cfg.gap, padding: cfg.padding,
-            strokeColor: cfg.strokeColor, strokeWidth: cfg.strokeWidth,
+            strokeColor: cfg.stroke ?? cfg.strokeColor, strokeWidth: cfg.width ?? cfg.strokeWidth,
             label: label || undefined, labelPosition: cfg.labelPosition,
             labelFont: cfg.labelFont, labelColor: cfg.labelColor,
             unitValue: cfg.unitValue, maxCols: cfg.maxCols, shape: cfg.shape,
@@ -884,10 +866,7 @@ export class GeoJSONLayer extends Layer {
             segmentSizes: cfg.segmentSizes,
         };
     }
-    /**
-     * Растягивает Антарктиду до -90°, если исходные данные обрезаны по -84°.
-     * Клонирует данные, чтобы не мутировать оригинальный объект.
-     */
+    /** Растягивает Антарктиду до -90°, если данные обрезаны по -84°; клонирует данные. */
     _extendAntarcticaGeoJSON(geojson) {
         if (!geojson)
             return geojson;

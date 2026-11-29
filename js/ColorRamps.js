@@ -1,17 +1,7 @@
 // @ts-nocheck
-/**
- * Цветовые палитры для одноканальных растров (DEM, маски, индексы).
- * ...
- */
+/** Цветовые палитры для одноканальных растров (DEM, маски, индексы). */
 import { THREE } from './js_TP/tpb.js';
-/**
- * Встроенные пресеты палитр.
- *
- * Каждый пресет — массив стопов `{ value, r, g, b, a }`,
- * отсортированный по `value` от 0 до 1.
- *
- * @type {Object<string, Array<{value:number,r:number,g:number,b:number,a:number}>>}
- */
+/** Встроенные пресеты палитр: массивы стопов `{ value, r, g, b, a }`, отсортированные по `value` от 0 до 1. */
 export const COLOR_RAMP_PRESETS = {
     // ── Базовые ────────────────────────────────────────────────────
     grayscale: [
@@ -248,16 +238,11 @@ export const COLOR_RAMP_PRESETS = {
         { value: 1.00, r: 238, g: 130, b: 238, a: 255 }
     ],
 };
-/**
- * Список доступных имён пресетов. Удобно для построения легенды/UI.
- * @returns {string[]}
- */
+/** Список имён доступных пресетов (для легенды/UI). */
 export function getPresetNames() {
     return Object.keys(COLOR_RAMP_PRESETS);
 }
-/**
- * Разворачивает вход в отсортированный массив стопов.
- */
+/** Разворачивает вход (имя пресета или массив стопов) в отсортированный массив стопов. */
 export function resolveColorRamp(input) {
     let ramp;
     if (typeof input === 'string') {
@@ -277,9 +262,7 @@ export function resolveColorRamp(input) {
         .map(s => ({ ...s }))
         .sort((a, b) => a.value - b.value);
 }
-/**
- * Линейная интерполяция палитры в точке `t ∈ [0, 1]`.
- */
+/** Линейная интерполяция палитры в точке `t ∈ [0, 1]`. */
 export function sampleColorRamp(ramp, t) {
     if (t <= ramp[0].value) {
         const s = ramp[0];
@@ -305,10 +288,7 @@ export function sampleColorRamp(ramp, t) {
     }
     return [last.r, last.g, last.b, last.a];
 }
-/**
- * Приводит цвет к `{r, g, b, a}` в 0..255.
- * ...
- */
+/** Приводит цвет (строка CSS/hex или массив) к `{r, g, b, a}` в диапазоне 0..255. */
 export function parseColorToRGBA(c) {
     if (Array.isArray(c) && c.length >= 3) {
         return {
@@ -399,14 +379,7 @@ function _parseRampArray(arr) {
     }
     return out;
 }
-/**
- * Инвертирует палитру: значение каждого стопа `v` заменяется на `1 − v`,
- * после чего массив пересортировывается. Семантически эквивалентно
- * `sampleColorRamp(ramp, 1 − t)`.
- *
- * @param {Array<{value:number,r:number,g:number,b:number,a:number}>} ramp
- * @returns {Array<{value:number,r:number,g:number,b:number,a:number}>}
- */
+/** Инвертирует палитру (`value → 1 − value`) с пересортировкой; эквивалентно `sampleColorRamp(ramp, 1 − t)`. */
 export function invertColorRamp(ramp) {
     return ramp
         .map(s => ({ ...s, value: 1 - s.value }))

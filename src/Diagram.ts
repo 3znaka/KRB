@@ -21,7 +21,13 @@ export interface DiagramOptions extends Omit<MarkerOptions, 'iconUrl' | 'iconSiz
     barWidth?: number;
     gap?: number;
     padding?: number;
+    /** Цвет обводки сегментов. */
+    stroke?: string;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string;
+    /** Толщина обводки, px. */
+    width?: number;
+    /** @deprecated Используйте `width`. */
     strokeWidth?: number;
 
     label?: string;
@@ -64,7 +70,7 @@ export class Diagram extends Marker {
     private _fitToPolygon: boolean;
     private _minScreenScale: number;
 
-    /** Если пользователь задал valuePerPx — храним его, чтобы пересчитывать при смене типа. */
+    /** Заданный valuePerPx, пересчитываемый при смене типа. */
     private _valuePerPxInput: number | null = null;
 
     constructor(options: DiagramOptions) {
@@ -89,8 +95,8 @@ export class Diagram extends Marker {
             barWidth: options.barWidth,
             gap: options.gap,
             padding: options.padding,
-            strokeColor: options.strokeColor,
-            strokeWidth: options.strokeWidth,
+            strokeColor: options.stroke ?? options.strokeColor,
+            strokeWidth: options.width ?? options.strokeWidth,
             label: options.label,
             labelPosition: options.labelPosition,
             labelFont: options.labelFont,
@@ -216,7 +222,7 @@ export class Diagram extends Marker {
         return this;
     }
 
-    /** Готовое описание масштаба для легенды (или null, если тип не поддерживает). */
+    /** Описание масштаба для легенды или null. */
     getScaleInfo(): DiagramScaleInfo | null {
         return this._type.describeScale?.(this._params) ?? null;
     }

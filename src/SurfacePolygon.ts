@@ -1,6 +1,6 @@
 // @ts-nocheck
 /**
- * SurfacePolygon — полигон, "натянутый" на рельеф.
+ * Полигон, натянутый на рельеф.
  * @module SurfacePolygon
  */
 
@@ -21,10 +21,23 @@ export type SurfacePolygonRing = SurfacePolygonCoord[];
 export interface SurfacePolygonOptions {
     rings: SurfacePolygonRing[];
     crs?: string;
+    /** Заливка (цвет с альфой). */
+    fill?: string;
+    /** @deprecated Используйте `fill`. */
     fillColor?: string;
+    /** @deprecated Альфа задаётся в цвете `fill`. */
     fillOpacity?: number;
+    /** Цвет обводки. */
+    stroke?: string;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string;
+    /** Толщина обводки. */
+    width?: number;
+    /** @deprecated Используйте `width`. */
     strokeWidth?: number;
+    /** Вертикальное смещение оверлея. */
+    offset?: number;
+    /** @deprecated Используйте `offset`. */
     offsetY?: number;
     minZoom?: number;
     maxZoom?: number;
@@ -68,11 +81,7 @@ export class SurfacePolygon extends SpatialObject {
     private _disposeCallback: ((inst: any) => void) | null = null;
     private _unregisterInteraction: (() => void) | null = null;
 
-    /**
-     * Кэш колец, спроецированных в worldGroup-local XZ
-     * (тот же space, что и `map.project()`). Инвалидируется при
-     * смене колец/CRS/teardown; переживает движение камеры.
-     */
+    /** Кэш колец в worldGroup-local XZ; сбрасывается при смене колец/CRS/teardown. */
     private _projectedRingsCache: Array<Array<[number, number]>> | null = null;
 
     constructor(options: SurfacePolygonOptions) {
@@ -88,11 +97,11 @@ export class SurfacePolygon extends SpatialObject {
         this._rings = options.rings;
         this._crsCode = options.crs ?? null;
 
-        this._fillColor = options.fillColor ?? '#ff0000';
+        this._fillColor = options.fill ?? options.fillColor ?? '#ff0000';
         this._fillOpacity = options.fillOpacity ?? 0.6;
-        this._strokeColor = options.strokeColor ?? '#000000';
-        this._strokeWidth = options.strokeWidth ?? 1;
-        this._offsetY = options.offsetY ?? 0.2;
+        this._strokeColor = options.stroke ?? options.strokeColor ?? '#000000';
+        this._strokeWidth = options.width ?? options.strokeWidth ?? 1;
+        this._offsetY = options.offset ?? options.offsetY ?? 0.2;
 
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
@@ -268,6 +277,16 @@ export class SurfacePolygon extends SpatialObject {
         return this;
     }
     getOffsetY(): number { return this._offsetY; }
+
+    /** Канонические алиасы (см. правила именования). */
+    setFill(color: string): this { return this.setFillColor(color); }
+    getFill(): string { return this.getFillColor(); }
+    setStroke(color: string): this { return this.setStrokeColor(color); }
+    getStroke(): string { return this.getStrokeColor(); }
+    setWidth(width: number): this { return this.setStrokeWidth(width); }
+    getWidth(): number { return this.getStrokeWidth(); }
+    setOffset(offset: number): this { return this.setOffsetY(offset); }
+    getOffset(): number { return this.getOffsetY(); }
 
     // =================================================================
     // Геометрия
@@ -530,11 +549,7 @@ export class SurfacePolygon extends SpatialObject {
     // Point-in-polygon (raycast filter)
     // =================================================================
 
-    /**
-     * Кольца, спроецированные в worldGroup-local XZ
-     * (`map.project(pt, crs) → [x, z]`). Стабильны при движении камеры,
-     * кэшируются до `setRings` / смены CRS / teardown.
-     */
+    /** Кольца в worldGroup-local XZ (кэш до setRings / смены CRS / teardown). */
     private _getProjectedRings(): Array<Array<[number, number]>> {
         if (this._projectedRingsCache) return this._projectedRingsCache;
         const map = this._map;
@@ -548,10 +563,7 @@ export class SurfacePolygon extends SpatialObject {
         return this._projectedRingsCache;
     }
 
-    /**
-     * Even-odd point-in-polygon с поддержкой дырок:
-     * точка внутри внешнего кольца и вне всех внутренних.
-     */
+    /** Even-odd point-in-polygon с учётом дыр. */
     private _pointInProjectedPolygon(
         px: number,
         pz: number,

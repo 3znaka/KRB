@@ -15,7 +15,7 @@ export class Diagram extends Marker {
     _parentPolygon;
     _fitToPolygon;
     _minScreenScale;
-    /** Если пользователь задал valuePerPx — храним его, чтобы пересчитывать при смене типа. */
+    /** Заданный valuePerPx, пересчитываемый при смене типа. */
     _valuePerPxInput = null;
     constructor(options) {
         const dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
@@ -39,8 +39,8 @@ export class Diagram extends Marker {
             barWidth: options.barWidth,
             gap: options.gap,
             padding: options.padding,
-            strokeColor: options.strokeColor,
-            strokeWidth: options.strokeWidth,
+            strokeColor: options.stroke ?? options.strokeColor,
+            strokeWidth: options.width ?? options.strokeWidth,
             label: options.label,
             labelPosition: options.labelPosition,
             labelFont: options.labelFont,
@@ -153,7 +153,7 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
-    /** Готовое описание масштаба для легенды (или null, если тип не поддерживает). */
+    /** Описание масштаба для легенды или null. */
     getScaleInfo() {
         return this._type.describeScale?.(this._params) ?? null;
     }

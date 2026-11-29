@@ -178,10 +178,7 @@ export class TextManager {
         }
         return null;
     }
-    /**
-     * Превращает `haloColor` / `haloWidth` / `haloBlur` из titleStyle в
-     * CSS `text-shadow`. Явный `textShadow` в стиле имеет приоритет.
-     */
+    /** Преобразует haloColor/haloWidth/haloBlur в CSS text-shadow; явный textShadow приоритетнее. */
     _applyHalo(style, el) {
         if (style.textShadow !== undefined)
             return;
@@ -918,19 +915,7 @@ export class TextManager {
         }
         return corners;
     }
-    /**
-     * Помещается ли подпись полигона целиком в его видимую часть.
-     *
-     * Проверяются центр плашки и середины её сторон: подпись видна, если они
-     * все лежат внутри экранного контура полигона. Углы не проверяются
-     * намеренно — из-за скруглений и трекинга реальная плашка чуть шире
-     * расчётной рамки, и требование «все 4 угла» прятало почти все подписи.
-     * Если и центр, и середины сторон внутри — подпись визуально «лежит»
-     * на своём регионе.
-     *
-     * Отключается флагом `titleAllowOverflow: true` у полигона.
-     * Для не-полигональных подписей (точки, линии) всегда `true`.
-     */
+    /** Помещается ли подпись полигона в его экранный контур (центр и середины сторон внутри); отключается titleAllowOverflow. */
     _fitsInsidePolygon(label, corners) {
         const src = label.source;
         if (typeof src.getLabelType !== 'function' || src.getLabelType() !== 'polygon')

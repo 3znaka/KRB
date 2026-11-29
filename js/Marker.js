@@ -1,12 +1,4 @@
-/**
- * Marker — маркер на карте. Иконка рендерится через TextManager.
- *
- * Позиция принимает `[x, y]` или `[x, y, altitude]`: третья координата
- * складывается с базовым `altitude` (по аналогии с Polyline/Polygon,
- * где высота узла — отдельная добавка к высоте поверхности).
- *
- * @module marker
- */
+/** Marker — маркер на карте; иконка рендерится через TextManager. */
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -95,9 +87,9 @@ export class Marker extends SpatialObject {
             this._lon = pos.lonLat[0];
             this._lat = pos.lonLat[1];
         }
-        this._iconSize = options.iconSize ?? [16, 16];
+        this._iconSize = options.size ?? options.iconSize ?? [16, 16];
         this._anchor = options.anchor ?? [0.5, 1.0];
-        this._rotation = options.rotation ?? 0;
+        this._rotation = options.rotate ?? options.rotation ?? 0;
         this._iconPriority = options.iconPriority ?? null;
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
@@ -178,10 +170,7 @@ export class Marker extends SpatialObject {
     // =================================================================
     // Позиция / CRS / bounds
     // =================================================================
-    /**
-     * Устанавливает позицию. Принимает `[x, y]` (высота узла сохранится)
-     * или `[x, y, altitude]` (высота узла обновится).
-     */
+    /** Устанавливает позицию `[x, y]` или `[x, y, altitude]` (высота узла обновится). */
     setLonLat(lonLat) {
         if (!lonLat || lonLat.length < 2)
             return this;
@@ -262,6 +251,12 @@ export class Marker extends SpatialObject {
     getAnchor() {
         return [this._anchor[0], this._anchor[1]];
     }
+    /** Канонический алиас `setIconSize`. Размер в пикселях. */
+    setSize(size) { return this.setIconSize(size); }
+    getSize() { return this.getIconSize(); }
+    /** Канонический алиас `setRotation`. Поворот в градусах. */
+    setRotate(degrees) { return this.setRotation(degrees); }
+    getRotate() { return this.getRotation(); }
     setRotation(degrees) {
         this._rotation = Number.isFinite(degrees) ? degrees : 0;
         this._refreshLabel(true);
@@ -269,6 +264,31 @@ export class Marker extends SpatialObject {
     }
     getRotation() {
         return this._rotation;
+    }
+    setTitleStyle(style) {
+        this._titleStyle = style ?? {};
+        this._refreshTextLabel();
+        return this;
+    }
+    getTitleStyle() {
+        return { ...this._titleStyle };
+    }
+    setTitleAlign(align) {
+        this._titleAlign = align;
+        this._refreshTextLabel();
+        return this;
+    }
+    getTitleAlign() {
+        return this._titleAlign;
+    }
+    setTitleOffset(offset) {
+        this._userTitleOffset = offset ? [...offset] : null;
+        this._resolveTitleOffset();
+        this._refreshTextLabel();
+        return this;
+    }
+    getTitleOffset() {
+        return this._titleOffset;
     }
     getIconPriority() {
         return this._iconPriority ?? this._titlePriority;
@@ -320,14 +340,7 @@ export class Marker extends SpatialObject {
     getLabelPosition() {
         return 'bottom';
     }
-    /**
-     * Точка привязки тултипа — ВЕРХНИЙ край видимой иконки маркера.
-     *
-     * `getScreenPosition()` отдаёт точку геопривязки (она совпадает с
-     * anchor-точкой иконки, т.е. с её низом при anchor [0.5, 1]). Хвостик
-     * тултипа должен указывать на верх иконки, поэтому смещаем точку на
-     * высоту иконки относительно anchor.
-     */
+    /** Точка привязки тултипа — верхний край иконки (смещение от anchor на высоту иконки). */
     getPopupAnchor() {
         const base = this.getScreenPosition();
         if (!base)

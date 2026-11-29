@@ -1,12 +1,5 @@
 /**
- * Vector3D — направленный 3D-вектор (ломаная со стрелкой) и опциональной
- * анимацией. После `addTo()` мутабелен.
- *
- * Наследует SpatialObject: zoom bounds, видимость, tooltip, onClick/onHover,
- * altitude и TextManager-контракт — из базового класса.
- * Специфика: ECEF, Line2-геометрия, статическая стрелка, анимации,
- * две подписи (start/end), LOD через Douglas–Peucker.
- *
+ * Направленный 3D-вектор (ломаная со стрелкой) с опциональной анимацией.
  * @module Vector3D
  */
 
@@ -85,7 +78,13 @@ export interface Vector3DOptions {
     crs?: string;
     color?: Vector3DColor;
     width?: number;
+    /** Размер стрелки (единицы — `sizeMode`, по умолчанию px). */
+    size?: number;
+    /** Единицы `size`: `'px'` или `'world'` (метры). */
+    sizeMode?: ArrowSizeMode;
+    /** @deprecated Используйте `size`. */
     arrowSize?: number;
+    /** @deprecated Используйте `sizeMode`. */
     arrowSizeMode?: ArrowSizeMode;
     opacity?: number;
     depthTest?: boolean;
@@ -149,11 +148,7 @@ export interface Vector3DOptions {
 export interface PathAdapter {
     /** Полный (не-LOD) набор точек в локальных координатах worldGroup. */
     getPathPoints(): ReadonlyArray<Vector3DPosition>;
-    /**
-     * Необязательно: сигнатура текущего состояния пути. Если она меняется,
-     * PathFollower пересчитывает точки (нужно для адаптеров, зависящих от
-     * карты/рельефа — Polyline, Polygon).
-     */
+    /** Необязательно: сигнатура состояния пути; при смене PathFollower пересчитывает точки. */
     getPathSignature?(): string;
     /** Полная длина пути в world-метрах. */
     getPathLength(): number;
@@ -323,8 +318,8 @@ private _pathDestroyListeners = new Set<() => void>();
 
         this._color = options.color ?? '#3388ff';
         this._width = options.width ?? 2;
-        this._arrowSize = options.arrowSize ?? 10;
-        this._arrowSizeMode = options.arrowSizeMode === 'world' ? 'world' : 'px';
+        this._arrowSize = options.size ?? options.arrowSize ?? 10;
+        this._arrowSizeMode = (options.sizeMode ?? options.arrowSizeMode) === 'world' ? 'world' : 'px';
         this._opacity = options.opacity ?? 1;
         this._depthTest = options.depthTest ?? false;
         this._depthWrite = options.depthWrite ?? this._depthTest;
@@ -1997,6 +1992,12 @@ private _lonLatOfNormalized(n: any): [number, number] | null {
     }
 
     getArrowSizeMode(): ArrowSizeMode { return this._arrowSizeMode; }
+
+    /** Канонические алиасы: `size` и `sizeMode` (единицы — пиксели по умолчанию). */
+    setSize(size: number): this { return this.setArrowSize(size); }
+    getSize(): number { return this.getArrowSize(); }
+    setSizeMode(mode: ArrowSizeMode): this { return this.setArrowSizeMode(mode); }
+    getSizeMode(): ArrowSizeMode { return this.getArrowSizeMode(); }
 
     setDepthTest(depthTest: boolean): this {
         this._depthTest = !!depthTest;

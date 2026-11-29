@@ -62,10 +62,7 @@ const HARDCODED = {
 // Формульные проекции
 // ============================================================
 
-/**
- * [ x(lat, lon), y(lat, lon), lat(x, y), lon(x, y) ].
- * lat/lon в градусах; x/y в нативных единицах проекции (обычно метры).
- */
+/** [x(lat, lon), y(lat, lon), lat(x, y), lon(x, y)]; lat/lon в градусах, x/y в нативных единицах. */
 export type ProjectionFormula = [
     (lat: number, lon: number) => number,
     (lat: number, lon: number) => number,
@@ -268,11 +265,7 @@ class ScaledProjection {
     get isSphere()       { return this._raw.isSphere; }
         get isGeocentric()   { return this._raw.isGeocentric === true; }
 
-    /**
-     * Радиус Земли в world-единицах — той же единице, что halfExtentX_world.
-     * Для Mercator ≈ WORLD_HALF_X/π; для geographic — то же значение
-     * (180/π × worldScale = WORLD_HALF_X/π); для прочих — a × worldScale.
-     */
+    /** Радиус Земли в world-единицах (та же единица, что halfExtentX_world). */
     get radiusInDomain() { return this._raw.radiusInDomain * this.worldScale; }
 
     get semiMajor() {
@@ -311,16 +304,9 @@ class ScaledProjection {
 
 const _worldCache = new Map();
 
-/**
- * Обёртка над proj4 с валидацией. Полная PROJ-строка идёт в proj4
- * как есть (эллипсоид учитывается там), а `ellipsoid` здесь —
- * для extent'ов, камеры, площадей и ECEF.
- */
+/** Обёртка над proj4 с валидацией; `ellipsoid` используется для extent'ов, камеры и ECEF. */
 export class Projection {
-    /**
-     * @param code — код СК ('EPSG:4326', 'EPSG:32637', ...).
-     * @param def  — PROJ-строка.
-     */
+    /** @param code код СК ('EPSG:4326', ...); @param def PROJ-строка. */
 constructor(code, def) {
     if (isGeocentricDef(def)) {
         throw new Error(
@@ -368,7 +354,7 @@ constructor(code, def) {
     get isSphere()       { return this._ellipsoid.isSphere; }
 
         // в Projection:
-/** «Радиус Земли» в тех же единицах, что halfExtentX (a для линейных, 180/π для угловых). */
+/** «Радиус Земли» в тех же единицах, что halfExtentX. */
 get radiusInDomain() {
     return this.isGeographic ? 180 / Math.PI : this._ellipsoid.a;
 }
@@ -382,11 +368,7 @@ get radiusInDomain() {
         return (this._halfExtentX = p ? Math.abs(p[0]) : Math.PI * this._ellipsoid.a);
     }
 
-    /**
-     * Полу-высота домена. Для Mercator — точная формула:
-     *   y(φ) = a · ln( tan(π/4 + φ/2) · ((1−e·sinφ)/(1+e·sinφ))^(e/2) )
-     * Для сферы (`a === b`) сводится к π·a.
-     */
+    /** Полу-высота домена (для Mercator — точная формула; для сферы π·a). */
     get halfExtentY() {
         if (this._halfExtentY !== undefined) return this._halfExtentY;
         const ell = this._ellipsoid;
@@ -556,14 +538,7 @@ class ProjectionRegistry {
         return p;
     }
 
-    /**
-     * Универсальная точка входа для регистрации СК.
-     * Автоматически определяет тип ввода и делегирует специализированному методу.
-     * 
-     * @param input Код, массив кодов, PROJ/WKT-строка, File/Blob или CrsSpec.
-     * @param fallbackCode Код, который будет использован, если он не указан в input 
-     *                     (например, для File без spec.code или для анонимной PROJ-строки).
-     */
+    /** Универсальная регистрация СК: код, массив, PROJ/WKT-строка, File/Blob или CrsSpec. */
     async add(input: CrsInput, fallbackCode?: string): Promise<Projection | void> {
         // 1. Массив кодов
         if (Array.isArray(input)) {
@@ -1002,13 +977,7 @@ getCustomCrsUrl(code: string): string | null {
 
 export const Projections = new ProjectionRegistry();
 export const addCrs = (codeOrCodes: string | string[]) => Projections.addCrs(codeOrCodes);
-/**
- * Является ли CRS геоцентрической (ECEF). Определяется по типу загруженной
- * проекции (+proj=geocent в def), а не по списку кодов.
- * Принимает код ('EPSG:4978') или инстанс проекции.
- * Для строкового кода вернёт false, если CRS ещё не загружена —
- * сначала await Projections.ensure(code).
- */
+/** Является ли CRS геоцентрической (ECEF); для незагруженного кода вернёт false — сначала await Projections.ensure(code). */
 export function isEcefCrs(crsOrCode: string | any | null | undefined): boolean {
     if (!crsOrCode) return false;
     const p = typeof crsOrCode === 'string'

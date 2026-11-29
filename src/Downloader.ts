@@ -7,7 +7,7 @@ export type DownloadFormat = 'geojson' | (string & {});
 export interface FormatHandler {
     mimeType: string;
     extension: string;
-    /** Одиночная коллекция → Blob. */
+    /** Коллекция → Blob. */
     convert(fc: any): Blob | Promise<Blob>;
     convertMany?(
         collections: Array<{ name: string; fc: any }>,
@@ -15,9 +15,9 @@ export interface FormatHandler {
 }
 
 export interface DownloadOptions extends GeoJSONExportOptions {
-    /** Формат файла. По умолчанию — 'geojson'. */
+    /** Формат файла (по умолчанию 'geojson'). */
     format?: DownloadFormat;
-    /** Имя файла без расширения (расширение добавится по формату). */
+    /** Имя файла без расширения. */
     filename?: string;
     
 }
@@ -59,7 +59,7 @@ registerDownloadFormat('geojson', {
 export class Downloader {
     constructor(private _geoJSONExporter: GeoJSONExporter) {}
 
-    /** Экспорт массива SpatialObject-ов → файл. */
+    /** Экспорт объектов в файл. */
     async download(
         objects: GeoJSONExportable[],
         options: DownloadOptions = {},
@@ -68,11 +68,7 @@ export class Downloader {
         return this.downloadCollection(fc, options);
     }
 
-    /**
-     * Скачивание уже готовой FeatureCollection.
-     * Полезно для «генераторов» (Graticule, heatmap и т.п.),
-     * которым не нужен GeoJSONExporter — они строят FC сами.
-     */
+    /** Скачивание готовой FeatureCollection (для генераторов, минующих GeoJSONExporter). */
     async downloadCollection(
         featureCollection: any,
         options: DownloadOptions = {},

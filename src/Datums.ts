@@ -14,12 +14,7 @@ import { Ellipsoid, ELLIPSOIDS, geodeticToEcef, ecefToGeodetic } from './Ellipso
 /** Секунды дуги → радианы. */
 const ARCSEC = Math.PI / (180 * 3600);
 
-/**
- * Параметры перехода датум → ПЗ-90.11 (формула (20) ГОСТ 32453-2017).
- *   dx, dy, dz — сдвиги, м
- *   rx, ry, rz — повороты, угловые секунды
- *   m          — масштаб, безразмерный (значение «×10⁶» делится здесь на 1e6)
- */
+/** Параметры Гельмерта: сдвиги dx/dy/dz (м), повороты rx/ry/rz (угл. с), масштаб m. */
 export interface HelmertParams {
     dx: number; dy: number; dz: number;
     rx: number; ry: number; rz: number;
@@ -27,26 +22,19 @@ export interface HelmertParams {
 }
 
 export interface DatumDef {
-    /** Ключ, например 'gsk2011', 'sk42', 'wgs84'. */
+    /** Ключ датума (например, 'gsk2011'). */
     key: string;
     /** Человекочитаемое название. */
     name: string;
     /** Ключ эллипсоида из ELLIPSOIDS. */
     ellipsoid: string;
-    /** Параметры перехода в ПЗ-90.11 (ГОСТ); null, если датум и есть опорный. */
+    /** Переход в ПЗ-90.11 (ГОСТ); null для опорного датума. */
     toPZ90: HelmertParams | null;
-    /**
-     * Параметры перехода прямо в WGS-84 (например из `+towgs84=` в PROJ-строке
-     * или из EPSG). Если задано — используется вместо цепочки через ПЗ-90.11.
-     */
+    /** Переход прямо в WGS-84; имеет приоритет над цепочкой через ПЗ-90.11. */
     toWgs84?: HelmertParams | null;
 }
 
-/**
- * Разбор `+towgs84=dx,dy,dz[,rx,ry,rz[,ds]]`.
- * Формат PROJ: повороты в угловых секундах, масштаб ds — в ppm.
- * Возвращает HelmertParams в единицах, принятых в этом модуле (m — безразмерный).
- */
+/** Разбор `+towgs84=...` (повороты в угл. с, масштаб ds в ppm). */
 export function parseTowgs84(s: string): HelmertParams | null {
     const v = String(s).split(',').map(Number);
     if (v.length < 3 || v.some(x => !Number.isFinite(x))) return null;
@@ -54,7 +42,7 @@ export function parseTowgs84(s: string): HelmertParams | null {
     return { dx, dy, dz, rx, ry, rz, m: ds * 1e-6 };
 }
 
-/** Параметры перехода в ПЗ-90.11 по ГОСТ 32453-2017 (таблица в ТЗ/статье). */
+/** Датумы и параметры их перехода в ПЗ-90.11 (ГОСТ 32453-2017). */
 export const DATUMS: Record<string, DatumDef> = {
     pz90: {
         key: 'pz90', name: 'ПЗ-90.11', ellipsoid: 'pz90', toPZ90: null,
@@ -95,10 +83,7 @@ export const DATUMS: Record<string, DatumDef> = {
     },
 };
 
-/**
- * Синонимы имён датумов из PROJ (+datum=...) → ключи таблицы.
- * Сюда добавляются только те имена, которые однозначно соответствуют записи.
- */
+/** Синонимы имён датумов из PROJ (+datum=...) → ключи таблицы. */
 const DATUM_ALIASES: Record<string, string> = {
     pz90: 'pz90', pz9011: 'pz90', 'pz-90.11': 'pz90',
     sk42: 'sk42', krass: 'sk42',
@@ -115,18 +100,7 @@ export function getDatum(name: string | null | undefined): DatumDef | null {
     return key ? DATUMS[key] : null;
 }
 
-/**
- * Определить датум по PROJ-строке CRS.
- *
- * Приоритет:
- *   1. `+datum=<name>` — явный датум (если известен таблице).
- *   2. `+ellps=<name>` — эллипсоид, который однозначно задаёт датум в таблице
- *      (например, GSK2011 → ГСК-2011). Это соответствие «эллипсоид → датум»
- *      выполняется только для записей, где датум однозначен; для
- *      неоднозначных эллипсоидов (WGS84, Krassovsky) датум по `+ellps` НЕ
- *      выводится, иначе была бы путаница СК-42/СК-95 или WGS-84/ПЗ-90.
- *   3. Иначе — null (датум не задан, сдвиг не применяется).
- */
+/** Определить датум по PROJ-строке: сначала +datum, затем однозначный +ellps; иначе null. */
 export function datumFromProj(def: string | null | undefined): DatumDef | null {
     if (!def) return null;
     const params: Record<string, string> = {};
@@ -163,22 +137,13 @@ export function datumFromProj(def: string | null | undefined): DatumDef | null {
     return null;
 }
 
-/**
- * Нужен ли переход: датум задан и отличается от WGS-84.
- * Для WGS-84 и неизвестных датумов координаты не трансформируются.
- */
+/** Нужен ли переход: датум задан и отличается от WGS-84. */
 export function needsDatumShift(def: string | null | undefined): boolean {
     const d = datumFromProj(def);
     return !!d && d.key !== 'wgs84';
 }
 
-/**
- * Матрица поворотов R из формулы (20):
- *   [ 1,   wz, -wy]
- *   [-wz,  1,   wx]
- *   [ wy, -wx,  1 ]
- * (повороты переданы в радианах).
- */
+/** Матрица поворотов (формула 20), повороты в радианах. */
 function rotationMatrix(rx: number, ry: number, rz: number) {
     return [
         [1, rz, -ry],
@@ -187,10 +152,7 @@ function rotationMatrix(rx: number, ry: number, rz: number) {
     ];
 }
 
-/**
- * Прямой переход X_опорн = (1 + m)·R·X_исх + ΔX (формула (20)).
- * Вход/выход — [X, Y, Z] в метрах (ECEF).
- */
+/** Прямой переход Гельмерта (формула 20) для ECEF [X, Y, Z] в метрах. */
 export function helmertForward(xyz: number[], p: HelmertParams): number[] {
     const R = rotationMatrix(p.rx * ARCSEC, p.ry * ARCSEC, p.rz * ARCSEC);
     const s = 1 + p.m;
@@ -202,10 +164,7 @@ export function helmertForward(xyz: number[], p: HelmertParams): number[] {
     ];
 }
 
-/**
- * Обратный переход X_исх = (1 − m)·Rᵀ·(X_опорн − ΔX) (формула (21)).
- * Точная обратная формула (не просто смена знака), иначе ошибка ~ m·ΔX.
- */
+/** Обратный переход Гельмерта (формула 21); точная обратная, не смена знака. */
 export function helmertInverse(xyz: number[], p: HelmertParams): number[] {
     const [x0, y0, z0] = [xyz[0] - p.dx, xyz[1] - p.dy, xyz[2] - p.dz];
     const R = rotationMatrix(p.rx * ARCSEC, p.ry * ARCSEC, p.rz * ARCSEC);
@@ -218,15 +177,7 @@ export function helmertInverse(xyz: number[], p: HelmertParams): number[] {
     ];
 }
 
-/**
- * Переход геодезических координат из датума `from` в датум `to`
- * через ECEF и ПЗ-90.11 (опорный).
- *
- *   geo(from) → ECEF(from) → ПЗ-90.11 → ECEF(to) → geo(to)
- *
- * @param lonLatH — [lon, lat, h], градусы и метры
- * @returns [lon, lat, h] в датуме `to`
- */
+/** Переход координат между датумами через ECEF и опорный ПЗ-90.11; [lon, lat, h] → [lon, lat, h]. */
 export function convertDatum(lonLatH: number[], from: DatumDef, to: DatumDef): number[] {
     if (from.key === to.key) return [lonLatH[0], lonLatH[1], lonLatH[2] ?? 0];
 

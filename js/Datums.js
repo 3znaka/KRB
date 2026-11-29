@@ -11,11 +11,7 @@
 import { ELLIPSOIDS, geodeticToEcef, ecefToGeodetic } from './Ellipsoid.js';
 /** Секунды дуги → радианы. */
 const ARCSEC = Math.PI / (180 * 3600);
-/**
- * Разбор `+towgs84=dx,dy,dz[,rx,ry,rz[,ds]]`.
- * Формат PROJ: повороты в угловых секундах, масштаб ds — в ppm.
- * Возвращает HelmertParams в единицах, принятых в этом модуле (m — безразмерный).
- */
+/** Разбор `+towgs84=...` (повороты в угл. с, масштаб ds в ppm). */
 export function parseTowgs84(s) {
     const v = String(s).split(',').map(Number);
     if (v.length < 3 || v.some(x => !Number.isFinite(x)))
@@ -23,7 +19,7 @@ export function parseTowgs84(s) {
     const [dx, dy, dz, rx = 0, ry = 0, rz = 0, ds = 0] = v;
     return { dx, dy, dz, rx, ry, rz, m: ds * 1e-6 };
 }
-/** Параметры перехода в ПЗ-90.11 по ГОСТ 32453-2017 (таблица в ТЗ/статье). */
+/** Датумы и параметры их перехода в ПЗ-90.11 (ГОСТ 32453-2017). */
 export const DATUMS = {
     pz90: {
         key: 'pz90', name: 'ПЗ-90.11', ellipsoid: 'pz90', toPZ90: null,
@@ -63,10 +59,7 @@ export const DATUMS = {
         },
     },
 };
-/**
- * Синонимы имён датумов из PROJ (+datum=...) → ключи таблицы.
- * Сюда добавляются только те имена, которые однозначно соответствуют записи.
- */
+/** Синонимы имён датумов из PROJ (+datum=...) → ключи таблицы. */
 const DATUM_ALIASES = {
     pz90: 'pz90', pz9011: 'pz90', 'pz-90.11': 'pz90',
     sk42: 'sk42', krass: 'sk42',
@@ -82,18 +75,7 @@ export function getDatum(name) {
     const key = DATUM_ALIASES[k] ?? (DATUMS[k] ? k : null);
     return key ? DATUMS[key] : null;
 }
-/**
- * Определить датум по PROJ-строке CRS.
- *
- * Приоритет:
- *   1. `+datum=<name>` — явный датум (если известен таблице).
- *   2. `+ellps=<name>` — эллипсоид, который однозначно задаёт датум в таблице
- *      (например, GSK2011 → ГСК-2011). Это соответствие «эллипсоид → датум»
- *      выполняется только для записей, где датум однозначен; для
- *      неоднозначных эллипсоидов (WGS84, Krassovsky) датум по `+ellps` НЕ
- *      выводится, иначе была бы путаница СК-42/СК-95 или WGS-84/ПЗ-90.
- *   3. Иначе — null (датум не задан, сдвиг не применяется).
- */
+/** Определить датум по PROJ-строке: сначала +datum, затем однозначный +ellps; иначе null. */
 export function datumFromProj(def) {
     if (!def)
         return null;
@@ -132,21 +114,12 @@ export function datumFromProj(def) {
     }
     return null;
 }
-/**
- * Нужен ли переход: датум задан и отличается от WGS-84.
- * Для WGS-84 и неизвестных датумов координаты не трансформируются.
- */
+/** Нужен ли переход: датум задан и отличается от WGS-84. */
 export function needsDatumShift(def) {
     const d = datumFromProj(def);
     return !!d && d.key !== 'wgs84';
 }
-/**
- * Матрица поворотов R из формулы (20):
- *   [ 1,   wz, -wy]
- *   [-wz,  1,   wx]
- *   [ wy, -wx,  1 ]
- * (повороты переданы в радианах).
- */
+/** Матрица поворотов (формула 20), повороты в радианах. */
 function rotationMatrix(rx, ry, rz) {
     return [
         [1, rz, -ry],
@@ -154,10 +127,7 @@ function rotationMatrix(rx, ry, rz) {
         [ry, -rx, 1],
     ];
 }
-/**
- * Прямой переход X_опорн = (1 + m)·R·X_исх + ΔX (формула (20)).
- * Вход/выход — [X, Y, Z] в метрах (ECEF).
- */
+/** Прямой переход Гельмерта (формула 20) для ECEF [X, Y, Z] в метрах. */
 export function helmertForward(xyz, p) {
     const R = rotationMatrix(p.rx * ARCSEC, p.ry * ARCSEC, p.rz * ARCSEC);
     const s = 1 + p.m;
@@ -168,10 +138,7 @@ export function helmertForward(xyz, p) {
         s * (R[2][0] * x + R[2][1] * y + R[2][2] * z) + p.dz,
     ];
 }
-/**
- * Обратный переход X_исх = (1 − m)·Rᵀ·(X_опорн − ΔX) (формула (21)).
- * Точная обратная формула (не просто смена знака), иначе ошибка ~ m·ΔX.
- */
+/** Обратный переход Гельмерта (формула 21); точная обратная, не смена знака. */
 export function helmertInverse(xyz, p) {
     const [x0, y0, z0] = [xyz[0] - p.dx, xyz[1] - p.dy, xyz[2] - p.dz];
     const R = rotationMatrix(p.rx * ARCSEC, p.ry * ARCSEC, p.rz * ARCSEC);
@@ -183,15 +150,7 @@ export function helmertInverse(xyz, p) {
         s * (R[0][2] * x0 + R[1][2] * y0 + R[2][2] * z0),
     ];
 }
-/**
- * Переход геодезических координат из датума `from` в датум `to`
- * через ECEF и ПЗ-90.11 (опорный).
- *
- *   geo(from) → ECEF(from) → ПЗ-90.11 → ECEF(to) → geo(to)
- *
- * @param lonLatH — [lon, lat, h], градусы и метры
- * @returns [lon, lat, h] в датуме `to`
- */
+/** Переход координат между датумами через ECEF и опорный ПЗ-90.11; [lon, lat, h] → [lon, lat, h]. */
 export function convertDatum(lonLatH, from, to) {
     if (from.key === to.key)
         return [lonLatH[0], lonLatH[1], lonLatH[2] ?? 0];

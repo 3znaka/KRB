@@ -7,20 +7,17 @@ import type {
 import { resolveUnitScale, scaleGeometry, engineeringCrsWkt } from './UnitScale.js';
 
 export interface GeoJSONExportOptions {
-    /** Целевая СК. По умолчанию — СК карты, если экспортёр создан с ней. */
+    /** Целевая СК (по умолчанию — СК экспортёра). */
     targetCrs?: string | CrsLike;
     /** Количество знаков после запятой (по умолчанию 6). */
     precision?: number;
-    /** Дополнительные свойства на уровне FeatureCollection. */
+    /** Доп. свойства FeatureCollection. */
     collectionProperties?: Record<string, any>;
-    /** Если true — в корень FeatureCollection добавляется `crs`. По умолчанию true. */
+    /** Добавлять ли `crs` в корень FeatureCollection (по умолчанию true). */
     writeCrsMember?: boolean;
-    /** Ручной коэффициент приведения единиц. Имеет приоритет над `trueScale`. */
+    /** Коэффициент единиц; приоритетнее `trueScale`. */
     unitScale?: number;
-    /**
-     * true — автоматически привести координаты к реальным метрам
-     * (коэффициент считается по самой проекции). По умолчанию false.
-     */
+    /** Привести координаты к реальным метрам по проекции (по умолчанию false). */
     trueScale?: boolean;
 }
 

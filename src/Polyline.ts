@@ -1,12 +1,4 @@
-/**
- * Polyline — полилиния с толстой линией (Line2), высотами узлов,
- * видимостью по зуму и подписью.
- *
- * LOD: Douglas–Peucker в world-координатах, кэш по бакетам зума.
- * Для стабильности Float32 в Line2 геометрия хранится относительно
- * локального origin (аналогично Polygon); абсолютные координаты
- * остаются только в `_absPositions` для подписи/интерактива.
- */
+/** Polyline — полилиния (Line2) с высотами узлов, видимостью по зуму и подписью. */
 
 import { Projections } from './Projections.js';
 import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
@@ -31,7 +23,10 @@ export type LineDasharray = [number, number] | number;
 export interface PolylineOptions {
     positions: PolylinePosition[];
     crs?: string;
+    /** Цвет линии. Допускается также `stroke` (алиас). */
     color?: string | number;
+    /** Алиас `color` для линий. */
+    stroke?: string | number;
     opacity?: number;
     width?: number;
     altitudeMode?: PolylineAltitudeMode;
@@ -136,14 +131,7 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
     private _positionsDirty = true;
     private _bsCache: BoundingCache | null = null;
 
-    /**
-     * Локальный origin геометрии. Line2 хранит вершины во Float32,
-     * поэтому абсолютные world-координаты (~1e9) теряют точность
-     * (ULP ≈ 128) и соседние вершины после LOD-упрощения на высоком
-     * зуме коллапсируют в одну → NaN в шейдере, пропадают сегменты.
-     * Считаем origin один раз от ПОЛНОГО (не-LOD) набора — при смене
-     * бакета origin не меняется.
-     */
+    /** Локальный origin геометрии (Float32-точность); считается один раз от полного набора вершин. */
     private _localOrigin = new THREE.Vector3(0, 0, 0);
     private _localOriginValid = false;
 
@@ -195,7 +183,7 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
         this._crsCode = options.crs ?? null;
        this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
 
-        this._color = options.color ?? '#3388ff';
+        this._color = options.color ?? options.stroke ?? '#3388ff';
         this._opacity = options.opacity ?? 1;
         this._width = options.width || 2;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
@@ -407,10 +395,7 @@ private _getFullProjected(): [number, number][] {
     return out;
 }
 
-    /**
-     * Считает среднее исходных проекций как локальный origin.
-     * Идемпотентно; вычисляется один раз до сброса `_localOriginValid`.
-     */
+    /** Считает среднее исходных проекций как локальный origin (идемпотентно). */
     private _ensureLocalOrigin(): void {
         if (this._localOriginValid) return;
         const projected = this._getFullProjected();
@@ -617,6 +602,10 @@ private _getFullLineData(): SimplifiedLineData {
         return this;
     }
     getColor(): string | number { return this._color; }
+
+    /** Алиас `setColor` (допустимо для линий). */
+    setStroke(color: string | number): this { return this.setColor(color); }
+    getStroke(): string | number { return this.getColor(); }
 
     setWidth(width: number): this {
         if (!(width > 0)) return this;
@@ -919,11 +908,7 @@ private _getFullLineData(): SimplifiedLineData {
         this._isVisible = true;
     }
 
-    /**
-     * Подпись пересчитываем только если изменилось то, от чего зависит видимый
-     * интервал: камера, сдвиг мира, геометрия линии. На статичной камере
-     * пересчёт (200 сэмплов × project/isWorldPointOccluded) не нужен.
-     */
+    /** Подпись пересчитывается только при изменении камеры, сдвига мира или геометрии линии. */
     private _labelNeedsRecompute(): boolean {
         const map = this._map;
         if (!map) return false;
@@ -1063,11 +1048,7 @@ private _getFullLineData(): SimplifiedLineData {
         return this._setLineGeometry(finalArr);
     }
 
-    /**
-     * Глобус: мировые позиции вершин через projectSurfaceVertex (как у полигона).
-     * Origin — центр мировых позиций, чтобы локальные координаты были малыми.
-     * Возвращает null, если глобус не активен или вершины не переводятся.
-     */
+    /** Глобус: мировые позиции вершин через projectSurfaceVertex; null, если глобус не активен. */
     private _buildGlobeArray(): Float32Array | null {
         const map = this._map as any;
         if (!map?.globe || !map.surface || typeof map.projectSurfaceVertex !== 'function') return null;

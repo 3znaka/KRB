@@ -1,17 +1,4 @@
-/**
- * PopupManager — управление HTML-тултипами на карте.
- *
- * Возможности:
- * - хвостик (SVG-треугольник) с переходником, гасящим субпиксельные щели
- *   между телом тултипа и хвостиком;
- * - авто-выбор позиции (top/bottom/right/left) с учётом вьюпорта;
- * - «плавающий» хвостик при сдвиге тултипа внутрь экрана;
- * - закрытие по клику снаружи (не срабатывает при drag/панорамировании
- *   и мультитач-жестах);
- * - анимация появления (opacity + scale вокруг острия хвостика).
- *
- * @module PopupManager
- */
+/** PopupManager — HTML-тултипы на карте: хвостик, авто-позиционирование в вьюпорте, закрытие по клику снаружи. */
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 // =====================================================================
@@ -117,19 +104,9 @@ export class PopupManager {
         this.show(this._makeVirtualAnchor(point), html);
     }
     /**
- * Показать попап в точке клика/тапа (мышь, pointer, touch).
- *
- * Делает raycast по рельефу (или плоскости y=0, если рельефа нет),
- * получает lon/lat + высоту и вызывает showAtPoint(). Дальше попап
- * ведёт себя как обычный showAt — следует за этой точкой на карте
- * при панорамировании/зуме.
- *
- * @example
- *   polygon = new Polygon({
- *       ...,
- *       onClick: (e) => map.popupManager.showAtEvent(e, '<b>Hi</b>'),
- *   });
- */
+     * Показать попап в точке клика/тапа (raycast по рельефу или плоскости y=0).
+     * Пример: `onClick: (e) => map.popupManager.showAtEvent(e, '<b>Hi</b>')`.
+     */
     showAtEvent(event, html, object) {
         const map = this._map;
         if (!map || !html) {
@@ -191,15 +168,7 @@ export class PopupManager {
         }
         this.hide();
     }
-    /**
-     * Raycast против мешей объекта. Возвращает точку попадания в ЛОКАЛЬНЫХ
-     * координатах (относительно worldGroup), чтобы её можно было передать
-     * в unprojectToLonLat / _projectLonLatToScreen.
-     *
-     * Полигон отдаёт fillMesh/sideMesh/bottomMesh через `_getRaycastMeshes()`
-     * (приватный, поэтому стучимся через any). Для Marker/Marker3D/Polyline
-     * метода нет — вернём null, сработает fallback на ground-raycast.
-     */
+    /** Raycast против мешей объекта; точка попадания в локальных координатах worldGroup, иначе null. */
     _raycastObjectAt(object, clientX, clientY) {
         const map = this._map;
         if (!map)
@@ -573,11 +542,7 @@ export class PopupManager {
         }
         el.style.visibility = 'visible';
     }
-    /**
-     * Позиционирует SVG-хвостик. База треугольника ложится на *внешний*
-     * край бордера тултипа (`h`/`w` в локальных координатах), а
-     * «переходник» закрашивает бордер и субпиксельную щель изнутри.
-     */
+    /** Позиционирует SVG-хвостик: база на внешнем крае бордера тултипа, переходник закрывает щель. */
     _updateTail(placement, posX, posY, anchorX, anchorY, w, h) {
         const tail = this._tailElement;
         if (placement !== this._lastPlacement) {
@@ -642,13 +607,7 @@ export class PopupManager {
             this._lastTailPosKey = key;
         }
     }
-    /**
-     * Строит SVG-геометрию хвостика с переходником.
-     *
-     * Переходник — прямоугольная часть полигона, продолжающая треугольник
-     * в сторону тела тултипа на `C` px. Заливка белая; обводка идёт только
-     * по «наружным» рёбрам (без базы) — стык с тултипом без шва.
-     */
+    /** Строит SVG-геометрию хвостика с переходником (обводка без базы — стык без шва). */
     _rebuildTailSvg(placement) {
         const tail = this._tailElement;
         const ns = 'http://www.w3.org/2000/svg';

@@ -26,16 +26,12 @@ export class Downloader {
     constructor(_geoJSONExporter) {
         this._geoJSONExporter = _geoJSONExporter;
     }
-    /** Экспорт массива SpatialObject-ов → файл. */
+    /** Экспорт объектов в файл. */
     async download(objects, options = {}) {
         const fc = this._geoJSONExporter.export(objects, options);
         return this.downloadCollection(fc, options);
     }
-    /**
-     * Скачивание уже готовой FeatureCollection.
-     * Полезно для «генераторов» (Graticule, heatmap и т.п.),
-     * которым не нужен GeoJSONExporter — они строят FC сами.
-     */
+    /** Скачивание готовой FeatureCollection (для генераторов, минующих GeoJSONExporter). */
     async downloadCollection(featureCollection, options = {}) {
         if ((options.trueScale || options.unitScale != null)
             && featureCollection?.unitScale == null) {

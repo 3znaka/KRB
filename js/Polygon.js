@@ -1,8 +1,4 @@
-/**
- * Polygon — полигон с заливкой, обводкой, экструзией, паттерном и подписью.
- * Геометрия — PolygonGeometry.ts, update + bounds — PolygonUpdate.ts,
- * LOD — PolygonLOD.ts, типы/утилиты — PolygonUtils.ts (реэкспортируются).
- */
+/** Polygon — полигон с заливкой, обводкой, экструзией, паттерном и подписью. */
 import { Projections } from './Projections.js';
 import { THREE } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -11,10 +7,7 @@ import { PolygonLODMixin } from './PolygonLOD.js';
 import { PolygonGeometryMixin } from './PolygonGeometry.js';
 import { PolygonUpdateMixin } from './PolygonUpdate.js';
 export * from './PolygonUtils.js';
-/**
- * ВРЕМЕННО: отключает LOD полигонов на глобусе (только для сравнения FPS).
- * Вернуть в false, чтобы снова включить LOD на глобусе.
- */
+/** ВРЕМЕННО: отключает LOD полигонов на глобусе (для сравнения FPS); вернуть в false. */
 const DISABLE_GLOBE_LOD_TEMP = true;
 export class Polygon extends SpatialObject {
     // ── Кольца / CRS ──
@@ -95,11 +88,7 @@ export class Polygon extends SpatialObject {
     /** Вершины LOD-бакета нужно пересчитать при следующей сборке батча. */
     _batchGeometryDirty = false;
     _nodeHeights = [];
-    /**
-     * lon/lat каждой вершины кольца (индекс — как в `_worldCoords`).
-     * Нужен глобусу: вершины геометрии кладутся на эллипсоид по своим
-     * координатам, а не в плоскую плоскость.
-     */
+    /** lon/lat каждой вершины кольца (индекс — как в `_worldCoords`); нужен глобусу. */
     _vertexLonLat = [];
     _strokeNodeHeights = [];
     _lastHeightUpdateTime = 0;
@@ -154,17 +143,21 @@ export class Polygon extends SpatialObject {
         this._simplifyZoomBucket = options.simplifyZoomBucket ?? 1;
         this._crsCode = options.crs ?? null;
         this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
-        this._fillColor = options.fillColor ?? '#3388ff';
+        const fillOpt = options.fill ?? options.fillColor;
+        // Узор/изображение — объект (HTMLImageElement/Canvas); цвет — строка или число.
+        const fillIsPattern = typeof fillOpt === 'object' && fillOpt !== null;
+        const fillColorOpt = fillIsPattern ? undefined : fillOpt;
+        this._fillColor = fillColorOpt ?? '#3388ff';
         this._fillOpacity = options.fillOpacity ?? 0.5;
-        this._fillPatternSource = options.fillPattern ?? null;
+        this._fillPatternSource = options.fillPattern ?? (fillIsPattern ? fillOpt : null);
         this._fillPatternScale = options.fillPatternScale ?? DEFAULT_FILL_PATTERN_SCALE;
         this._fillPatternFit = options.fillPatternFit ?? 'tile';
-        this._strokeColor = options.strokeColor ?? '#000000';
-        this._strokeWidth = options.strokeWidth ?? 2;
+        this._strokeColor = options.stroke ?? options.strokeColor ?? '#000000';
+        this._strokeWidth = options.width ?? options.strokeWidth ?? 2;
         this._strokeOpacity = options.strokeOpacity ?? 1;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
         this._tooltipOnHover = options.tooltipOnHover ?? false;
-        this._altitude = options.altitude ?? options.altitudeOffset ?? 0;
+        this._altitude = options.altitude ?? options.offset ?? options.altitudeOffset ?? 0;
         this._extruded = options.extruded ?? false;
         this._height = options.height ?? 0;
         this._minHeight = options.minHeight ?? 0;
@@ -361,12 +354,7 @@ export class Polygon extends SpatialObject {
             'b' + (this._simplify ? this._currentSimplifyBucket : 0),
         ].join('|');
     }
-    /**
-     * @internal
-     * Гарантирует наличие всех LOD/батч-кэшей. Экземпляры, созданные до
-     * применения правок (горячая перезагрузка модуля), не получают новых полей
-     * из инициализаторов класса — поэтому создаём недостающие Map лениво.
-     */
+    /** @internal Лениво создаёт недостающие LOD/батч-кэши (для экземпляров до горячей перезагрузки). */
     _ensureCaches() {
         const self = this;
         if (!self._simplifyCache)
@@ -378,12 +366,7 @@ export class Polygon extends SpatialObject {
         if (!self._ecefByBucket)
             self._ecefByBucket = new Map();
     }
-    /**
-     * @internal
-     * ECEF-точки вершин (до worldGroup.localToWorld) для текущего бакета.
-     * Кэш по бакету; сверяется по высотам, от которых зависят точки.
-     * Возвращает null, если какая-либо вершина не проецируется.
-     */
+    /** @internal ECEF-точки вершин бакета (кэш по бакету); null, если вершина не проецируется. */
     _ecefCache(bucket, n, heights) {
         // Ленивая инициализация: экземпляры, созданные до применения правки
         // (горячая перезагрузка модуля), не получают поле из инициализатора класса.
@@ -633,13 +616,7 @@ export class Polygon extends SpatialObject {
             callbacks.onClick = (e) => this._onClick(e, this);
         this._unregisterInteraction = map.interaction.register(this, callbacks);
     }
-    /**
-     * @internal
-     * Глобус: bounding sphere полигона в МИРОВЫХ координатах по реальной
-     * геометрии мешей (а не по плоскому радиусу). Для каждого меша берём
-     * bounding sphere геометрии, переводим центр в мир через matrixWorld и
-     * расширяем радиус на масштаб матрицы. Объединяем в одну сферу.
-     */
+    /** @internal Глобус: bounding sphere полигона в мировых координатах по геометрии мешей. */
     _globeWorldBoundingSphere(wgPos) {
         // Кэш (пункт: убрать пересчёт на каждый hover/raycast). Сбрасывается в
         // _globeSphereDirty при смене позиций/геометрии.
@@ -699,10 +676,7 @@ export class Polygon extends SpatialObject {
         this._raycastMeshesCache = meshes;
         return meshes;
     }
-    /**
-     * @internal
-     * Единая точка нормализации координаты для Polygon-миксинов.
-     */
+    /** @internal Единая точка нормализации координаты для Polygon-миксинов. */
     _normalizeCoord(pt, crs) {
         return this._normalizePosition(pt, crs);
     }
@@ -743,20 +717,7 @@ export class Polygon extends SpatialObject {
     getCRS() {
         return this._crsCode;
     }
-    /**
- * Экспорт в GeoJSON. Берём исходные `_rings`, а не LOD-кэш
- * `_renderRings`: пользователь ждёт заданную геометрию, а не
- * упрощённую под текущий зум.
- *
- * Все кольца замыкаются автоматически (первая точка = последней),
- * как требует RFC 7946. Кольца с <3 уникальными точками
- * пропускаются; если внешнее кольцо становится невалидным —
- * возвращаем `null`.
- *
- * Z-координата считается как `_altitude + nodeHeight` (та же
- * формула, что у Marker/Polyline). Если все Z нулевые — отдаём
- * 2D-геометрию.
- */
+    /** Экспорт в GeoJSON из исходных `_rings` (не LOD-кэша); кольца замыкаются, при невалидном внешнем — null. */
     toGeoJSONGeometry(targetCrs) {
         if (!this._rings || !this._rings.length)
             return null;
@@ -891,12 +852,7 @@ export class Polygon extends SpatialObject {
     // =================================================================
     // Style setters
     // =================================================================
-    /**
-     * @param skipBatchRebuild — не помечать батч «грязным». Нужно, когда цвет
-     *   меняется на множестве полигонов сразу (картограмма): батч перекрасит
-     *   вершинные цвета сам через `PolygonBatcher.recolorAll()`, и пересборка
-     *   геометрии (триангуляция) не требуется.
-     */
+    /** @param skipBatchRebuild не помечать батч «грязным» (для массовой перекраски через recolorAll). */
     setFillColor(color, skipBatchRebuild = false) {
         this._fillColor = color;
         if (this._fillMaterial?.color)
@@ -909,6 +865,17 @@ export class Polygon extends SpatialObject {
             this._invalidateBatch();
         return this;
     }
+    /** Канонический алиас `setFillColor` (цвет заливки с альфой). */
+    setFill(color, skipBatchRebuild = false) {
+        return this.setFillColor(color, skipBatchRebuild);
+    }
+    getFill() { return this.getFillColor(); }
+    /** Канонический алиас `setStrokeColor`. */
+    setStroke(color) { return this.setStrokeColor(color); }
+    getStroke() { return this.getStrokeColor(); }
+    /** Канонический алиас `setStrokeWidth`. */
+    setWidth(width) { return this.setStrokeWidth(width); }
+    getWidth() { return this.getStrokeWidth(); }
     getFillColor() { return this._fillColor; }
     setFillOpacity(opacity) {
         this._fillOpacity = Math.max(0, Math.min(1, opacity));
@@ -1004,8 +971,19 @@ export class Polygon extends SpatialObject {
     // =================================================================
     // Altitude / extrusion / depth
     // =================================================================
+    /** Канонический алиас: смещение высоты (`altitudeMode: 'clampToGround'`). */
+    setOffset(offset) { return this.setAltitude(offset); }
+    getOffset() { return this.getAltitude(); }
     setAltitudeOffset(offset) { return this.setAltitude(offset); }
     getAltitudeOffset() { return this.getAltitude(); }
+    setCastShadow(on) { this._castShadow = !!on; return this; }
+    getCastShadow() { return this._castShadow; }
+    setReceiveShadow(on) { this._receiveShadow = !!on; return this; }
+    getReceiveShadow() { return this._receiveShadow; }
+    setRoughness(value) { this._roughness = value; return this; }
+    getRoughness() { return this._roughness; }
+    setMetalness(value) { this._metalness = value; return this; }
+    getMetalness() { return this._metalness; }
     setAltitudeMode(mode) {
         this._altitudeMode = mode;
         this._onAltitudeChanged();

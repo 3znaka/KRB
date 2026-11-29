@@ -32,52 +32,23 @@ export interface CoreCoordinatesMethods {
     readonly maxObjectDistance: number;
     readonly tileZoom: number;
     unprojectToLonLatSafe(x: number, z: number): [number, number] | null;
-    /**
-     * Точка поверхности в МИРОВЫХ координатах сцены (как `worldGroup`),
-     * с учётом режима: на плоскости — (x, y, z) плоского мира,
-     * на глобусе — точка эллипсоида (ECEF-подобные world-оси).
-     * `height` — высота над поверхностью вдоль местной нормали.
-     */
+    /** Точка поверхности в мировых координатах сцены; `height` — высота над поверхностью вдоль нормали. */
     projectSurfacePoint(coord: number[], fromCrs: any, height: number, out: any, origin?: any): any | null;
     _planarHeightScale(coord: number[], fromCrs?: any): number;
     /** Обратное к projectSurfacePoint: мировые координаты → [lon, lat]. */
     surfacePointToLonLat(worldPoint: any): [number, number] | null;
     /** Мировые координаты → точка под ними у поверхности (для hit-тестов). */
     _surfacePointIntoWorld(local: any, out: any): any;
-    /**
-     * Скрыта ли точка глобусом от камеры (за горизонтом / на обратной
-     * стороне). На плоскости всегда `false`.
-     */
+    /** Скрыта ли точка глобусом от камеры (за горизонтом); на плоскости всегда `false`. */
     isWorldPointOccluded(worldPoint: any): boolean;
-    /**
-     * Вершина объекта в ЛОКАЛЬНЫХ координатах его группы (вокруг origin):
-     * на плоскости — (dx, height, dz), как раньше;
-     * на глобусе — точка эллипсоида ОТНОСИТЕЛЬНО origin группы, умноженная
-     * на высоту вдоль местной нормали. Именно это «кладёт» геометрию на шар:
-     * у каждой вершины своя высота Y и свои X/Z.
-     */
+    /** Вершина объекта в локальных координатах его группы (относительно origin); на глобусе геометрия облегает сферу. */
     projectSurfaceVertex(coord: number[], fromCrs: any, height: number,
         origin: any, out: any): any | null;
 }
 
 export const CoreCoordinatesMixin: CoreCoordinatesMethods & ThisType<KrbMap> = {
 
-/**
- * Перевод (coord в произвольной СК, высота) → мировая точка сцены.
- *
- * Плоский режим — (x, height, z) ПЛЮС сдвиг worldGroup (карта панорамируется
- * сдвигом группы), т.е. реальная мировая позиция.
- * Глобус — точка эллипсоида через GlobeSurface.position, высота идёт вдоль
- * геодезической нормали.
- *
- * `origin` — если задан, из результата вычитается он (для объектов,
- * лежащих ВНУТРИ worldGroup: их локальные координаты не должны включать
- * сдвиг мира).
- */
-/**
- * Масштаб высоты относительно горизонтали на плоской карте: 1/cos(lat) для Меркатора,
- * иначе 1. Нужен, чтобы высоты в истинных метрах совпадали по виду с горизонталью.
- */
+/** Масштаб высоты относительно горизонтали на плоской карте: 1/cos(lat) для Меркатора, иначе 1. */
 _planarHeightScale(coord, fromCrs) {
     if (!this.projection || !this.projection.isMercator) return 1;
     const src = fromCrs ? (typeof fromCrs === 'string' ? Projections.getRaw(fromCrs) : fromCrs) : this.inputCRS;
@@ -142,14 +113,7 @@ _surfacePointIntoWorld(local, out) {
     return out;
 },
 
-/**
- * Вершина объекта в локальных координатах его группы.
- *
- * Плоский режим: (x − originX, height, z − originZ) — прежнее поведение.
- * Глобус: точка поверхности + смещение на height вдоль МЕСТНОЙ нормали,
- * минус origin. Из-за этого Y у каждой вершины свой — геометрия реально
- * облегает сферу, а не лежит в плоскости.
- */
+/** Вершина объекта в локальных координатах его группы (минус origin); на глобусе — точка поверхности + высота вдоль нормали. */
 projectSurfaceVertex(coord, fromCrs, height, origin, out) {
     const h = Number.isFinite(height) ? height : 0;
     const originX = origin ? origin.x : 0;
@@ -163,17 +127,7 @@ projectSurfaceVertex(coord, fromCrs, height, origin, out) {
     return out.set(wp.x - originX, wp.y - originY, wp.z - originZ);
 },
 
-/**
- * Точка на обратной стороне глобуса?
- *
- * Проверка по «горизонту»: точка видна, пока направление на неё не уходит
- * за касательную к эллипсоиду. Для камеры на расстоянии C от центра и
- * точки на радиусе r условие видимости: cos θ > R / C, где θ — угол между
- * «центр→камера» и «центр→точка», R — минимальный радиус эллипсоида.
- * Чем выше точка над поверхностью (r > R), тем шире её собственный
- * горизонт — учитываем множителем R/r.
- * На плоскости горизонтного ограничения нет — всегда `false`.
- */
+/** Точка на обратной стороне глобуса (за горизонтом камеры)? На плоскости всегда `false`. */
 isWorldPointOccluded(worldPoint) {
     if (!this.globe || !this.surface || !worldPoint) return false;
 

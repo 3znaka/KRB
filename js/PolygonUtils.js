@@ -1,7 +1,4 @@
-/**
- * PolygonUtils.ts — типы, константы и чистые вспомогательные функции
- * для Polygon.ts и PolygonLOD.ts.
- */
+/** PolygonUtils.ts — типы, константы и чистые вспомогательные функции для полигонов. */
 import { THREE } from './js_TP/tpb.js';
 export const POLYGON_RENDER_ORDER = {
     BOTTOM: 900, SIDE: 901, TOP: 902, STROKE: 903,
@@ -9,20 +6,7 @@ export const POLYGON_RENDER_ORDER = {
 export const INVALID_EDGE_FRACTION = 8;
 export const DEFAULT_FILL_PATTERN_SCALE = 64;
 export const REBUILD_DEBOUNCE_MS = 60;
-/**
- * Геодезическая интерполяция между двумя точками поверхности.
- *
- * На плоскости — линейная (обратная совместимость: результат совпадает с
- * прежним `lerp` по worldCoords).
- * На глобусе — проверка «дороже порога?» идёт по углу между
- * направлениями из центра Земли; промежуточные точки берутся сферической
- * интерполяцией (slerp) и нормируются на радиус поверхности, поэтому
- * дуга идёт по эллипсоиду, а не хордой сквозь него.
- *
- * @param t  0…1
- * @param a,b мировые точки (см. WorldPoint3)
- * @param R  радиус эллипсоида (world). Плоскому режиму не нужен.
- */
+/** Интерполяция по поверхности: линейная на плоскости, slerp на глобусе; t 0…1, R — радиус (для глобуса). */
 export function interpolateSurface(a, b, t, R) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const la = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
@@ -48,10 +32,7 @@ export function interpolateSurface(a, b, t, R) {
     const k = len > 1e-9 ? r / len : 1;
     return { x: x * k, y: y * k, z: z * k };
 }
-/**
- * Угол (рад) между направлениями из центра Земли на две точки.
- * Для плоского режима возвращает NaN — вызывающий использует длину хорды.
- */
+/** Угол (рад) между направлениями из центра Земли; NaN для плоского режима. */
 export function centralAngle(a, b) {
     const la = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
     const lb = Math.sqrt(b.x * b.x + b.y * b.y + b.z * b.z);
@@ -239,28 +220,11 @@ export let _rebuildSlotCounter = 0;
 // ---------------------------------------------------------------------
 import cdt2d from './js_TP/cdt2d.js';
 import earcut from './js_TP/earcut.js';
-/**
- * @param coords — все вершины: сначала контуры (внешнее кольцо, затем дыры),
- *   затем Steiner-точки без ограничений.
- * @param holeIndices — начало каждой дыры (в вершинах).
- * @param contourCount — сколько первых вершин принадлежат контурам (внешнее
- *   кольцо + дыры). Всё после них — Steiner, рёбер-ограничений не получает.
- */
-/**
- * Полярные и разорванные по антимеридиану полигоны: earcut по контуру без
- * Steiner и CDT. Для них constrained-триангуляция в lon/lat даёт клинья и
- * пустоты, а earcut ведёт себя предсказуемо (как в исходной версии).
- */
+/** Earcut по контуру без Steiner и CDT — для полярных и разорванных антимеридианом полигонов. */
 export function triangulatePolygonEarcut(coords, holeIndices) {
     return earcut(coords, holeIndices, 2);
 }
-/**
- * Азимутальная равнодистантная проекция (lon/lat → локальная плоскость)
- * с центром в (centerLon, centerLat). Непрерывна через антимеридиан и
- * полюс — в отличие от развёртки lon/lat, где кольцо, охватывающее полюс
- * (Антарктида), разрывается скачком ±180° и earcut соединяет далёкие вершины.
- * Возвращает [x, y] в радианах относительно центра.
- */
+/** Азимутальная равнодистантная проекция lon/lat → плоскость (радианы) с центром в (centerLon, centerLat). */
 export function azimuthalEquidistant(lon, lat, centerLon, centerLat) {
     const toRad = Math.PI / 180;
     const φ = lat * toRad, φ0 = centerLat * toRad;
@@ -291,11 +255,7 @@ export function inverseAzimuthalEquidistant(x, y, centerLon, centerLat) {
         lon += 360;
     return [lon, φ / toRad];
 }
-/**
- * Центр локальной проекции для кольца: средняя точка единичных векторов
- * вершин (сферический центроид). Для полярного кольца это почти полюс,
- * для Антарктиды — ожидаемая точка «внутри» шапки.
- */
+/** Центр локальной проекции кольца: сферический центроид вершин. */
 export function sphericalCentroidLonLat(lonLats) {
     const toRad = Math.PI / 180;
     let x = 0, y = 0, z = 0;
@@ -309,6 +269,7 @@ export function sphericalCentroidLonLat(lonLats) {
     const lon = Math.atan2(y, x) / toRad;
     return [lon, lat];
 }
+/** CDT: сначала контуры (внешнее кольцо и дыры), затем Steiner-точки без ограничений. */
 export function triangulatePolygonCDT(coords, holeIndices, contourCount) {
     const n = coords.length / 2;
     if (n < 3)
@@ -382,18 +343,7 @@ export function triangulatePolygonCDT(coords, holeIndices, contourCount) {
     }
     return out;
 }
-/**
- * Steiner-точки внутри полигона для глобуса, в lon/lat [lon, lat].
- *
- * Сетка идёт вдоль меридианов (шаг по широте stepLat) и по параллелям с
- * шагом, пропорциональным 1/cos(lat), чтобы ячейки на сфере были примерно
- * квадратными. Точка берётся только внутри контура (even-odd по всем
- * кольцам, дыры учитываются) и не ближе 0.5·шага к любому ребру — поэтому
- * constrained-рёбра не нарушаются, а треугольники остаются невырожденными.
- *
- * rings — кольца в lon/lat (первое — внешнее, остальные — дыры).
- * stepDeg — шаг по широте в градусах; ограничивается maxPoints.
- */
+/** Steiner-точки внутри полигона для глобуса (lon/lat), не ближе половины шага к рёбрам. */
 export function globeSteinerLonLat(rings, stepDeg, maxPoints) {
     if (!rings.length || !(stepDeg > 0))
         return [];

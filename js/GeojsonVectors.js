@@ -1,6 +1,4 @@
-/**
- * GeojsonVectors.ts — Vector3D (направленные отрезки/стрелки).
- */
+/** Vector3D (направленные отрезки и стрелки) для GeoJSONLayer. */
 import { Vector3D } from './Vector3D.js';
 import { VECTOR_ALIASES, } from './Geojson.js';
 export const VectorsMixin = {

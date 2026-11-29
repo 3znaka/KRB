@@ -1,12 +1,4 @@
-/**
- * Polyline — полилиния с толстой линией (Line2), высотами узлов,
- * видимостью по зуму и подписью.
- *
- * LOD: Douglas–Peucker в world-координатах, кэш по бакетам зума.
- * Для стабильности Float32 в Line2 геометрия хранится относительно
- * локального origin (аналогично Polygon); абсолютные координаты
- * остаются только в `_absPositions` для подписи/интерактива.
- */
+/** Polyline — полилиния (Line2) с высотами узлов, видимостью по зуму и подписью. */
 import { Projections } from './Projections.js';
 import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -58,14 +50,7 @@ export class Polyline extends SpatialObject {
     _normalizedCache = null;
     _positionsDirty = true;
     _bsCache = null;
-    /**
-     * Локальный origin геометрии. Line2 хранит вершины во Float32,
-     * поэтому абсолютные world-координаты (~1e9) теряют точность
-     * (ULP ≈ 128) и соседние вершины после LOD-упрощения на высоком
-     * зуме коллапсируют в одну → NaN в шейдере, пропадают сегменты.
-     * Считаем origin один раз от ПОЛНОГО (не-LOD) набора — при смене
-     * бакета origin не меняется.
-     */
+    /** Локальный origin геометрии (Float32-точность); считается один раз от полного набора вершин. */
     _localOrigin = new THREE.Vector3(0, 0, 0);
     _localOriginValid = false;
     // ── Подпись ──
@@ -101,7 +86,7 @@ export class Polyline extends SpatialObject {
         this._simplifyZoomBucket = options.simplifyZoomBucket ?? 1;
         this._crsCode = options.crs ?? null;
         this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
-        this._color = options.color ?? '#3388ff';
+        this._color = options.color ?? options.stroke ?? '#3388ff';
         this._opacity = options.opacity ?? 1;
         this._width = options.width || 2;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
@@ -295,10 +280,7 @@ export class Polyline extends SpatialObject {
         this._projectedCache = out;
         return out;
     }
-    /**
-     * Считает среднее исходных проекций как локальный origin.
-     * Идемпотентно; вычисляется один раз до сброса `_localOriginValid`.
-     */
+    /** Считает среднее исходных проекций как локальный origin (идемпотентно). */
     _ensureLocalOrigin() {
         if (this._localOriginValid)
             return;
@@ -501,6 +483,9 @@ export class Polyline extends SpatialObject {
         return this;
     }
     getColor() { return this._color; }
+    /** Алиас `setColor` (допустимо для линий). */
+    setStroke(color) { return this.setColor(color); }
+    getStroke() { return this.getColor(); }
     setWidth(width) {
         if (!(width > 0))
             return this;
@@ -779,11 +764,7 @@ export class Polyline extends SpatialObject {
         this._line.visible = true;
         this._isVisible = true;
     }
-    /**
-     * Подпись пересчитываем только если изменилось то, от чего зависит видимый
-     * интервал: камера, сдвиг мира, геометрия линии. На статичной камере
-     * пересчёт (200 сэмплов × project/isWorldPointOccluded) не нужен.
-     */
+    /** Подпись пересчитывается только при изменении камеры, сдвига мира или геометрии линии. */
     _labelNeedsRecompute() {
         const map = this._map;
         if (!map)
@@ -921,11 +902,7 @@ export class Polyline extends SpatialObject {
         const finalArr = k === arr.length ? arr : arr.slice(0, k);
         return this._setLineGeometry(finalArr);
     }
-    /**
-     * Глобус: мировые позиции вершин через projectSurfaceVertex (как у полигона).
-     * Origin — центр мировых позиций, чтобы локальные координаты были малыми.
-     * Возвращает null, если глобус не активен или вершины не переводятся.
-     */
+    /** Глобус: мировые позиции вершин через projectSurfaceVertex; null, если глобус не активен. */
     _buildGlobeArray() {
         const map = this._map;
         if (!map?.globe || !map.surface || typeof map.projectSurfaceVertex !== 'function')

@@ -3,10 +3,7 @@ import { THREE } from './js_TP/tpb.js';
 import { VectorLineLabelSource } from './LineLabelSource.js';
 import type { WorkerTextPoint, WorkerTextLine, PoiLabelPosition } from './VectorTileTypes.js';
 
-/**
- * Бонус к приоритету для подписей, выбранных в прошлый refresh.
- * См. комментарий в исходной версии — значение 50 подобрано эмпирически.
- */
+/** Бонус приоритета для подписей, выбранных в прошлый refresh (подобран эмпирически). */
 const STICKY_PRIORITY_BONUS = 50;
 
 // ============================================================================

@@ -1,5 +1,5 @@
 /**
- * Graticule — картографическая сетка.
+ * Картографическая сетка (меридианы и параллели).
  * @module graticule
  */
 
@@ -11,19 +11,7 @@ import type { CrsLike } from './GeoJSONExportable.js';
 
 export type LabelSide = 'top' | 'bottom' | 'left' | 'right';
 
-/**
- * Значение шага сетки.
- *
- * Допустимые формы:
- *  - `number` — одинаковый шаг по обеим осям;
- *  - `null`   — адаптивный шаг по обеим осям;
- *  - `[lon, lat]` — кортеж (`null` в любой позиции = адаптив для этой оси);
- *  - `{ lat?, lon? }` — объект (любое отсутствующее поле = адаптив для этой оси).
- *
- * Порядок в кортеже — `[lon, lat]` (как в OpenLayers): сначала долгота
- * (меридианы), потом широта (параллели). Предпочтительна объектная форма —
- * она самодокументируема.
- */
+/** Шаг сетки: число, null (адаптив), кортеж [lon, lat] или объект { lat?, lon? }. */
 export type StepValue =
     | number
     | null
@@ -33,17 +21,12 @@ export type StepValue =
 export interface GraticuleOptions {
     crs?: string;
     step?: StepValue;
-    /** Переопределяет `step.lat`. `undefined` — использовать значение из `step`. */
+    /** Переопределяет step.lat (undefined — брать из step). */
     stepLat?: number | null;
-    /** Переопределяет `step.lon`. `undefined` — использовать значение из `step`. */
+    /** Переопределяет step.lon (undefined — брать из step). */
     stepLon?: number | null;
     maskGaps?: boolean;
-    /**
-     * Мастер-переключатель адаптивности.
-     *  - `true`  — обе оси адаптивные (числа из `step` игнорируются);
-     *  - `false` — обе оси фиксированные (null-оси «замерзают» в 1 с warn);
-     *  - `undefined` — решает `step` / `stepLat` / `stepLon`.
-     */
+    /** Адаптивность осей: true — обе адаптивны, false — обе фиксированы, undefined — решает step. */
     adaptiveStep?: boolean;
     targetPixelsBetweenLines?: number;
     color?: string | number;
@@ -65,11 +48,11 @@ export interface GraticuleOptions {
 }
 
 export interface GraticuleDownloadOptions extends GraticuleExportOptions {
-    /** 'geojson' (по умолчанию), 'shp', 'gpkg', … */
+    /** Формат ('geojson' по умолчанию, 'shp', 'gpkg', …). */
     format?: DownloadFormat;
-    /** Имя файла без расширения. По умолчанию 'graticule'. */
+    /** Имя файла без расширения ('graticule' по умолчанию). */
     filename?: string;
-    /** Управление членом `crs` в корне FeatureCollection. По умолчанию `true`. */
+    /** Писать член crs в корне FeatureCollection (по умолчанию true). */
     writeCrsMember?: boolean;
 }
 
@@ -683,12 +666,7 @@ private _maskEnabled: boolean;
         }
     }
 
-    /**
-     * Точка силуэта на параллели: граница видимой дуги (переход видно ↔ невидно между
-     * соседними сэмплами), интерполированная по экрану. Выбираем переход на нужной стороне:
-     * для 'left' — тот, у которого экранный X минимален, для 'right' — максимален.
-     * Интерполяция даёт непрерывную позицию, поэтому подпись плавно скользит по параллели.
-     */
+    /** Точка силуэта на параллели (переход видно↔невидно), интерполированная по экрану. */
     private _findSilhouetteCrossing(
         scr: Array<{ x: number; y: number } | null>,
         side: LabelSide,
@@ -758,10 +736,7 @@ private _maskEnabled: boolean;
         return best;
     }
 
-    /**
-     * Края глобуса видны, если диск целиком помещается в экран. Если диск выходит
-     * за границы (глобус заполняет экран), силуэтные подписи не имеют смысла.
-     */
+    /** Силуэтные подписи имеют смысл, только если диск глобуса целиком в экране. */
     private _silhouetteVisible(
         mvMatrix: any, projMatrix: any, W: number, H: number, nearZ: number,
     ): boolean {
@@ -771,11 +746,7 @@ private _maskEnabled: boolean;
             && disk.cy - disk.r >= 0 && disk.cy + disk.r <= H;
     }
 
-    /**
-     * Силуэт глобуса на экране: центр диска (проекция центра Земли) и его радиус.
-     * Радиус — проекция точки на видимом краю: расстояние от центра до камеры C,
-     * угловой радиус диска α = asin(R/C), точка края — на касательной плоскости.
-     */
+    /** Силуэт глобуса на экране: центр диска и радиус (в пикселях). */
     private _silhouetteDisk(
         mvMatrix: any, projMatrix: any, W: number, H: number, nearZ: number,
     ): { cx: number; cy: number; r: number } | null {
@@ -837,10 +808,7 @@ private _maskEnabled: boolean;
         return { x: sx, y: sy };
     }
 
-    /**
-     * Точка сетки (в local-координатах worldGroup, как points3D) за горизонтом?
-     * Переводим в мировые координаты и спрашиваем карту (isWorldPointOccluded).
-     */
+    /** Точка сетки за горизонтом (проверка через map.isWorldPointOccluded). */
     private _isPointOccluded(p: [number, number, number]): boolean {
         const m = this._map;
         if (!m || typeof m.isWorldPointOccluded !== 'function') return false;

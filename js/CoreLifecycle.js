@@ -275,10 +275,7 @@ export const CoreLifecycleMixin = {
         if (typeof root.clear === 'function')
             root.clear();
     },
-    /**
-     * Billboard-окклюдер глобуса: держим его повёрнутым к камере.
-     * Камеру переводим в local-СК worldGroup (там живёт геометрия).
-     */
+    /** Billboard-окклюдер глобуса: держит его повёрнутым к камере (в local-СК worldGroup). */
     _updateGlobeOccluder() {
         const occ = this._globeOccluder;
         if (!occ || !this.surface || typeof this.surface.updateOccluder !== 'function')

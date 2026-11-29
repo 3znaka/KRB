@@ -1,22 +1,10 @@
-/**
- * Глобальные значения по умолчанию для библиотеки.
- *
- * Все поля — фолбэки для параметров конструктора KrbMap и Tile.
- * Ранее жили в Utils.ts; вынесены сюда, чтобы не превращать
- * "утилиты" в свалку.
- *
- * @module Defaults
- */
+/** Глобальные значения по умолчанию (фолбэки для параметров KrbMap и Tile). */
 
 import { assetUrl, getBundledDraco } from './assets.js';
 import { DRACOLoader } from './js_TP/tpb.js';
 
 export const DEFAULTS = {
-    /**
-     * Множитель высот DEM (1 = метры, world-единицы ≈ метры по
-     * инварианту `Projections._wrapWorld`). Для визуального
-     * преувеличения рельефа задайте `layer.heightScale > 1` явно.
-     */
+    /** Множитель высот DEM (1 = метры); для преувеличения задавайте layer.heightScale явно. */
     HEIGHT_SCALE: 1,
     /** Число сегментов сетки рельефа по умолчанию. */
     SEGMENTS: 15,
@@ -55,8 +43,7 @@ export const DEFAULTS = {
 
 export type Defaults = typeof DEFAULTS;
 
-// Путь к декодеру Draco вычисляется лениво (при первом обращении), а не на загрузке:
-// в бандле ресурсы регистрируются позже, чем выполняется этот модуль.
+// Путь к декодеру Draco вычисляется лениво: в бандле ресурсы регистрируются позже модуля.
 let _dracoDecoderPath: string | null = null;
 
 export function setDracoDecoderPath(path: string): void {
@@ -68,12 +55,7 @@ export function getDracoDecoderPath(): string {
     return _dracoDecoderPath;
 }
 
-/**
- * Создаёт DRACOLoader с декодером wasm.
- * В обычном режиме — грузит файлы по getDracoDecoderPath().
- * В бандле — подставляет вшитые wrapper.js и wasm через decoderConfig,
- * без сетевых запросов к папке draco/.
- */
+/** Создаёт DRACOLoader с wasm-декодером; в бандле использует вшитые ресурсы. */
 export function createDracoLoader(): DRACOLoader {
     const loader = new DRACOLoader();
     const embedded = getBundledDraco();

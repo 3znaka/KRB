@@ -81,12 +81,7 @@ export const CoreEventsMixin: CoreEventsMethods & ThisType<KrbMap> = {
         this._lastCamState  = null;
     },
 
-    /**
-     * Вызывается из animate() каждый кадр.
-     * Сравнивает положение/зум/bearing/pitch с предыдущим кадром и
-     * генерирует start / * / end / idle. Никаких setTimeout-ов и
-     * ручных эмитов в жестах не нужно.
-     */
+    /** Вызывается из animate() каждый кадр: сравнивает состояние камеры с предыдущим кадром и генерирует события start/move/end/idle. */
     _updateMoveEvents() {
         if (!this.camera || !this.controls || !this.worldGroup) return;
 

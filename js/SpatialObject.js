@@ -1,11 +1,5 @@
 /**
- * SpatialObject — базовый класс для всех пространственных объектов карты.
- *
- * Хранит общее состояние, которое есть у каждого объекта (границы зума,
- * пользовательская видимость, интерактив, подпись, tooltip, высота) и
- * реализует единый TextManager-контракт. Подклассы переопределяют только
- * то, что действительно специфично.
- *
+ * Базовый класс пространственных объектов карты (зум, видимость, подпись, высота).
  * @module SpatialObject
  */
 import { Layer } from './Layers.js';
@@ -22,14 +16,7 @@ export class SpatialObject {
     _isVisible = false;
     _lastScreenPos = null;
     // ── Высота ──
-    /**
-     * Смещение по вертикали (world-метры). Семантика зависит от
-     * `altitudeMode` подкласса:
-     *   - 'clampToGround' — поверх рельефа + altitude;
-     *   - 'absolute'      — абсолютная Y = altitude;
-     *   - 'ground'        — плоскость Y = altitude.
-     * Реализация интерпретации — в `_update` подкласса.
-     */
+    /** Смещение по вертикали (world-метры); интерпретация зависит от altitudeMode подкласса. */
     _altitude = 0;
     /** Интерполяция числовых свойств по зуму. `null` — выключено. */
     _zoomInterpolations = null;
@@ -108,18 +95,9 @@ export class SpatialObject {
     _defaultTitleOffset() {
         return [0, 0];
     }
-    /**
-     * Хук: вызывается после изменения tooltip/onClick/onHover, а также
-     * после смены altitude/altitudeMode (см. `_onAltitudeChanged`), когда
-     * объект уже присоединён к карте. По умолчанию — no-op.
-     */
+    /** Хук: вызывается после смены tooltip/onClick/onHover при присоединённом объекте. */
     _onTooltipChanged() { }
-    /**
-     * Хук: вызывается из `setAltitude`/`setAltitudeMode` после того,
-     * как значение обновлено. Нужен подклассам, которые кэшируют
-     * высоту рельефа (Marker/Marker3D/Polygon/Polyline). По умолчанию
-     * — no-op (для тех, у кого _altitude не влияет на кэш).
-     */
+    /** Хук: вызывается после смены высоты; подклассы с кэшем рельефа переопределяют. */
     _onAltitudeChanged() { }
     // =================================================================
     // Zoom
@@ -181,21 +159,7 @@ export class SpatialObject {
         return this;
     }
     // SpatialObject.ts
-    /**
-     * Логическая видимость: должен ли объект отображать подпись,
-     * принимать интеракции и т.д.
-     *
-     * Это НЕ то же самое, что `mesh.visible`. В частности, объект может
-     * быть логически видимым, но не рендериться самостоятельно — его
-     * может рисовать батчер (см. PolygonBatcher). В батченном режиме
-     * `_group.visible = false`, но `_isVisible = true`, потому что объект
-     * по-прежнему «жив»: у него есть подпись, интеракция через батчер.
-     *
-     * **Подклассы НЕ должны переопределять этот метод** для возврата
-     * `_group.visible` — это сломает TextManager. Если нужна «рендер-
-     * видимость», это отдельное понятие, и его надо выражать отдельным
-     * методом / callback-ом.
-     */
+    /** Логическая видимость (подпись, интеракции). Не равна mesh.visible. Подклассы не переопределять — сломает TextManager. */
     isVisible() {
         return this._isVisible;
     }
@@ -246,23 +210,7 @@ export class SpatialObject {
         return this.getScreenPosition();
     }
     /**
- * Включает/выключает интерполяцию числовых свойств по зуму.
- *
- * `stops` для каждого свойства — массив `[[zoom, value], …]`,
- * отсортированный по возрастанию zoom (если не отсортирован —
- * отсортируем сами). За пределами массива — константа: крайние
- * значения `stops[0][1]` / `stops[last][1]`.
- *
- * Свойство `foo` применяется через `this.setFoo(value)` —
- * ищится автоматически по имени сеттера. Если сеттера нет —
- * `console.warn` в момент вызова `setZoomInterpolations`.
- *
- * @example
- * poly.setZoomInterpolations({
- *     fillOpacity:  [[14, 0],   [16, 0.5], [18, 1]],
- *     strokeWidth:  [[14, 0.5], [18, 4]],
- * });
- * poly.setZoomInterpolations(null);   // выключить
+ * Интерполяция числовых свойств по зуму: `{prop: [[zoom, value], …]}` через `setProp`; `null` — выключить.
  */
     setZoomInterpolations(interp) {
         if (!interp) {
@@ -306,10 +254,7 @@ export class SpatialObject {
         }
         return out;
     }
-    /**
-     * Применяет интерполяцию, если zoom изменился с прошлого вызова.
-     * Дешёвая no-op, если `_zoomInterpolations === null`.
-     */
+    /** Применяет интерполяцию, если zoom изменился; no-op без интерполяций. */
     _applyZoomInterpolations(zoom) {
         if (!this._zoomInterpolations)
             return;
@@ -386,11 +331,7 @@ export class SpatialObject {
     // ================================================================
     // GeoJSON: экспорт объекта
     // ================================================================
-    /**
-     * Дефолтные GeoJSON-свойства. Подкласс может переопределить, чтобы
-     * добавить специфичные поля (например, `radius` у круга, `color`
-     * у полигона и т.д.).
-     */
+    /** Дефолтные GeoJSON-свойства; подкласс может дополнить их. */
     getGeoJSONProperties() {
         const props = { ...this._properties };
         if (this._title)
@@ -399,18 +340,7 @@ export class SpatialObject {
             props.tooltip = this._tooltipText;
         return props;
     }
-    /**
-     * Универсальное скачивание объекта.
-     *
-     * Формат по умолчанию — `geojson`. Для других форматов достаточно
-     * зарегистрировать обработчик через `registerDownloadFormat(...)`.
-     *
-     * @example
-     *   marker.download();                                   // .geojson
-     *   marker.download({ format: 'geojson' });
-     *   marker.download({ format: 'shp', filename: 'moscow' }); // .zip с .shp/.dbf/.shx/.prj
-     *   marker.download({ targetCrs: 'EPSG:4326' }, );
-     */
+    /** Скачивание объекта; формат по умолчанию — `geojson`. */
     async download(options = {}) {
         if (typeof this.toGeoJSONGeometry !== 'function') {
             throw new Error(`${this.constructor.name}.download: класс не реализует toGeoJSONGeometry`);
@@ -453,13 +383,7 @@ export class SpatialObject {
             lonLat: null,
         };
     }
-    /**
-     * ЕДИНЫЙ источник истины для масштаба высоты всех пространственных объектов.
-     * Горизонталь на плоской карте (Меркатор) растянута на k = 1/cos(lat) относительно
-     * истинных метров, а высота в истинных метрах. Поэтому высоту (altitude, nodeHeight,
-     * размер по вертикали) умножаем на k, иначе вертикаль выглядит короче горизонтали.
-     * Глобус: высоты уже в метрах над эллипсоидом — коэффициент 1.
-     */
+    /** Единый масштаб высоты: на плоской карте высота умножается на 1/cos(lat), на глобусе 1. */
     _verticalScale(lonLat) {
         const map = this._map;
         if (!map || map.globe)
@@ -471,11 +395,7 @@ export class SpatialObject {
     _normalizePosition(position, crs) {
         return SpatialObject.normalizePosition(position, crs);
     }
-    /**
-     * Пересобрать геометрию под текущий map.projection, не выходя из
-     * родительского Layer и не задевая его _objects.
-     * Требует, чтобы подкласс правильно реализовал _teardown()/_attach().
-     */
+    /** Пересобрать геометрию под текущую проекцию карты (требует корректных _teardown/_attach). */
     reproject() {
         const map = this._map;
         const layer = this._layer;

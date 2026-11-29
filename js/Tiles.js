@@ -28,10 +28,7 @@ const STABLE_LOAD_BUDGET = 24;
 // GC: мягкий и жёсткий бюджеты на кадр.
 const GC_SOFT_BUDGET = 16;
 const GC_HARD_BUDGET = 64;
-/**
- * Растровый слой: экземпляр Tile либо объект с url/texture, не являющийся векторным.
- * Векторные слои (VectorTile) тоже имеют url, поэтому по одному url их не отличить.
- */
+/** Растровый слой (Tile или объект с texture); векторные слои (VectorTile) тоже имеют url. */
 export function isRasterLayer(layer) {
     if (!layer)
         return false;
@@ -49,7 +46,7 @@ export class Tile {
     /** Источник тайлов: шаблон {z}/{x}/{y}, ссылка на .pmtiles или tiles.json. */
     get url() { return this._url; }
     set url(v) { this._url = v; }
-    /** @deprecated Используйте `url`. Оставлено для совместимости с легаси-кодом. */
+    /** @deprecated Используйте `url`. */
     get texture() {
         if (!this._textureWarned) {
             this._textureWarned = true;
@@ -153,10 +150,7 @@ export class Tile {
             this._resolveTileJsonSource(map);
         return this;
     }
-    /**
-     * Разрешает tiles.json в конкретный источник (шаблон или .pmtiles).
-     * Пока документ не загружен, тайлы не запрашиваются; после — слой обновляется.
-     */
+    /** Разрешает tiles.json в источник (шаблон или .pmtiles); до загрузки тайлы не запрашиваются. */
     _resolveTileJsonSource(map) {
         const url = this._tileJsonUrl;
         if (!url)

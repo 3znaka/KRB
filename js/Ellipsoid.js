@@ -1,13 +1,6 @@
 // Ellipsoid.ts
 // @ts-nocheck
-/**
- * Полный, неизменяемый эллипсоид.
- *
- * Все производные величины (`b`, `f`, `rf`, `e`, `e2`, радиусы) вычисляются
- * один раз в конструкторе и замораживаются. Это гарантирует, что при
- * использовании в горячих путях (проекции, ECEF, площади) не тратится
- * время на повторные вычисления и исключены случайные мутации.
- */
+/** Неизменяемый эллипсоид; производные величины вычисляются один раз в конструкторе. */
 export class Ellipsoid {
     /** Большая полуось, м. */
     a;
@@ -23,10 +16,7 @@ export class Ellipsoid {
     e2;
     /** Человекочитаемое название. */
     name;
-    /**
-     * @param def — объект с `a` и одним из `b` / `f` / `rf` / `e2`.
-     *              Если параметр формы не задан, эллипсоид считается сферой.
-     */
+    /** @param def — `a` и один из `b`/`f`/`rf`/`e2`; без них — сфера. */
     constructor(def) {
         const a = def.a;
         if (!Number.isFinite(a) || a <= 0) {
@@ -92,17 +82,11 @@ export class Ellipsoid {
     get isSphere() {
         return this.a === this.b;
     }
-    /**
-     * Средний радиус (2a + b) / 3.
-     * Используется для камеры, дистанций и калибровки BASE_DISTANCE.
-     */
+    /** Средний радиус (2a + b) / 3. */
     get meanRadius() {
         return (2 * this.a + this.b) / 3;
     }
-    /**
-     * Авталический радиус — радиус сферы той же площади поверхности.
-     * Используется для расчёта площадей.
-     */
+    /** Authalic-радиус: сфера той же площади поверхности (для площадей). */
     get authalicRadius() {
         if (this.isSphere)
             return this.a;
@@ -111,17 +95,11 @@ export class Ellipsoid {
         const qp = 1 + ((1 - e2Safe(this.e2)) / e) * Math.atanh(e);
         return this.a * Math.sqrt(qp / 2);
     }
-    /**
-     * Объёмный радиус — радиус сферы того же объёма: (a²b)^(1/3).
-     */
+    /** Объёмный радиус (a²b)^(1/3). */
     get volumeRadius() {
         return Math.cbrt(this.a * this.a * this.b);
     }
-    /**
-     * Длина дуги меридиана между двумя широтами (в радианах).
-     * Численная квадратура (формула Симпсона) — достаточная точность
-     * для визуализации и не требует разложения в ряд.
-     */
+    /** Длина дуги меридиана между широтами (рад), численно по Симпсону. */
     meridianArc(lat1Rad, lat2Rad) {
         const n = 16;
         const h = (lat2Rad - lat1Rad) / n;
@@ -140,7 +118,7 @@ export class Ellipsoid {
         return (this.a * (1 - this.e2)) / denom;
     }
 }
-/** Вспомогательная защита: 1 - e² без потери точности при малых e. */
+/** Защита: 1 - e² без потери точности при малых e. */
 function e2Safe(e2) {
     return Math.min(1, Math.max(0, e2));
 }
@@ -195,16 +173,7 @@ export const ELLIPSOIDS = {
 // ============================================================
 // Парсер PROJ-строки
 // ============================================================
-/**
- * Разбирает PROJ-строку и возвращает эллипсоид.
- *
- * Приоритет:
- *   1. `+R=` (сфера)
- *   2. `+a=` + один из `+b=`, `+f=`, `+rf=`, `+es=`, `+e=`
- *   3. `+ellps=<name>` (таблица ELLIPSOIDS, ключи в нижнем регистре)
- *   4. `+datum=<name>` (раскрывается в `ellps`)
- *   5. Fallback — WGS84.
- */
+/** Разбирает PROJ-строку в эллипсоид (+R, +a+форма, +ellps, +datum); иначе WGS84. */
 export function parseEllipsoid(def) {
     if (!def)
         return ELLIPSOIDS.wgs84;
@@ -261,7 +230,7 @@ export function parseEllipsoid(def) {
     // 5) Fallback
     return ELLIPSOIDS.wgs84;
 }
-/** Парсит `f` в формате `1/298.257` или `0.00335`. @private */
+/** Парсит `f` вида `1/298.257` или `0.00335`. @private */
 function parseFrac(s) {
     if (s.includes('/')) {
         const [num, den] = s.split('/');
@@ -269,9 +238,7 @@ function parseFrac(s) {
     }
     return parseFloat(s);
 }
-/**
- * Преобразует геодезические координаты в ECEF.
- */
+/** Геодезические координаты → ECEF. */
 export function geodeticToEcef(lonDeg, latDeg, h, ellipsoid) {
     const lat = latDeg * Math.PI / 180;
     const lon = lonDeg * Math.PI / 180;
@@ -287,9 +254,7 @@ export function geodeticToEcef(lonDeg, latDeg, h, ellipsoid) {
         Z: (N * (1 - e2) + h) * sinLat
     };
 }
-/**
- * Преобразует ECEF в геодезические координаты (итерационный метод).
- */
+/** ECEF → геодезические координаты (итерационно). */
 export function ecefToGeodetic(X, Y, Z, ellipsoid) {
     const e2 = ellipsoid.e2;
     const p = Math.sqrt(X * X + Y * Y);

@@ -25,21 +25,7 @@ import { CoreCrsMixin } from './CoreCrs.js';
 // =====================================================================
 // КЛАСС КАРТЫ
 // =====================================================================
-/**
- * Основной класс карты.
- *
- * Все "тяжёлые" группы методов разнесены по примесям:
- *   - CoreElevation   — рельеф, сэмплирование высот, калибровка BASE_DISTANCE
- *   - CoreCamera      — управление камерой, анимации, fitTo / fitToBounds
- *   - CoreCoordinates — проекции, тайловые индексы, URL-ы
- *   - CoreLayers      — порядок и видимость слоёв, tileManager, статичный фон
- *   - CoreInput       — мышь, тач, resize
- *   - CoreLifecycle   — pause/resume, dispose, animation loop, инерция
- *
- * Класс ниже содержит только свойства, конструктор и несколько
- * самодостаточных вспомогательных методов (инициализация Three.js,
- * освещение, пул временных векторов).
- */
+/** Основной класс карты; группы методов вынесены в примеси CoreElevation, CoreCamera, CoreCoordinates, CoreLayers, CoreInput, CoreLifecycle. */
 export class KrbMap {
     debug;
     // --- Публичные свойства ---
@@ -61,15 +47,11 @@ export class KrbMap {
     MIN_ZOOM;
     MAX_ZOOM;
     ZOOM_SENSITIVITY;
-    /** Глобус: при отдалении с зума ≤ этого значения zoom-out идёт из центра, а не из курсора. */
+    /** Глобус: зум, до которого (включительно) отдаление идёт из центра. */
     GLOBE_CENTER_ZOOM_OUT_MAX;
-    /** Глобус: при приближении с зума ≤ этого значения zoom-in идёт из центра, а не из курсора. */
+    /** Глобус: зум, до которого (включительно) приближение идёт из центра. */
     GLOBE_CENTER_ZOOM_IN_MAX;
-    /**
-     * Глобус: множитель дистанции камеры для совпадения обзорности с плоской картой
-     * (при том же zoom). Эталон: 2^-0.8 — глобус при z=8 давал обзорность как z≈8.8,
-     * т.е. был шире плоской карты, и дистанцию нужно УМЕНЬШИТЬ.
-     */
+    /** Глобус: множитель дистанции камеры для совпадения обзорности с плоской картой (эталон 2^-0.8). */
     GLOBE_VIEW_SCALE;
     TILE_MARGIN;
     TILE_MARGIN_BG;
@@ -199,7 +181,7 @@ export class KrbMap {
     _zoomPivotX;
     _zoomPivotY;
     // ── Глобус: поворот (bearing) и наклон (pitch) ──
-    /** Наклон камеры, рад (0 = строго сверху). Действует с зума ≥ 5–6. */
+    /** Наклон камеры, рад (0 = строго сверху); действует с зума ≥ 5–6. */
     _globePitch;
     /** Азимут вида, рад (0 = север сверху). */
     _globeBearing;
@@ -310,12 +292,13 @@ export class KrbMap {
                 this._defaultMaxReliefZ = options.maxReliefZ;
             }
         }
-        this.R = options.R ?? this.projection.meanRadius;
-        if (options.R !== undefined && Math.abs(options.R - this.projection.meanRadius) > 1) {
-            console.warn(`KrbMap: options.R=${options.R} не совпадает со средним радиусом ` +
+        const radiusOpt = options.radius ?? options.R;
+        this.R = radiusOpt ?? this.projection.meanRadius;
+        if (radiusOpt !== undefined && Math.abs(radiusOpt - this.projection.meanRadius) > 1) {
+            console.warn(`KrbMap: radius=${radiusOpt} не совпадает со средним радиусом ` +
                 `${this.projection.code} в world-единицах ` +
                 `(${this.projection.meanRadius.toFixed(1)}). ` +
-                `R влияет только на калибровку камеры; extent тайлов берётся из проекции.`);
+                `radius влияет только на калибровку камеры; extent тайлов берётся из проекции.`);
         }
         this._refreshExtents();
         this.TILE_PIXELS = 256;
@@ -574,11 +557,7 @@ export class KrbMap {
         this.sunLight.position.set(1, 2, 3);
         this.scene.add(this.sunLight);
     }
-    /**
-     * Устанавливает цвет фона сцены.
-     * Если передан options.backgroundColor при создании карты — этот
-     * вызов его перезапишет (но тема слоёв больше не будет перебивать).
-     */
+    /** Устанавливает цвет фона сцены; перезаписывает options.backgroundColor из конструктора. */
     setBackgroundColor(color) {
         if (!this.scene)
             return;

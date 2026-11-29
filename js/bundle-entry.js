@@ -1,17 +1,4 @@
-/**
- * Entry самодостаточного бандла KRB.bundle.min.js.
- *
- * Собирается build.bundle.mjs. Здесь:
- *  - регистрируются все ресурсы, вшитые esbuild'ом (sprite, img, demotiles,
- *    customCRS, epsg_defs, draco, исходники воркеров);
- *  - реэкспортируется публичный API из KRB.ts.
- *
- * Файлы ресурсов импортируются через loaders esbuild (см. build.bundle.mjs):
- *   .png/.webp/.svg → dataurl;  .json → text (затем JSON.parse);
- *   .wasm → binary (Uint8Array → ArrayBuffer);  .js (воркеры) → text.
- *
- * @module bundle-entry
- */
+/** Entry самодостаточного бандла KRB.bundle.min.js: регистрирует вшитые ресурсы и реэкспортирует API. */
 import { registerBundledAsset, registerBundledDraco, registerBundledWorkerSources, registerBundledCustomCrs, registerBundledEpsgDefsGz, } from './assets.js';
 // ── sprite (VectorTile иконки) ────────────────────────────────────────────
 import spriteJsonText from './sprite/sprite.json?text';

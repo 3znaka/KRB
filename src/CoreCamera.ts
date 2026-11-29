@@ -485,16 +485,7 @@ setMaxBounds(bounds) {
     this.maybeUpdateVisibleTiles(true);
 },
 
-/**
- * Clamp эффективного центра в maxBounds через сдвиг worldGroup.
- * Вызывается: из pan-путей (CoreInput), из animate() каждый кадр (catch-all),
- * из easeTo.
- *
- * Кэширует последнее состояние (target + worldGroup.position). Если
- * за кадр ничего не изменилось — повторная проекция не выполняется.
- * В типичной сцене (пользователь не двигает камеру) это устраняет
- * 1 unprojectToLonLat + 1 projectLonLat на каждый кадр.
- */
+/** Clamp эффективного центра в maxBounds через сдвиг worldGroup; результат кешируется между кадрами. */
 _enforceMaxBounds() {
     if (this.globe) return;
     if (!this._maxBounds) return;
@@ -578,10 +569,7 @@ _applyPadding(padding) {
     }
 },
 
-/**
- * Широта точки обзора (град) — по ней калибруется высота глобуса
- * (h·cos φ), т.к. масштаб считается в центре экрана.
- */
+/** Широта точки обзора (град), по которой калибруется высота глобуса (h·cos φ). */
 _globeSubCameraLat(): number {
     if (this.globe && this.controls?.target) {
         const g = this._globeTargetGeo(_globGeo);
@@ -599,10 +587,7 @@ _globeSubCameraLat(): number {
     return (Math.asin(s) * 180) / Math.PI;
 },
 
-/**
- * Коэффициент «включённости» поворота/pitch по зуму: 0 до z=5, 1 с z=6.
- * Промежуток — плавное выпрямление при отдалении.
- */
+/** Коэффициент включённости поворота/pitch по зуму: 0 до z=5, 1 с z=6 (плавный переход). */
 _globeTiltGate(z: number = this.continuousZoom): number {
     if (!this.globe) return 1;
     if (!(z > GLOBE_TILT_ZOOM_MIN)) return 0;
@@ -638,10 +623,7 @@ _globeTargetGeo(out: any = _globGeo): any {
     return this.surface.geodeticFromWorld(_globTmp, out);
 },
 
-/**
- * Локальный базис в точке обзора (мировые единицы):
- * up — нормаль эллипсоида, north — на север по касательной, east — на восток.
- */
+/** Локальный базис в точке обзора: up — нормаль эллипсоида, north — на север, east — на восток. */
 _globeFrame(up: any, north: any, east: any): void {
     const g = this._globeTargetGeo(_globGeo);
     this.surface.normal(g.lon, g.lat, up);
@@ -654,10 +636,7 @@ _globeFrame(up: any, north: any, east: any): void {
     east.crossVectors(north, up).normalize();
 },
 
-/**
- * Поставить камеру по состоянию глобуса: цель на поверхности, расстояние
- * dist до неё, pitch (0 = строго сверху) и bearing (0 = север сверху).
- */
+/** Ставит камеру по состоянию глобуса: дистанция dist, pitch (0 = сверху), bearing (0 = север сверху). */
 _globeApplyPose(dist: number, pitch: number, bearing: number): void {
     const tgt = this.controls?.target;
     if (!tgt || !this.camera) return;
@@ -726,10 +705,7 @@ _globeRetarget(): void {
     this.controls.target.copy(p);
 },
 
-/**
- * Обратное к _globeApplyPose: восстановить _globePitch/_globeBearing
- * из фактической геометрии камеры (после правого драга).
- */
+/** Обратное к _globeApplyPose: восстанавливает _globePitch/_globeBearing из геометрии камеры. */
 _globeSyncStateFromCamera(): void {
     const tgt = this.controls?.target;
     const cam = this.camera;
@@ -764,15 +740,7 @@ _globeSyncStateFromCamera(): void {
     this._globeBearingTarget = this._globeBearing;
 },
 
-/**
- * Раннер easeTo на глобусе: цель едет геодезически (по эллипсоиду,
- * lon/lat интерполируются), поза ставится через _globeApplyPose
- * (вертикаль — местная нормаль). Плоский _resolveCameraPlacement здесь
- * неприменим: он орбитит вокруг мировой Y и меркатор-координат.
- *
- * @param anim — { startTarget, endLon, endLat, endAlt, startZoom,
- *     endZoom, startPitch, endPitch, startBearing, endBearing, ... }
- */
+/** Раннер easeTo на глобусе: цель едет геодезически, поза через _globeApplyPose (плоский _resolveCameraPlacement здесь неприменим). */
 _globeEaseRun(anim: any): void {
     const apply = (lon: number, lat: number, alt: number,
                    zoom: number, pitch: number, bearing: number) => {
@@ -849,12 +817,7 @@ _globeEaseRun(anim: any): void {
     this._cameraAnimFrame = requestAnimationFrame(animateStep);
 },
 
-/**
- * Широта, по которой калибруется высота глобуса. Поправка cos φ — это
- * масштабный коэффициент Web Mercator (1/cos φ), поэтому применяем её
- * только к меркаторским сеткам тайлов; для остальных CRS оставляем 1,
- * чтобы не менять прежнее поведение.
- */
+/** Широта калибровки высоты глобуса: поправка cos φ применяется только к Web Mercator, для остальных CRS — 1. */
 _globeLatScale(latDeg: number): number {
     // UX: глобус держит стабильный размер при панорамировании. Раньше дистанция
     // ~ cos φ «дышала» при смене широты (и вместе с дискретными уровнями тайлов).
@@ -869,16 +832,7 @@ _globeLatScale(latDeg: number): number {
     return Math.max(1e-4, Math.cos((lat * Math.PI) / 180));
 },
 
-/**
- * Zoom-to-cursor для глобуса: поворачивает точку обзора вокруг центра
- * Земли так, чтобы точка P_before (та, что была под курсором ДО изменения
- * дистанции) снова оказалась под курсором (sx, sy).
- *
- * Поворот идёт вокруг центра Земли, поэтому локальный базис в цели
- * поворачивается вместе с ней — pitch/bearing сохраняются, «север сверху»
- * не сбивается. Итерации нужны из-за пересчёта дистанции под новую
- * широту (h·cos φ) — на каждой итерации ошибка перемеряется.
- */
+/** Zoom-to-cursor для глобуса: поворачивает точку обзора вокруг центра Земли, чтобы точка под курсором не сместилась. */
 _globeZoomToPivot(P_before: any, sx: number, sy: number, dist: number): boolean {
     const cam = this.camera;
     if (!P_before || !cam) return false;
@@ -1421,15 +1375,7 @@ applyZoomDistance() {
     if (!zoomActive) this._zoomPivotActive = false;
 },
 
-/**
- * Покадровое обновление камеры глобуса:
- *  - плавное доведение pitch/bearing (setPitch/setBearing/rotateToNorth);
- *  - постановка камеры по состоянию: цель на поверхности, дистанция по
- *    зуму и широте (h·cos φ), фактический наклон с учётом гейта;
- *  - zoom-to-cursor (доворот цели вокруг центра Земли).
- *
- * Гейт _globeTiltGate() сам «выпрямляет» поворот при отдалении ниже z=5.
- */
+/** Покадровое обновление камеры глобуса: доведение pitch/bearing, постановка позы, zoom-to-cursor. */
 _applyGlobeZoomDistance() {
     const dt = this._currentDeltaTime > 0 ? this._currentDeltaTime : 1 / 60;
     const k = Math.min(1, 10 * dt);
@@ -1472,11 +1418,7 @@ _applyGlobeZoomDistance() {
     if (!zoomActive) this._zoomPivotActive = false;
 },
 
-/**
- * Пере-целиться вдоль луча «камера → текущая цель» до поверхности.
- * Нужно после доворота камеры: её ориентация ещё «старая», поэтому
- * луч к повёрнутой цели — это и есть новый центр кадра.
- */
+/** Пере-целиться вдоль луча «камера → цель» до поверхности (после доворота камеры). */
 _globeProjectTarget(): void {
     const cam = this.camera;
     const tgt = this.controls?.target;
@@ -1490,19 +1432,7 @@ _globeProjectTarget(): void {
     if (hit) this.controls.target.copy(hit);
 },
 
-/**
- * Правая кнопка на глобусе (zoom ≥ 6): «орбитальная» камера как в плоской
- * ветке — вокруг ЦЕНТРА экрана, только теперь вертикаль в точке обзора
- * местная (нормаль эллипсоида), а не мировая Y.
- *
- *   dTheta — yaw вокруг местной вертикали (работает всегда);
- *   dPhi   — наклон в диапазоне 0…85°, как minPolarAngle/maxPolarAngle
- *            в плоском случае: на упоре наклон стоит, а yaw продолжает
- *            вращать карту — никакого переворота.
- *
- * Вращение вокруг центра (а не вокруг курсора) сохраняет дистанцию, поэтому
- * зум не «прыгает» и картинка не дёргается кадр от кадра.
- */
+/** Правая кнопка на глобусе (zoom ≥ 6): орбита вокруг центра экрана с местной вертикалью; наклон ограничен, yaw работает всегда. */
 _globeRotateAroundPivot(dxPixels: number, dyPixels: number, pivot: any): void {
     const cam = this.camera;
     const tgt = this.controls?.target;
@@ -1567,11 +1497,7 @@ peekIdealZoom(continuousZoom) {
     return Math.max(this.MIN_ZOOM, Math.min(this.MAX_ZOOM, Math.round(continuousZoom)));
 },
 
-/**
- * Переносит controls.target вдоль текущего луча взгляда на плоскость y = 0
- * и пересчитывает continuousZoom по новому расстоянию.
- * Ориентация камеры не меняется, поэтому картинка не прыгает.
- */
+/** Переносит controls.target вдоль луча взгляда на плоскость y = 0 и пересчитывает continuousZoom; ориентация не меняется. */
 _retargetToGround(): boolean {
     const cam = this.camera.position;
     const dir = this._tempDir.subVectors(this.controls.target, cam);

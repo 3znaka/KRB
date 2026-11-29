@@ -8,10 +8,10 @@ export interface DiagramData {
 
 // ── Scale semantics ──────────────────────────────────────────────
 
-/** Как пиксельный размер типа связан со значением. */
+/** Связь пиксельного размера со значением. */
 export type ScaleKind = 'linear' | 'area' | 'volume' | 'discrete';
 
-/** Готовый кружок-монетка одного номинала. */
+/** Кружок-монетка одного номинала. */
 export interface CoinSpec {
     value: number;       // номинал (ед.)
     radius: number;      // радиус в CSS px при текущем unitPx
@@ -20,7 +20,7 @@ export interface CoinSpec {
     html: string;        // готовый <img> для шаблона
 }
 
-/** Всё, что нужно легенде для описания масштаба. */
+/** Данные масштаба для легенды. */
 export interface DiagramScaleInfo {
     kind: ScaleKind;
     unitLabel: string;
@@ -151,11 +151,7 @@ function formatSci(n: number): string {
     return `${mStr}·10${toSuperscript(String(e))}`;
 }
 
-/**
- * Человекочитаемая запись числа для легенды.
- *   ≥ 0.001  → обычная запись (0.01, 0.001, 0.0015)
- *   < 0.001  → степень (10⁻⁴, 5·10⁻⁴, 2.5·10⁻⁵)
- */
+/** Запись числа для легенды: ≥ 0.001 обычно, меньше — степенью (10⁻⁴). */
 export function formatScaleValue(n: number): string {
     if (!isFinite(n) || n === 0) return '—';
     const abs = Math.abs(n);
@@ -195,7 +191,7 @@ export function valuePerPxFromUnitPx(kind: ScaleKind, unitPx: number): number {
 
 const _coinCache = new Map<string, string>();
 
-/** Кружок-монетка заданного радиуса (CSS px) как PNG data URL. */
+/** Кружок заданного радиуса (CSS px) как PNG data URL. */
 export function makeCoinDataUrl(radius: number, color: string): string {
     if (typeof document === 'undefined') return '';
     const key = `${Math.round(radius * 10)}_${color}`;
@@ -221,7 +217,7 @@ export function makeCoinDataUrl(radius: number, color: string): string {
     return url;
 }
 
-/** Готовит CoinSpec: радиус, диаметр, dataURL, готовый HTML. */
+/** Готовит CoinSpec: радиус, диаметр, dataURL, HTML. */
 export function buildCoinSpec(value: number, unitPx: number, color = '#95a5a6'): CoinSpec {
     const radius = Math.sqrt(value) * unitPx;
     const diameter = radius * 2;

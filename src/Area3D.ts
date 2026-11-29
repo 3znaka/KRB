@@ -40,6 +40,9 @@ export interface Area3DOptions {
     primitiveType?: PrimitiveType;
     size?: SizeSpec | null;
     fit?: Area3DFit;
+    /** Поворот в четвертях оборота (0..3). */
+    turns?: number;
+    /** @deprecated Используйте `turns`. */
     rotate?: number;
     altitude?: number;
     altitudeMode?: AltitudeMode;
@@ -168,7 +171,7 @@ this._userData = options.userData ?? {};
         this._primitiveType = options.primitiveType ?? 'box';
         this._size = options.size ?? null;
         this._fit = options.fit ?? 'stretch';
-        this._rotate = options.rotate ?? 0;
+        this._rotate = options.turns ?? options.rotate ?? 0;
         this._altitude = options.altitude ?? 0;
         this._altitudeMode = options.altitudeMode ?? 'clampToGround';
         this._anchor = options.anchor ?? [0.5, 0, 0.5];
@@ -816,6 +819,36 @@ this._normalizedOuter = null;
     }
 
     getRotate(): number { return this._rotate; }
+
+    /** Канонический алиас `setRotate`. Четверти оборота (0..3). */
+    setTurns(turns: number): this { return this.setRotate(turns); }
+    getTurns(): number { return this.getRotate(); }
+
+    setPrimitiveType(type: PrimitiveType): this {
+        this._primitiveType = type;
+        if (this._object3D && !this._modelUrl) {
+            this._applyModelTransform();
+        }
+        return this;
+    }
+
+    getPrimitiveType(): PrimitiveType { return this._primitiveType; }
+
+    setModelUrl(url: string | null): this {
+        this._modelUrl = url ?? null;
+        // Сбрасываем кэш, иначе _loadModel вернёт предыдущий промис.
+        this._modelPromise = null;
+        this._isModelLoading = false;
+        if (this._modelUrl && this._object3D) {
+            this._isModelLoading = true;
+            this._loadModel();
+        } else if (this._object3D) {
+            this._applyModelTransform();
+        }
+        return this;
+    }
+
+    getModelUrl(): string | null { return this._modelUrl; }
 
     setAnchor(anchor: Anchor): this {
         this._anchor = [anchor[0], anchor[1], anchor[2]];

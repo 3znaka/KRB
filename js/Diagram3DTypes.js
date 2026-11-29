@@ -4,10 +4,7 @@ const PALETTE_3D = [
     '#3498db', '#e74c3c', '#2ecc71', '#f39c12',
     '#9b59b6', '#1abc9c', '#e67e22', '#34495e',
 ];
-/**
- * Создаёт геометрию, вписанную в bbox `(w, h, d)` и «стоящую» на y=0
- * (нижняя точка — на земле, независимо от primitive).
- */
+/** Геометрия в bbox (w, h, d), стоящая на y=0. */
 function makeDiagramGeometry(primitive, w, h, d) {
     let geom;
     switch (primitive) {

@@ -5,9 +5,9 @@ export const LINE_ALIASES = {
     'stroke-width': 'width', 'stroke-opacity': 'opacity',
 };
 export const POLYGON_ALIASES = {
-    fill: 'fillColor', 'fill-color': 'fillColor', 'fill-opacity': 'fillOpacity',
-    stroke: 'strokeColor', 'stroke-color': 'strokeColor',
-    'stroke-width': 'strokeWidth', 'stroke-opacity': 'strokeOpacity',
+    fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke',
+    'stroke-width': 'width', 'stroke-opacity': 'strokeOpacity',
 };
 export const AREA3D_ALIASES = { model: 'modelUrl' };
 export const VECTOR_ALIASES = {

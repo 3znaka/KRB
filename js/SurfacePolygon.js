@@ -1,6 +1,6 @@
 // @ts-nocheck
 /**
- * SurfacePolygon — полигон, "натянутый" на рельеф.
+ * Полигон, натянутый на рельеф.
  * @module SurfacePolygon
  */
 import { THREE } from './js_TP/tpb.js';
@@ -27,11 +27,7 @@ export class SurfacePolygon extends SpatialObject {
     _callback = null;
     _disposeCallback = null;
     _unregisterInteraction = null;
-    /**
-     * Кэш колец, спроецированных в worldGroup-local XZ
-     * (тот же space, что и `map.project()`). Инвалидируется при
-     * смене колец/CRS/teardown; переживает движение камеры.
-     */
+    /** Кэш колец в worldGroup-local XZ; сбрасывается при смене колец/CRS/teardown. */
     _projectedRingsCache = null;
     constructor(options) {
         super();
@@ -42,11 +38,11 @@ export class SurfacePolygon extends SpatialObject {
         this._userData = options.userData ?? {};
         this._rings = options.rings;
         this._crsCode = options.crs ?? null;
-        this._fillColor = options.fillColor ?? '#ff0000';
+        this._fillColor = options.fill ?? options.fillColor ?? '#ff0000';
         this._fillOpacity = options.fillOpacity ?? 0.6;
-        this._strokeColor = options.strokeColor ?? '#000000';
-        this._strokeWidth = options.strokeWidth ?? 1;
-        this._offsetY = options.offsetY ?? 0.2;
+        this._strokeColor = options.stroke ?? options.strokeColor ?? '#000000';
+        this._strokeWidth = options.width ?? options.strokeWidth ?? 1;
+        this._offsetY = options.offset ?? options.offsetY ?? 0.2;
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
         this._tooltipText = options.tooltip ?? '';
@@ -203,6 +199,15 @@ export class SurfacePolygon extends SpatialObject {
         return this;
     }
     getOffsetY() { return this._offsetY; }
+    /** Канонические алиасы (см. правила именования). */
+    setFill(color) { return this.setFillColor(color); }
+    getFill() { return this.getFillColor(); }
+    setStroke(color) { return this.setStrokeColor(color); }
+    getStroke() { return this.getStrokeColor(); }
+    setWidth(width) { return this.setStrokeWidth(width); }
+    getWidth() { return this.getStrokeWidth(); }
+    setOffset(offset) { return this.setOffsetY(offset); }
+    getOffset() { return this.getOffsetY(); }
     // =================================================================
     // Геометрия
     // =================================================================
@@ -451,11 +456,7 @@ export class SurfacePolygon extends SpatialObject {
     // =================================================================
     // Point-in-polygon (raycast filter)
     // =================================================================
-    /**
-     * Кольца, спроецированные в worldGroup-local XZ
-     * (`map.project(pt, crs) → [x, z]`). Стабильны при движении камеры,
-     * кэшируются до `setRings` / смены CRS / teardown.
-     */
+    /** Кольца в worldGroup-local XZ (кэш до setRings / смены CRS / teardown). */
     _getProjectedRings() {
         if (this._projectedRingsCache)
             return this._projectedRingsCache;
@@ -468,10 +469,7 @@ export class SurfacePolygon extends SpatialObject {
         }));
         return this._projectedRingsCache;
     }
-    /**
-     * Even-odd point-in-polygon с поддержкой дырок:
-     * точка внутри внешнего кольца и вне всех внутренних.
-     */
+    /** Even-odd point-in-polygon с учётом дыр. */
     _pointInProjectedPolygon(px, pz, rings) {
         if (!rings.length)
             return false;

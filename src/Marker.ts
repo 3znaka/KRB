@@ -1,12 +1,4 @@
-/**
- * Marker — маркер на карте. Иконка рендерится через TextManager.
- *
- * Позиция принимает `[x, y]` или `[x, y, altitude]`: третья координата
- * складывается с базовым `altitude` (по аналогии с Polyline/Polygon,
- * где высота узла — отдельная добавка к высоте поверхности).
- *
- * @module marker
- */
+/** Marker — маркер на карте; иконка рендерится через TextManager. */
 
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
@@ -37,8 +29,14 @@ export interface MarkerOptions {
     /** `[x, y]` или `[x, y, altitude]` в СК `crs` (по умолчанию — WGS84). */
     position: MarkerPosition;
     crs?: string;
+    /** Размер иконки в пикселях. */
+    size?: IconSize;
+    /** @deprecated Используйте `size`. */
     iconSize?: IconSize;
     anchor?: Anchor;
+    /** Поворот в градусах. */
+    rotate?: number;
+    /** @deprecated Используйте `rotate`. */
     rotation?: number;
     minZoom?: number;
     maxZoom?: number;
@@ -167,9 +165,9 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         this._lat = pos.lonLat[1];
     }
 
-        this._iconSize = options.iconSize ?? [16, 16];
+        this._iconSize = options.size ?? options.iconSize ?? [16, 16];
         this._anchor = options.anchor ?? [0.5, 1.0];
-        this._rotation = options.rotation ?? 0;
+        this._rotation = options.rotate ?? options.rotation ?? 0;
         this._iconPriority = options.iconPriority ?? null;
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
@@ -263,10 +261,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     // Позиция / CRS / bounds
     // =================================================================
 
-    /**
-     * Устанавливает позицию. Принимает `[x, y]` (высота узла сохранится)
-     * или `[x, y, altitude]` (высота узла обновится).
-     */
+    /** Устанавливает позицию `[x, y]` или `[x, y, altitude]` (высота узла обновится). */
     setLonLat(lonLat: MarkerPosition): this {
         if (!lonLat || lonLat.length < 2) return this;
         const crs = this._resolveCrs() ?? Projections.get('EPSG:4326');
@@ -355,6 +350,14 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return [this._anchor[0], this._anchor[1]];
     }
 
+    /** Канонический алиас `setIconSize`. Размер в пикселях. */
+    setSize(size: IconSize): this { return this.setIconSize(size); }
+    getSize(): IconSize { return this.getIconSize(); }
+
+    /** Канонический алиас `setRotation`. Поворот в градусах. */
+    setRotate(degrees: number): this { return this.setRotation(degrees); }
+    getRotate(): number { return this.getRotation(); }
+
     setRotation(degrees: number): this {
         this._rotation = Number.isFinite(degrees) ? degrees : 0;
         this._refreshLabel(true);
@@ -363,6 +366,37 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
 
     getRotation(): number {
         return this._rotation;
+    }
+
+    setTitleStyle(style: Record<string, string | number>): this {
+        this._titleStyle = style ?? {};
+        this._refreshTextLabel();
+        return this;
+    }
+
+    getTitleStyle(): Record<string, string | number> {
+        return { ...this._titleStyle };
+    }
+
+    setTitleAlign(align: TitleAlign): this {
+        this._titleAlign = align;
+        this._refreshTextLabel();
+        return this;
+    }
+
+    getTitleAlign(): TitleAlign {
+        return this._titleAlign;
+    }
+
+    setTitleOffset(offset: Anchor | null): this {
+        this._userTitleOffset = offset ? [...offset] : null;
+        this._resolveTitleOffset();
+        this._refreshTextLabel();
+        return this;
+    }
+
+    getTitleOffset(): [number, number] {
+        return this._titleOffset as [number, number];
     }
 
     getIconPriority(): number {
@@ -428,14 +462,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return 'bottom';
     }
 
-    /**
-     * Точка привязки тултипа — ВЕРХНИЙ край видимой иконки маркера.
-     *
-     * `getScreenPosition()` отдаёт точку геопривязки (она совпадает с
-     * anchor-точкой иконки, т.е. с её низом при anchor [0.5, 1]). Хвостик
-     * тултипа должен указывать на верх иконки, поэтому смещаем точку на
-     * высоту иконки относительно anchor.
-     */
+    /** Точка привязки тултипа — верхний край иконки (смещение от anchor на высоту иконки). */
     getPopupAnchor(): { x: number; y: number } | null {
         const base = this.getScreenPosition();
         if (!base) return null;

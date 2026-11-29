@@ -6,9 +6,7 @@ import { THREE, Line2, LineMaterial, LineSegmentsGeometry } from './js_TP/tpb.js
 import { parseSxf } from './sxf/sxfParser.js';
 import { parseRsc } from './sxf/rscParser.js';
 import { rasterizePanoSymbol, rasterizeVectorSymbol, SYMBOL_PX_PER_MM } from './sxf/symbolRaster.js';
-/**
- * Пикселей экрана на единицу Панорамы для DOM-значков: 1 ед. Панорамы = 1 px на экране (задано явно).
- */
+/** Пикселей экрана на единицу Панорамы для DOM-значков (1 ед. = 1 px). */
 const PANO_PX_PER_UNIT = 1;
 import { hatchTile } from './sxf/hatchPattern.js';
 /** Перевод размера из микронов в пиксели экрана (тот же коэффициент, что для знаков). */
@@ -82,11 +80,7 @@ function resolveSxfTheme(theme) {
     }
     return theme;
 }
-/**
- * CRS листа по паспорту: для СК‑42 (coordSystem = 1, проекция Гаусса–Крюгера = 1)
- * номер зоны берётся из целой части Y (зона·1e6 + ложный восток 500000 + …).
- * Возвращает код EPSG (например 'EPSG:28407') либо null.
- */
+/** CRS листа по паспорту (СК‑42 или ГСК‑2011); возвращает код EPSG либо null. */
 export function sheetCrsFromPassport(doc) {
     const p = doc.passport;
     const y = p.cornersXY[0]?.y ?? 0;
@@ -242,11 +236,7 @@ export class Sxf {
     _vectorMeshes = [];
     /** Текстуры знаков по classCode (растр — один раз на класс). */
     _symbolTex = new Map();
-    /**
-     * Габарит знака (мкм) для векторного объекта по индексу. Берётся по фрагментам знака
-     * (Таблица 34, примечание 6: наибольшее удаление точек от точки отсчёта), а не из поля
-     * maxGabarit: в классификаторе оно для ряда знаков несопоставимо с фрагментами (например, 71211200).
-     */
+    /** Габарит векторного знака (мкм) по фрагментам знака (не по полю maxGabarit). */
     _vectorGabarit(i) {
         const code = this._vectors[i]?.classCode;
         const sym = this.classifier?.vectorByCode.get(code)?.style?.symbol;
@@ -400,11 +390,7 @@ export class Sxf {
     // ------------------------------------------------------------------
     // Преобразование: аффин по углам листа (через map.project)
     // ------------------------------------------------------------------
-    /**
-     * Аффинное преобразование «точка листа → мир карты». В SXF X = север, Y = восток;
-     * проекции принимают [восток, север]. Коэффициенты находим по трём углам листа
-     * (SW, NW, SE), четвёртый угол (NE) служит проверкой.
-     */
+    /** Аффинное преобразование «точка листа → мир карты» по трём углам листа (SW, NW, SE). */
     _sheetTransform(doc) {
         const map = this._map;
         const crs = this._sheetCrs;
@@ -575,7 +561,7 @@ export class Sxf {
             return;
         this._applyResult(result);
     }
-    /** Порционная постройка: батчи и POI создаются частями по кадрам, без блокировки рендера. */
+    /** Порционная постройка батчей и POI по кадрам. */
     _applyResult(res) {
         const group = new THREE.Group();
         group.renderOrder = this._rootGroup.renderOrder;
@@ -592,15 +578,7 @@ export class Sxf {
             this._addPoiChunked(res.points);
         });
     }
-    /**
-     * Векторные знаки (149): внемасштабные, со своим направлением. Сохраняем весь список,
-     * в textManager попадают выбранные бюджетом (как POI). Размер и направление — из классификатора.
-     */
-    /**
-     * Векторные знаки — меши в сцене (группа слоя): плоскость с текстурой знака, без DOM.
-     * Размер в мировых единицах — по масштабу листа (мкм бумаги × знаменатель), поэтому меняется
-     * вместе с картой. Поворот — по направлению метрики в плоскости листа.
-     */
+    /** Векторные знаки (149) — плоскости с текстурой знака в группе слоя, без DOM. */
     _addVectorSymbols(items, group) {
         this._releaseVectors();
         this._vectors = this.poiEnabled ? items : [];
@@ -642,12 +620,7 @@ export class Sxf {
         this._symbolTex.set(classCode, tex);
         return tex;
     }
-    /**
-     * Масштаб мешей в единицах сцены. Абсолютный размер задан эталоном, подтверждённым визуально:
-     * домик (габарит REF_GABARIT_MKM) при scale = VECTOR_REF_SCALE. Остальные знаки — той же
-     * пропорцией по своему габариту из классификатора. Пересчёт не нужен: меши в сцене, зум
-     * на размер не влияет.
-     */
+    /** Масштаб мешей векторных знаков в единицах сцены (по габариту из классификатора). */
     _applyVectorScale() {
         const denom = this.document?.passport.scaleDenominator || 25000;
         const unitsPerM = this._worldUnitsPerMeter();
@@ -658,10 +631,7 @@ export class Sxf {
             m.scale.set(s, s, 1);
         }
     }
-    /**
-     * Единиц сцены на метр местности: длина стороны листа в ед. сцены / длина в метрах по паспорту.
-     * Подтверждено замером: 16570 ед. при 9278 м.
-     */
+    /** Единиц сцены на метр местности (по стороне листа). */
     _worldUnitsPerMeter() {
         const doc = this.document;
         const t = doc ? this._sheetTransform(doc) : null;
@@ -826,13 +796,7 @@ export class Sxf {
         this._lastSyncCam = { x: NaN, z: NaN, wx: NaN, wz: NaN, zoom: NaN };
         this._syncPoiBudget(true);
     }
-    /**
-     * Бюджет подписей по принципу VectorTile (без тайлов):
-     *  1) кандидаты — POI в экране с буфером POI_CULL_MARGIN_PX;
-     *  2) сортировка по расстоянию до центра экрана;
-     *  3) не больше POI_MAX_PER_CELL в экранной ячейке и POI_MAX_LABELS всего;
-     *  4) в textManager — только выбранные, остальные снимаются.
-     */
+    /** Бюджет подписей POI: кандидаты в экране, по близости к центру, лимиты на ячейку и всего. */
     _syncPoiBudget(force = false) {
         const map = this._map;
         const tm = map?.textManager;

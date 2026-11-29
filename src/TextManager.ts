@@ -55,17 +55,7 @@ export interface CharLayout {
     angle: number;
 }
 
-/**
- * Контракт между TextManager и источником подписи (Marker, VectorTileLayer
- * и т.п.).
- *
- * Обязательны только `getText`, `getTextStyle`, `getTextZoomBounds`,
- * `isVisible` и `getLabelType` — их код вызывает без `?.`. Остальное
- * опционально и проверяется на месте.
- *
- * Методы группы `line-*` нужны только источникам с
- * `getLabelType() === 'line' | 'line-curved'`.
- */
+/** Контракт источника подписи для TextManager; обязательны getText, getTextStyle, getTextZoomBounds, isVisible, getLabelType. */
 export interface LabelSource {
     // ── обязательные ──
     getText(): string;
@@ -135,12 +125,7 @@ _iconAnchorY: number | null;
     _cachedText: string;
     _cachedStyle: Record<string, string | number>;
     _chosenAnchor: VariableAnchor | null;
-    /**
-     * Кэш последней валидной экранной позиции. Заполняется в
-     * `_updateVisibility`; используется `_getLabelCorners`, чтобы не
-     * вызывать `getScreenPosition()` несколько раз для одного кадра
-     * (например, при переборе variableAnchor-ов).
-     */
+    /** Кэш экранной позиции за кадр (заполняется в _updateVisibility). */
     screenPos?: LabelScreenPoint | null;
     /** Кэш грубого экранного контура полигона на время одного layout-прохода. */
     _fitRings?: LabelScreenPoint[][] | null;
@@ -353,10 +338,7 @@ export class TextManager {
         return null;
     }
 
-    /**
-     * Превращает `haloColor` / `haloWidth` / `haloBlur` из titleStyle в
-     * CSS `text-shadow`. Явный `textShadow` в стиле имеет приоритет.
-     */
+    /** Преобразует haloColor/haloWidth/haloBlur в CSS text-shadow; явный textShadow приоритетнее. */
     _applyHalo(style: Record<string, string | number>, el: HTMLElement): void {
         if (style.textShadow !== undefined) return;
 
@@ -1054,19 +1036,7 @@ if (!anchorOverride
         return corners;
     }
 
-    /**
-     * Помещается ли подпись полигона целиком в его видимую часть.
-     *
-     * Проверяются центр плашки и середины её сторон: подпись видна, если они
-     * все лежат внутри экранного контура полигона. Углы не проверяются
-     * намеренно — из-за скруглений и трекинга реальная плашка чуть шире
-     * расчётной рамки, и требование «все 4 угла» прятало почти все подписи.
-     * Если и центр, и середины сторон внутри — подпись визуально «лежит»
-     * на своём регионе.
-     *
-     * Отключается флагом `titleAllowOverflow: true` у полигона.
-     * Для не-полигональных подписей (точки, линии) всегда `true`.
-     */
+    /** Помещается ли подпись полигона в его экранный контур (центр и середины сторон внутри); отключается titleAllowOverflow. */
     _fitsInsidePolygon(label: Label, corners: LabelScreenPoint[]): boolean {
         const src = label.source as any;
         if (typeof src.getLabelType !== 'function' || src.getLabelType() !== 'polygon') return true;

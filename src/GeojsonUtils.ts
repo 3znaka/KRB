@@ -1,7 +1,4 @@
-/**
- * GeojsonUtils.ts — типы, константы и чистые вспомогательные функции
- * для Geojson.ts и миксинов GeojsonPoints/Shapes/Vectors.
- */
+/** Типы, константы и чистые хелперы для Geojson.ts и его миксинов. */
 import type { MarkerOptions, IconSize } from './Marker.js';
 import type { Marker3DOptions, Vec3, SizeSpec, PrimitiveType } from './Marker3D.js';
 import type { Area3DOptions, Area3DFit } from './Area3D.js';
@@ -78,7 +75,11 @@ export interface Diagram3DLayerConfig {
     barDepthM?: number;
     gapM?: number;
     colorMap?: Record<string, ColorMapValue>;
+    stroke?: string | number;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string | number;
+    widthM?: number;
+    /** @deprecated Используйте `widthM`. */
     strokeWidthM?: number;
     minZoom?: number;
     maxZoom?: number;
@@ -101,7 +102,11 @@ export interface DiagramLayerConfig {
     barWidth?: number;
     gap?: number;
     padding?: number;
+    stroke?: string;
+    /** @deprecated Используйте `stroke`. */
     strokeColor?: string;
+    width?: number;
+    /** @deprecated Используйте `width`. */
     strokeWidth?: number;
     segmentSizes?: number[];
     labelField?: string;
@@ -150,9 +155,9 @@ export const LINE_ALIASES: Record<string, string> = {
     'stroke-width': 'width', 'stroke-opacity': 'opacity',
 };
 export const POLYGON_ALIASES: Record<string, string> = {
-    fill: 'fillColor', 'fill-color': 'fillColor', 'fill-opacity': 'fillOpacity',
-    stroke: 'strokeColor', 'stroke-color': 'strokeColor',
-    'stroke-width': 'strokeWidth', 'stroke-opacity': 'strokeOpacity',
+    fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke',
+    'stroke-width': 'width', 'stroke-opacity': 'strokeOpacity',
 };
 export const AREA3D_ALIASES: Record<string, string> = { model: 'modelUrl' };
 export const VECTOR_ALIASES: Record<string, string> = {
@@ -490,10 +495,21 @@ export interface GeoJSONLayerOptions {
     defaultVectorSimplifyTolerance?: number;
     defaultVectorSimplifyZoomBucket?: number;
 
+    /** Заливка полигонов по умолчанию (цвет с альфой). */
+    defaultFill?: string | number;
+    /** @deprecated Используйте `defaultFill`. */
     defaultFillColor?: string | number;
+    /** @deprecated Альфа задаётся в `defaultFill`. */
     defaultFillOpacity?: number;
+    /** Обводка полигонов по умолчанию. */
+    defaultStroke?: string | number;
+    /** @deprecated Используйте `defaultStroke`. */
     defaultStrokeColor?: string | number;
+    /** Толщина обводки по умолчанию. */
+    defaultWidth?: number;
+    /** @deprecated Используйте `defaultWidth`. */
     defaultStrokeWidth?: number;
+    /** @deprecated Альфа задаётся в `defaultStroke`. */
     defaultStrokeOpacity?: number;
     defaultPolygonAltitudeMode?: 'clampToGround' | 'absolute';
     defaultPolygonAltitude?: number;
@@ -513,6 +529,9 @@ export interface GeoJSONLayerOptions {
     defaultPolygon3DAltitude?: number;
     defaultPolygon3DAltitudeMode?: 'clampToGround' | 'absolute';
     defaultPolygon3DFit?: Area3DFit;
+    /** Поворот 3D-полигонов по умолчанию, четверти оборота (0..3). */
+    defaultPolygon3DTurns?: number;
+    /** @deprecated Используйте `defaultPolygon3DTurns`. */
     defaultPolygon3DRotate?: number;
     defaultPolygon3DModelUrl?: string | null;
     defaultPolygon3DDepthTest?: boolean;

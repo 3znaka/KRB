@@ -1,6 +1,4 @@
-/**
- * GeojsonPoints.ts — точки: Marker, Marker3D, точечные диаграммы.
- */
+/** Точки GeoJSONLayer: Marker, Marker3D и точечные диаграммы. */
 import { Marker, type MarkerOptions, type MarkerPosition, type LonLat } from './Marker.js';
 import { Marker3D, type Marker3DOptions, type Marker3DPosition } from './Marker3D.js';
 import { Diagram } from './Diagram.js';

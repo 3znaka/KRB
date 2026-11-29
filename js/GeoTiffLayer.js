@@ -26,19 +26,8 @@ function normalizeMode(mode) {
 /** @private */ const DEFAULT_POLYGON_OFFSET = -4;
 /** @private */ const TILE_TEXTURE_CACHE_MAX = 200;
 /**
- * Слой GeoTIFF-растра.
- *
- * В режиме `asElevation: true` и `mergeIntoTiles: true` (по умолчанию)
- * собственный меш **не строится**: растр инжектится как overlay-текстура
- * в материал тайлов (см. `TileManager.loadTile` → `setMeshOverlay`).
- * Это устраняет z-fighting с поверхностью тайлов, т.к. поверхность одна.
- *
- * Прозрачность и noData пробрасываются через альфу overlay-текстуры
- * (`mix(tileColor, rampColor, ramp.a * opacity)`), так что тайлы под
- * полупрозрачным GeoTIFF остаются видны.
- *
- * Если `mergeIntoTiles: false` (или `asElevation` выключен) — работает
- * классический режим с отдельным мешем (как раньше).
+ * Слой GeoTIFF-растра. При asElevation + mergeIntoTiles (по умолчанию) меш не строится:
+ * растр подмешивается в материал тайлов (без z-fighting); иначе — отдельный меш.
  */
 export class GeoTiffLayer extends SpatialObject {
     constructor(options = {}) {
@@ -567,11 +556,7 @@ export class GeoTiffLayer extends SpatialObject {
         }
         return this;
     }
-    /**
-     * Задаёт число сегментов сетки для искривления рёбер GeoTIFF
-     * в деформированных проекциях. Больше — плавнее край, дороже геометрия.
-     * `null` — авто (по span в градусах: ~1 сегмент на 3°, 8..64).
-     */
+    /** Число сегментов сетки для искривления рёбер в деформированных проекциях (null — авто). */
     setWarpSegments(v) {
         const next = v === null ? null
             : (Number.isFinite(v) && v >= 1 ? Math.floor(v) : this._warpSegments);
@@ -619,11 +604,7 @@ export class GeoTiffLayer extends SpatialObject {
             return null;
         return this.getValueAtLonLat(lonLat[0], lonLat[1]);
     }
-    /**
-     * Pick по событию. В merge-режиме собственного меша нет — возвращает
-     * null. Для получения значения в этом режиме используйте
-     * `map.on('click', e => layer.getValueAtWorld(e.worldX, e.worldZ, map))`.
-     */
+    /** Pick по событию; в merge-режиме меша нет и возвращается null (используйте getValueAtWorld). */
     pick(event) {
         if (!this._mesh || !this._map)
             return null;
@@ -749,10 +730,7 @@ export class GeoTiffLayer extends SpatialObject {
         if (this._dotsObject && !this._dotsObject._map)
             this._dotsObject.addTo(map);
     }
-    /**
-     * Точечный способ: строит точки по значениям растра (DotsBuilder) и отдаёт их
-     * PointCloud. Точки лежат в CRS растра; PointCloud переводит их в карту сам.
-     */
+    /** Точечный способ: точки по значениям растра (DotsBuilder) → PointCloud. */
     _buildDotsCloud(data, width, height, noData) {
         if (!this._dotParams || !(this._dotParams.weight > 0)) {
             console.warn('GeoTiffLayer: mode "dots" требует dotParams.weight > 0');
@@ -933,10 +911,7 @@ export class GeoTiffLayer extends SpatialObject {
     _dotsOnly() {
         return this._mode.includes('dots') && !this._mode.includes('color') && !this._mode.includes('elevation');
     }
-    /**
-     * Глобус: видна ли хотя бы одна точка растра (углы, середины сторон, центр).
-     * Сэмплы — в мировых координатах (worldGroup + локальные вершины группы).
-     */
+    /** Глобус: видна ли хотя бы одна точка растра (углы, середины сторон, центр). */
     _anyPointVisibleOnGlobe(map) {
         const wg = map.worldGroup.position;
         // _worldPositions — точки эллипсоида в координатах worldGroup

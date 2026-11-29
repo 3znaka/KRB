@@ -61,11 +61,7 @@ function formatSci(n) {
     const mStr = mRounded.toFixed(1).replace(/\.0$/, '');
     return `${mStr}·10${toSuperscript(String(e))}`;
 }
-/**
- * Человекочитаемая запись числа для легенды.
- *   ≥ 0.001  → обычная запись (0.01, 0.001, 0.0015)
- *   < 0.001  → степень (10⁻⁴, 5·10⁻⁴, 2.5·10⁻⁵)
- */
+/** Запись числа для легенды: ≥ 0.001 обычно, меньше — степенью (10⁻⁴). */
 export function formatScaleValue(n) {
     if (!isFinite(n) || n === 0)
         return '—';
@@ -111,7 +107,7 @@ export function valuePerPxFromUnitPx(kind, unitPx) {
     }
 }
 const _coinCache = new Map();
-/** Кружок-монетка заданного радиуса (CSS px) как PNG data URL. */
+/** Кружок заданного радиуса (CSS px) как PNG data URL. */
 export function makeCoinDataUrl(radius, color) {
     if (typeof document === 'undefined')
         return '';
@@ -141,7 +137,7 @@ export function makeCoinDataUrl(radius, color) {
     _coinCache.set(key, url);
     return url;
 }
-/** Готовит CoinSpec: радиус, диаметр, dataURL, готовый HTML. */
+/** Готовит CoinSpec: радиус, диаметр, dataURL, HTML. */
 export function buildCoinSpec(value, unitPx, color = '#95a5a6') {
     const radius = Math.sqrt(value) * unitPx;
     const diameter = radius * 2;

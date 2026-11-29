@@ -16,16 +16,16 @@ export class View {
         if (!options)
             throw new Error('View: options object is required');
         if (!options.centerLonLat && !options.center) {
-            throw new Error('View: options.center или options.centerLonLat обязательны');
+            throw new Error('View: options.center обязателен (или устаревший centerLonLat)');
         }
         if (options.centerLonLat && options.center) {
-            console.warn('View: одновременно заданы centerLonLat и center — приоритет centerLonLat.');
+            console.warn('View: одновременно заданы center и centerLonLat — приоритет centerLonLat (устаревший, сохранён для совместимости).');
         }
         if (options.crs && options.projection && options.crs !== options.projection) {
             console.warn(`View: заданы и crs='${options.crs}', и projection='${options.projection}'; использую crs.`);
         }
-        this.centerLonLat = options.centerLonLat ? options.centerLonLat.slice() : null;
         this.center = options.center ? options.center.slice() : null;
+        this.centerLonLat = options.centerLonLat ? options.centerLonLat.slice() : null;
         this.projection = options.crs ?? options.projection ?? 'EPSG:3857';
         this.zoom = options.zoom;
         this.minZoom = options.minZoom ?? DEFAULTS.MIN_ZOOM;

@@ -570,6 +570,8 @@ export class Polygon extends SpatialObject {
     _invalidateBatch() {
         if (!this._batch)
             return;
+        // Геометрия изменилась: прогретые данные для батча больше не годятся.
+        this._batchDataPrepared = false;
         const batcher = this._layer?._polygonBatcher;
         if (batcher && typeof batcher.markDirty === 'function')
             batcher.markDirty();
@@ -822,6 +824,7 @@ export class Polygon extends SpatialObject {
         if (!this._map)
             return;
         this._pendingRebuild = false;
+        this._batchDataPrepared = false;
         this._disposeMeshes();
         this._worldCoords.length = 0;
         this._contourVertexCount = 0;

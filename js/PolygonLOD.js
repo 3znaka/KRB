@@ -340,6 +340,7 @@ export const PolygonLODMixin = {
             // батча (отложенной, см. PolygonBatcher.update) — без синхронной
             // триангуляции на каждый полигон при каждом переходе бакета.
             this._batchGeometryDirty = true;
+            this._batchDataPrepared = false;
             this._invalidateBatch();
             return;
         }

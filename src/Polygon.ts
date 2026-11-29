@@ -618,6 +618,8 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
 
     _invalidateBatch(): void {
         if (!this._batch) return;
+        // Геометрия изменилась: прогретые данные для батча больше не годятся.
+        (this as any)._batchDataPrepared = false;
         const batcher = (this._layer as any)?._polygonBatcher;
         if (batcher && typeof batcher.markDirty === 'function') batcher.markDirty();
     }
@@ -868,6 +870,7 @@ override getGeoJSONProperties(): Record<string, any> {
     _rebuildGeometry(): void {
         if (!this._map) return;
         this._pendingRebuild = false;
+        (this as any)._batchDataPrepared = false;
         this._disposeMeshes();
 
         this._worldCoords.length = 0;

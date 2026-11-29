@@ -859,15 +859,22 @@ export class PolygonBatcher {
             }
         }
 
-        // Старые батчи, которые не переиспользуем, — освобождаем.
+        // Старые батчи, которые не переиспользуем, НЕ удаляем сразу: они остаются
+        // на сцене, пока не построены новые. Иначе полигоны пропадают на время
+        // сборки. Освобождаем их в _pumpRebuild, когда очередь пуста.
         const kept = new Set<BatchedGroup>(reuse.values());
         for (const batch of this._batches.values()) {
-            if (!kept.has(batch)) batch.dispose();
+            if (!kept.has(batch) && !this._pendingDispose.includes(batch)) this._pendingDispose.push(batch);
         }
 
         const oldPolygons = new Set<Batchable>(this._polygonToBatch.keys());
-        this._batches = reuse;
-        this._polygonToBatch.clear();
+        // Старые батчи остаются в _batches (и на сцене) до построения новых:
+        // полигоны не должны пропадать во время сборки. Переиспользуемые батчи
+        // уже корректны — привязываем их полигоны; остальные перепривяжутся
+        // при построении в _pumpRebuild.
+        const keepMap = new Map<string, BatchedGroup>(this._batches);
+        for (const [key, batch] of reuse) keepMap.set(key, batch);
+        this._batches = keepMap;
         for (const batch of reuse.values()) {
             for (const p of batch.polygons) this._polygonToBatch.set(p, batch);
         }
@@ -883,9 +890,30 @@ export class PolygonBatcher {
         this._pumpRebuild(performance.now());
     }
 
+    /**
+     * Прогревает тяжёлую геометрию полигонов (триангуляция/субдивизия) по
+     * бюджету времени кадра. Результат остаётся в полигоне, поэтому последующий
+     * build() получает его без пересчёта. Возвращает false, если бюджет исчерпан
+     * и не все полигоны готовы.
+     */
+    private _prepareBatchData(polys: Batchable[], start: number): boolean {
+        for (const p of polys) {
+            const anyP = p as any;
+            if (anyP._batchDataPrepared) continue;
+            anyP._getBatchGeometryData();
+            anyP._batchDataPrepared = true;
+            if (performance.now() - start >= this._buildBudgetMs) {
+                return polys.every(q => (q as any)._batchDataPrepared);
+            }
+        }
+        return true;
+    }
+
     /** Очередь батчей, ждущих build(). Обрабатывается по бюджету времени. */
     private _pendingBuild: Array<{ key: string; polys: Batchable[] }> = [];
     private _pendingOld: Set<Batchable> | null = null;
+    /** Устаревшие батчи, которые освобождаем после построения всех новых (без пропадания полигонов). */
+    private _pendingDispose: BatchedGroup[] = [];
     /** Бюджет времени на сборку батчей за кадр, мс. */
     private _buildBudgetMs = 6;
 
@@ -897,11 +925,20 @@ export class PolygonBatcher {
         if (!this._map) return;
         while (this._pendingBuild.length) {
             const { key, polys } = this._pendingBuild.shift()!;
+            // Тяжёлая часть (триангуляция/субдивизия) — по полигонам, с бюджетом
+            // времени кадра. Остаток переносится на следующий кадр.
+            if (!this._prepareBatchData(polys, start)) {
+                this._pendingBuild.unshift({ key, polys });
+                break;
+            }
             const batch = new BatchedGroup(polys);
             batch.build(this._map, (url) => this._getPatternTexture(url));
             if (batch.mesh) {
                 this._group.add(batch.mesh);
                 if (batch.strokeLine) this._group.add(batch.strokeLine);
+                // Старый батч с тем же ключом заменяем только сейчас, когда новый готов.
+                const old = this._batches.get(key);
+                if (old && old !== batch && !this._pendingDispose.includes(old)) this._pendingDispose.push(old);
                 this._batches.set(key, batch);
                 for (const p of polys) {
                     (p as any)._batch = batch;
@@ -910,6 +947,16 @@ export class PolygonBatcher {
                 }
             }
             if (performance.now() - start >= this._buildBudgetMs) break;
+        }
+        if (!this._pendingBuild.length) {
+            // Очередь пуста: только теперь освобождаем устаревшие батчи.
+            for (const old of this._pendingDispose) {
+                old.dispose();
+                if (old.mesh) this._group.remove(old.mesh);
+                if (old.strokeLine) this._group.remove(old.strokeLine);
+                for (const [k, b] of this._batches) if (b === old) this._batches.delete(k);
+            }
+            this._pendingDispose = [];
         }
         if (!this._pendingBuild.length && this._pendingOld) {
             // Полигоны, которые больше не входят ни в один батч.

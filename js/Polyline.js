@@ -752,12 +752,12 @@ export class Polyline extends SpatialObject {
             this._labelPrefixSums = null;
             return;
         }
-        if (this._title && this._labelNeedsRecompute()) {
-            // Ограничиваем частоту пересчёта подписи: при движении камеры не чаще ~10 Гц.
-            // Подпись чуть отстаёт, зато не тормозит 282 линии каждый кадр.
-            const now = performance.now();
-            if (!this._screenData.valid || now - this._labelLastCompute >= 100) {
-                this._labelLastCompute = now;
+        if (this._title) {
+            // Камера/мир/геометрия изменились → пересчёт в этом же кадре (как у маркера).
+            // Троттлинг ~10 Гц — только когда камера стоит и данные уже валидны.
+            const changed = this._labelNeedsRecompute();
+            if (changed || !this._screenData.valid) {
+                this._labelLastCompute = performance.now();
                 this._computeScreenData();
             }
         }

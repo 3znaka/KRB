@@ -1169,6 +1169,11 @@ if (!anchorOverride
         return false;
     }
 
+    _clearLineChars(label: Label): void {
+        const el = label.element;
+        while (el.children.length > 0) el.removeChild(el.lastChild!);
+    }
+
     _renderLineChars(label: Label, charLayout: CharLayout[]): void {
         const el = label.element;
         const need = charLayout.length;
@@ -1595,22 +1600,12 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
                     continue;
                 }
 
+                // Раскладки нет (полилиния временно вне кадра / пересчёт),
+                // старые буквы НЕ должны оставаться на экране: иначе они
+                // «призраком» висят в прежних местах до следующего пересчёта.
                 if (shouldBeVisible && !inTransition) this._setLabelVisible(label, false);
-
-                if (label._lastAnchor) {
-                    const data = src._getScreenData?.();
-                    if (data) {
-                        const curAnchorPx = src._tToPx!(data, label._chosenT);
-                        const curAnchor = src._samplePx!(data, curAnchorPx);
-                        if (curAnchor) {
-                            const dx = curAnchor.x - label._lastAnchor.x;
-                            const dy = curAnchor.y - label._lastAnchor.y;
-                            if (dx !== 0 || dy !== 0) {
-                                label.element.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-                            }
-                        }
-                    }
-                }
+                this._clearLineChars(label);
+                label._lastAnchor = null;
                 continue;
             }
 

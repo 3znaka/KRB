@@ -375,6 +375,7 @@ _pushDensifiedEdge(this: Polygon, prev: any, cur: any, maxStep: number, maxSub: 
             // батча (отложенной, см. PolygonBatcher.update) — без синхронной
             // триангуляции на каждый полигон при каждом переходе бакета.
             this._batchGeometryDirty = true;
+            (this as any)._batchDataPrepared = false;
             this._invalidateBatch();
             return;
         }

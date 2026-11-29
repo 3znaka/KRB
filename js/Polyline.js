@@ -946,20 +946,23 @@ export class Polyline extends SpatialObject {
     }
     _setLineGeometry(finalArr) {
         if (finalArr.length < 6) {
-            this._line.visible = false;
+            // Новых позиций нет — старую геометрию оставляем на сцене, не скрываем её:
+            // иначе линия пропадает на время, пока не появятся валидные данные.
             this._positionsDirty = false;
             return false;
         }
         // КРИТИЧНО: пересоздаём LineGeometry при обновлении буфера.
         // Иначе Three.js сохраняет старый geometry._maxInstanceCount через Math.min(...),
         // и при приближении рисует только то число сегментов, которое было на дальнем зуме.
-        if (this._geometry) {
-            this._geometry.dispose();
-        }
-        this._geometry = new LineGeometry();
-        this._geometry.setPositions(finalArr);
-        this._line.geometry = this._geometry;
+        // Новую геометрию строим ДО освобождения старой: линия не должна пропадать.
+        const next = new LineGeometry();
+        next.setPositions(finalArr);
+        const prev = this._geometry;
+        this._geometry = next;
+        this._line.geometry = next;
         this._line.computeLineDistances();
+        if (prev && prev !== next)
+            prev.dispose();
         this._positionsDirty = false;
         return true;
     }

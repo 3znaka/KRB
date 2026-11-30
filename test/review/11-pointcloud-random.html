@@ -33,9 +33,11 @@ const map = new KRB.Map({
     target: 'map',
     globe: GLOBE,
     debug: true,
-    layers: [new KRB.Tile({ url: 'demo' })],
-    graticule: { crs: 'EPSG:4326', step: 1, color: '#888', width: 1 },
-    view: new KRB.View({ centerLonLat: [37.62, 55.75], zoom: GLOBE ? 9 : 13, pitch: 50 }),
+    layers: [
+       // new KRB.Tile({ url: 'demo' })
+    ],
+ graticule: { crs: 'EPSG:4326', step: 5, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [37.62, 55.75], zoom: 13, pitch: 50 }),
 });
 
 const CENTER = [37.62, 55.75], N = 20000;

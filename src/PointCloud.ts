@@ -112,11 +112,20 @@ const SHAPE_CODE: Record<PointShape, number> = {
 const POINT_RENDER_ORDER = 1000;
 
 /**
- * Р’РµСЂС€РёРЅРЅС‹Р№ С€РµР№РґРµСЂ. `size` Рё `shape` вЂ” per-vertex Р°С‚СЂРёР±СѓС‚С‹.
- * `gl_PointSize` Р·Р°РґР°С‘С‚ РєРІР°РґСЂР°С‚, РІ РєРѕС‚РѕСЂРѕРј СЂРёСЃСѓРµС‚СЃСЏ С„РёРіСѓСЂР°; С„РёРіСѓСЂР°
- * РІС‹С‡РёСЃР»СЏРµС‚СЃСЏ РІ С„СЂР°РіРјРµРЅС‚РЅРѕРј С€РµР№РґРµСЂРµ РїРѕ `gl_PointCoord`.
+ * Вершинный шейдер. `size` и `shape` — per-vertex атрибуты.
+ * `gl_PointSize` задаёт квадрат, в котором рисуется фигура; фигура
+ * вычисляется во фрагментном шейдере по `gl_PointCoord`.
+ *
+ * ВАЖНО: рендерер карты работает с logarithmicDepthBuffer: true. Без
+ * чанков `<logdepthbuf_pars_vertex>` / `<logdepthbuf_vertex>` глубина
+ * считается в другом диапазоне, чем у остальной сцены, и depth-тест
+ * выбрасывает точки целиком (PointCloud в режиме 'shaped' был невидим).
+ * PointsMaterial в 'simple'-режиме собирается Three и эти чанки получает сам.
  */
 const VERTEX_SHADER = /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+
     attribute float size;
     attribute float shape;
     attribute vec3 color;
@@ -132,6 +141,7 @@ const VERTEX_SHADER = /* glsl */ `
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_PointSize = vSize;
         gl_Position = projectionMatrix * mvPosition;
+        #include <logdepthbuf_vertex>
     }
 `;
 
@@ -144,6 +154,9 @@ const VERTEX_SHADER = /* glsl */ `
  * РєРѕРѕСЂРґРёРЅР°С‚С‹ С„РёРіСѓСЂС‹ РґРµР»РµРЅРёРµРј РЅР° vSize.
  */
 const FRAGMENT_SHADER = /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_fragment>
+
     uniform float opacity;
     uniform vec3 strokeColor;
     uniform float strokeWidth;
@@ -176,6 +189,8 @@ const FRAGMENT_SHADER = /* glsl */ `
     }
 
     void main() {
+        #include <logdepthbuf_fragment>
+
         vec2 p = gl_PointCoord - vec2(0.5);
         float d = shapeDistance(p, vShape);
 
@@ -199,6 +214,9 @@ const FRAGMENT_SHADER = /* glsl */ `
 // =====================================================================
 // PointCloud
 // =====================================================================
+
+/** ВРЕМЕННО: диагностика PointCloud включена. */
+const PC_DEBUG_ON = /[?&]dbg=1/.test(typeof location !== 'undefined' ? location.search : '');
 
 export class PointCloud extends SpatialObject {
     // в”Ђв”Ђ Р”Р°РЅРЅС‹Рµ в”Ђв”Ђ
@@ -243,7 +261,7 @@ export class PointCloud extends SpatialObject {
 
     // в”Ђв”Ђ LOD в”Ђв”Ђ
     /** РџРѕСЂРѕРіРѕРІРѕРµ С‡РёСЃР»Рѕ С‚РѕС‡РµРє, СЃ РєРѕС‚РѕСЂРѕРіРѕ РІРєР»СЋС‡Р°РµС‚СЃСЏ РїСЂРѕСЂРµР¶РёРІР°РЅРёРµ. */
-    static readonly LOD_MIN_POINTS = 50000;
+    static readonly LOD_MIN_POINTS = 2000;
     /** РњР°РєСЃ. С‡РёСЃР»Рѕ С‚РѕС‡РµРє, РѕС‚СЂРёСЃРѕРІС‹РІР°РµРјС‹С… Р·Р° РєР°РґСЂ (РїРѕСЃР»Рµ РїСЂРѕСЂРµР¶РёРІР°РЅРёСЏ). */
     private _lodBudget = 800000;
     private _lod: PointCloudLOD | null = null;
@@ -637,6 +655,12 @@ export class PointCloud extends SpatialObject {
         // (projectSurfacePoint С‚СЂРµР±СѓРµС‚ lon/lat, Р° РЅРµ РїР»РѕСЃРєРёРµ РєРѕРѕСЂРґРёРЅР°С‚С‹).
         const origin = this._originWorld(map);
         if (!origin) {
+            // DEBUG-KRB
+            if (PC_DEBUG_ON) {
+                // eslint-disable-next-line no-console
+                console.log('[KRB-DBG] PointCloud HIDDEN: _originWorld() === null; centerLonLat=',
+                    this._centerLonLat(), 'lonLatCount=', this._lonLat.filter(Boolean).length);
+            }
             this._applyHidden();
             this._isVisible = false;
             return;
@@ -706,8 +730,27 @@ export class PointCloud extends SpatialObject {
         } else {
             this._points.quaternion.identity();
         }
-        this._worldCenter.set(origin.x, origin.y + lift, origin.z);
-        // РњРёСЂРѕРІР°СЏ Y СЃР°РјРѕР№ РЅРёР·РєРѕР№ С‚РѕС‡РєРё РѕР±Р»Р°РєР° (РіРµРѕРјРµС‚СЂРёСЏ РѕС‚ 0 РґРѕ maxH в€’ minH).
+        // Мировой центр облака. На глобусе lift откладывается вдоль МЕСТНОЙ
+        // нормали (origin — точка эллипсоида), поэтому прибавлять lift к
+        // origin.y нельзя: это сдвигало центр по мировой оси Y, и окклюдер
+        // глобуса считал облако «за горизонтом» — облако пропадало целиком.
+        if (map.globe && map.surface) {
+            const llc = this._centerLonLat();
+            this._worldCenter.set(origin.x, origin.y, origin.z);
+            if (llc) {
+                this._tmpVec2.set(0, 0, 0);
+                map.surface.normal(llc[0], llc[1], this._tmpVec2);
+                if (map.worldGroup) this._tmpVec2.transformDirection(map.worldGroup.matrixWorld);
+                // Центр — на высоте середины облака над основанием, иначе для
+                // высоких облаков проверка видимости/дальности идёт по земле.
+                const midH = (this._maxH - this._minH) * 0.5;
+                this._worldCenter.addScaledVector(this._tmpVec2.normalize(), lift + midH);
+            }
+        } else {
+            const midH = (this._maxH - this._minH) * 0.5;
+            this._worldCenter.set(origin.x, origin.y + lift + midH, origin.z);
+        }
+        // Мировая Y самой низкой точки облака (геометрия от 0 до maxH − minH).
         this._worldBaseY = origin.y + lift;
 
         // Р”РёСЃС‚Р°РЅС†РёРѕРЅРЅС‹Р№ LOD.
@@ -720,18 +763,141 @@ export class PointCloud extends SpatialObject {
             }
         }
 
-        // Р“Р»РѕР±СѓСЃ: Р·Р° РіРѕСЂРёР·РѕРЅС‚РѕРј РЅРµ РїРѕРєР°Р·С‹РІР°РµРј.
-        if (map.globe && typeof map.isWorldPointOccluded === 'function'
-            && map.isWorldPointOccluded(this._worldCenter)) {
-            this._applyHidden();
-            this._isVisible = false;
-            return;
+        // Глобус: за горизонтом не показываем — но проверяем не одну точку центра,
+        // а ближайшую к камере точку сферы облака. Облако бывает сотни метров
+        // в поперечнике: если проверять только центр, облако скрывается целиком,
+        // хотя большая его часть ещё видна.
+        if (map.globe && typeof map.isWorldPointOccluded === 'function') {
+            const radius = this._cloudRadius();
+            let occluded = true;
+            if (radius > 0) {
+                const cam = map.camera.position;
+                const dir = this._tmpVec.set(
+                    this._worldCenter.x - cam.x,
+                    this._worldCenter.y - cam.y,
+                    this._worldCenter.z - cam.z,
+                );
+                const len = dir.length();
+                if (len > 1e-6) {
+                    // Ближайшая к камере точка сферы (по направлению камера→центр).
+                    const nearest = this._tmpVec2.set(
+                        this._worldCenter.x - (dir.x / len) * radius,
+                        this._worldCenter.y - (dir.y / len) * radius,
+                        this._worldCenter.z - (dir.z / len) * radius,
+                    );
+                    occluded = map.isWorldPointOccluded(nearest)
+                        && map.isWorldPointOccluded(this._worldCenter);
+                } else {
+                    occluded = map.isWorldPointOccluded(this._worldCenter);
+                }
+            } else {
+                occluded = map.isWorldPointOccluded(this._worldCenter);
+            }
+            if (occluded) {
+                // DEBUG-KRB
+                if (PC_DEBUG_ON) {
+                    // eslint-disable-next-line no-console
+                    console.log('[KRB-DBG] PointCloud HIDDEN by occluder: center=',
+                        +this._worldCenter.x.toFixed(0), +this._worldCenter.y.toFixed(0), +this._worldCenter.z.toFixed(0),
+                        'radius=', +radius.toFixed(1));
+                }
+                this._applyHidden();
+                this._isVisible = false;
+                return;
+            }
         }
 
         this._updateLOD(map, origin);
 
         this._points.visible = true;
         this._isVisible = true;
+
+        // DEBUG-KRB (?dbg=1): состояние облака на кадре — включить для диагностики.
+        if (PC_DEBUG_ON) {
+            const g: any = this._geometry;
+            const bs = g?.boundingSphere;
+            const pa = g?.getAttribute('position')?.array;
+            let finite = 0, nan = 0;
+            if (pa) for (let i = 0; i < Math.min(pa.length, 900); i++) { if (Number.isFinite(pa[i])) finite++; else nan++; }
+            // Где реально лежит геометрия в мире (центр boundingSphere через matrixWorld).
+            let worldCenter: any = null;
+            let distToEllipsoid: any = null;
+            try {
+                if (bs && this._points) {
+                    this._points.updateMatrixWorld(true);
+                    const c = bs.center.clone().applyMatrix4(this._points.matrixWorld);
+                    worldCenter = [+c.x.toFixed(0), +c.y.toFixed(0), +c.z.toFixed(0), +bs.radius.toFixed(1)];
+                    // Расстояние от этого центра до эллипсоида (≈ высота над поверхностью).
+                    const ll = this._centerLonLat();
+                    if (ll && map.surface) {
+                        const a = map.projectSurfacePoint(ll, 'EPSG:4326', 0, new THREE.Vector3(), null);
+                        if (a) {
+                            distToEllipsoid = +Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z).toFixed(1);
+                        }
+                    }
+                }
+            } catch { /* swallow */ }
+            // eslint-disable-next-line no-console
+            console.log('[KRB-DBG] PointCloud: pos=', +origin.x.toFixed(0), +origin.y.toFixed(0), +origin.z.toFixed(0),
+                '| meshPos=', +this._points.position.x.toFixed(1), +this._points.position.y.toFixed(1), +this._points.position.z.toFixed(1),
+                '| lift=', +lift.toFixed(1),
+                '| minH=', +this._minH.toFixed(1), 'maxH=', +this._maxH.toFixed(1),
+                '| cloudR=', +this._cloudRadius().toFixed(1),
+                '| geomBS=', bs ? [+bs.center.x.toFixed(0), +bs.center.y.toFixed(0), +bs.center.z.toFixed(0), +bs.radius.toFixed(1)] : null,
+                '| worldGeomCenter=', worldCenter,
+                '| centerAboveEllipsoid=', distToEllipsoid,
+                '| finite=', finite, 'nan=', nan,
+                '| visible=', this._points.visible,
+                '| parentType=', this._points.parent ? this._points.parent.type : 'NONE',
+                '| matOpacity=', this._material?.opacity,
+                '| pixelRatio=', this._material?.uniforms?.pixelRatio?.value,
+                '| sizeUniform=', this._material?.uniforms?.size?.value,
+                '| depthTest=', this._material?.depthTest, 'depthWrite=', this._material?.depthWrite,
+                '| attrSize=', (() => {
+                    const a = g?.getAttribute?.('size')?.array;
+                    if (!a || !a.length) return 'NO-ATTR';
+                    let mx = -Infinity, mn = Infinity;
+                    for (let i = 0; i < Math.min(a.length, 200); i++) { if (a[i] > mx) mx = a[i]; if (a[i] < mn) mn = a[i]; }
+                    return 'min=' + mn + ',max=' + mx;
+                })(),
+                '| vertexColors=', this._material?.vertexColors,
+                // Проекция центра геометрии на экран: виден ли объект в кадре и куда.
+                '| screen=', (() => {
+                    if (!bs || !this._points) return 'n/a';
+                    const c = this._worldCenter.clone().project(map.camera);
+                    return [c.x.toFixed(2), c.y.toFixed(2), c.z.toFixed(4)];
+                })(),
+                // Скомпилирован ли шейдер (ошибки GLSL Three только логирует).
+                '| progOK=', (() => {
+                    try {
+                        const m: any = this._material;
+                        if (!m) return 'no-mat';
+                        const props = map.renderer?.properties?.get?.(m);
+                        return props?.currentProgram ? 'yes' : 'NOT-COMPILED';
+                    } catch { return 'err'; }
+                })(),
+                // Виден ли родитель (worldGroup) и сама камера в том же пространстве.
+                '| groupVisible=', this._points.parent ? this._points.parent.visible : null,
+                '| occlusion=', (() => {
+                    try {
+                        return map.isWorldPointOccluded ? map.isWorldPointOccluded(this._worldCenter) : 'n/a';
+                    } catch { return 'err'; }
+                })(),
+                '| camPos=', +map.camera.position.x.toFixed(0), +map.camera.position.y.toFixed(0), +map.camera.position.z.toFixed(0),
+                '| camNear=', map.camera.near, 'camFar=', map.camera.far,
+                '| drawRange=', g?.drawRange?.start, g?.drawRange?.count, 'index=', g?.index?.count ?? null,
+                '| camDist=', +map.camera.position.distanceTo(this._worldCenter).toFixed(0),
+                '| maxObjDist=', map.maxObjectDistance);
+        }
+    }
+
+    /** Радиус сферы облака (половина диагонали bbox геометрии) в мировых единицах. */
+    private _cloudRadius(): number {
+        const geom = this._geometry as any;
+        if (!geom) return 0;
+        if (!geom.boundingSphere) geom.computeBoundingSphere?.();
+        const bs = geom.boundingSphere;
+        return bs && Number.isFinite(bs.radius) && bs.radius > 0 ? bs.radius : 0;
     }
 
     // =================================================================

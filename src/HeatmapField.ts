@@ -1,0 +1,272 @@
+// @ts-nocheck
+/**
+ * Абстрактная модель регулярного растрового поля — ядро тепловых карт.
+ *
+ * Модуль не знает ни про Three.js, ни про проекции: это просто сетка значений
+ * на lon/lat с интерполяцией, нормализацией и вычислением цвета. Благодаря
+ * этому его можно использовать для любых полей — искажений проекции,
+ * плотности маркеров, агрегатов по полигонам.
+ *
+ * @module HeatmapField
+ */
+
+import { resolveColorRamp, sampleColorRamp } from './ColorRamps.js';
+
+/** Значение поля в узле сетки: число или `null` (нет данных). */
+export type FieldValue = number | null;
+
+/**
+ * Палитра: имя пресета из COLOR_RAMP_PRESETS или массив стопов.
+ */
+export type PaletteInput = string | any[];
+
+/** Режим раскраски значений. */
+export type ColorizeMode =
+    /** Непрерывная: t = (v − min) / (max − min). */
+    | 'continuous'
+    /** Дискретная: `steps` равных интервалов в диапазоне. */
+    | 'steps'
+    /** По явным границам классов (значения `v >= breaks[i]`). */
+    | 'classes';
+
+export interface ColorizeOptions {
+    /** Палитра (имя пресета или массив стопов). */
+    palette?: PaletteInput;
+    /** Режим раскраски. По умолчанию `continuous`. */
+    mode?: ColorizeMode;
+    /** Количество ступеней для режима `steps` (по умолчанию 5). */
+    steps?: number;
+    /** Границы классов (по возрастанию) для режима `classes`. */
+    breaks?: number[];
+    /** Минимум и максимум для нормировки; по умолчанию — из поля. */
+    min?: number;
+    max?: number;
+    /** Логарифмическая нормировка (полезно для площади искажений). */
+    logScale?: boolean;
+    /**
+     * Инвертировать палитру: «больше — холоднее». По умолчанию false.
+     */
+    invert?: boolean;
+    /** Цвет для узлов без данных. По умолчанию прозрачный. */
+    nodataColor?: [number, number, number, number];
+}
+
+/**
+ * Регулярная сетка значений на прямоугольнике lon/lat.
+ *
+ * Значения хранятся построчно, начиная с `latMin` (югу) к `latMax` (северу);
+ * внутри строки — от `lonMin` к `lonMax`. Такая ориентация совпадает
+ * с порядком строк в текстуре карты, где v = 0 — низ.
+ */
+export class HeatmapGrid {
+    /** Западная граница, градусы. */
+    lonMin: number;
+    /** Восточная граница, градусы. */
+    lonMax: number;
+    /** Южная граница, градусы. */
+    latMin: number;
+    /** Северная граница, градусы. */
+    latMax: number;
+    /** Ширина сетки в узлах. */
+    width: number;
+    /** Высота сетки в узлах. */
+    height: number;
+    /** Значения: `values[y * width + x]`. */
+    values: FieldValue[];
+
+    constructor(opts: {
+        lonMin: number;
+        lonMax: number;
+        latMin: number;
+        latMax: number;
+        width: number;
+        height: number;
+        values?: FieldValue[];
+    }) {
+        this.lonMin = opts.lonMin;
+        this.lonMax = opts.lonMax;
+        this.latMin = opts.latMin;
+        this.latMax = opts.latMax;
+        this.width = Math.max(2, Math.floor(opts.width));
+        this.height = Math.max(2, Math.floor(opts.height));
+        this.values = opts.values ?? new Array(this.width * this.height).fill(null);
+    }
+
+    /** Долгота узла по индексу столбца. */
+    lonAt(x: number): number {
+        return this.lonMin + (this.lonMax - this.lonMin) * (x / (this.width - 1));
+    }
+
+    /** Широта узла по индексу строки. */
+    latAt(y: number): number {
+        return this.latMin + (this.latMax - this.latMin) * (y / (this.height - 1));
+    }
+
+    /** Значение в узле. */
+    get(x: number, y: number): FieldValue {
+        if (x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
+        return this.values[y * this.width + x];
+    }
+
+    /** Записать значение в узел. */
+    set(x: number, y: number, v: FieldValue): void {
+        if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
+        this.values[y * this.width + x] = v;
+    }
+
+    /**
+     * Билинейная интерполяция значения в произвольной точке.
+     * Если все четыре соседа пусты — `null`; недостающие заменяются
+     * средним из имеющихся.
+     */
+    sample(lon: number, lat: number): FieldValue {
+        const fx = (this.width - 1) * (lon - this.lonMin) / (this.lonMax - this.lonMin);
+        const fy = (this.height - 1) * (lat - this.latMin) / (this.latMax - this.latMin);
+        if (fx < 0 || fy < 0 || fx > this.width - 1 || fy > this.height - 1) return null;
+
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const x1 = Math.min(this.width - 1, x0 + 1);
+        const y1 = Math.min(this.height - 1, y0 + 1);
+        const tx = fx - x0, ty = fy - y0;
+
+        const v00 = this.get(x0, y0), v10 = this.get(x1, y0);
+        const v01 = this.get(x0, y1), v11 = this.get(x1, y1);
+
+        if (v00 !== null && v10 !== null && v01 !== null && v11 !== null) {
+            const a = v00 + (v10 - v00) * tx;
+            const b = v01 + (v11 - v01) * tx;
+            return a + (b - a) * ty;
+        }
+        let sum = 0, cnt = 0;
+        for (const v of [v00, v10, v01, v11]) if (v !== null) { sum += v; cnt++; }
+        return cnt > 0 ? sum / cnt : null;
+    }
+
+    /** Заполнить поле результатом функции `fn(lon, lat) → value|null`. */
+    fill(fn: (lon: number, lat: number, x: number, y: number) => FieldValue): this {
+        for (let y = 0; y < this.height; y++) {
+            const lat = this.latAt(y);
+            for (let x = 0; x < this.width; x++) {
+                const lon = this.lonAt(x);
+                this.values[y * this.width + x] = fn(lon, lat, x, y);
+            }
+        }
+        return this;
+    }
+
+    /**
+     * Минимум и максимум по непустым значениям.
+     * @param percentile Отсечение выбросов: 0..1 (например 0.02 — отбросить
+     *        по 2% крайних значений с каждой стороны). По умолчанию 0.
+     */
+    range(percentile = 0): { min: number; max: number } | null {
+        const vals = [];
+        for (const v of this.values) if (v !== null && Number.isFinite(v)) vals.push(v);
+        if (vals.length === 0) return null;
+        vals.sort((a, b) => a - b);
+        const n = vals.length;
+        const lo = Math.floor(percentile * (n - 1));
+        const hi = n - 1 - lo;
+        return { min: vals[lo], max: vals[hi] };
+    }
+
+    /** Площадь (в узлах) с ненулевыми данными — для оценки покрытия. */
+    filledCount(): number {
+        let n = 0;
+        for (const v of this.values) if (v !== null && Number.isFinite(v)) n++;
+        return n;
+    }
+}
+
+/**
+ * Преобразует значение поля в RGBA-цвет по палитре и режиму.
+ *
+ * Цвет возвращается как массив `[r, g, b, a]` (0..255). Для пустых значений —
+ * `nodataColor` или прозрачный.
+ */
+export function colorizeValue(
+    value: FieldValue,
+    range: { min: number; max: number } | null,
+    opts: ColorizeOptions = {},
+): [number, number, number, number] {
+    const nodata = opts.nodataColor ?? [0, 0, 0, 0];
+    if (value === null || !Number.isFinite(value) || !range) return nodata;
+
+    const ramp = resolveColorRamp(opts.palette ?? 'viridis');
+    const mode = opts.mode ?? 'continuous';
+
+    // Прямое попадание в класс — без нормировки.
+    if (mode === 'classes' && Array.isArray(opts.breaks) && opts.breaks.length > 0) {
+        const breaks = opts.breaks;
+        let idx = 0;
+        for (let i = 0; i < breaks.length; i++) if (value >= breaks[i]) idx = i;
+        // Классы равномерно распределены по палитре.
+        const t = breaks.length > 1 ? idx / (breaks.length - 1) : 0.5;
+        return applyInvert(sampleColorRamp(ramp, t), opts.invert);
+    }
+
+    // Ступенчатая раскраска: квантуем нормированное значение.
+    let t = normalize(value, range, opts);
+    if (mode === 'steps') {
+        const steps = Math.max(2, Math.floor(opts.steps ?? 5));
+        t = Math.round(t * (steps - 1)) / (steps - 1);
+    }
+    return applyInvert(sampleColorRamp(ramp, t), opts.invert);
+}
+
+/** Нормирует значение в 0..1 с учётом log-шкалы. */
+export function normalize(
+    value: number,
+    range: { min: number; max: number },
+    opts: ColorizeOptions = {},
+): number {
+    let { min, max } = range;
+    let v = value;
+    if (opts.logScale) {
+        // Лог-шкала требует положительных значений.
+        const shift = Math.max(0, 1e-6 - Math.min(min, v));
+        min = Math.log(Math.max(1e-6, min + shift));
+        max = Math.log(Math.max(1e-6, max + shift));
+        v = Math.log(Math.max(1e-6, v + shift));
+    }
+    if (!(max > min)) return 0.5;
+    return Math.min(1, Math.max(0, (v - min) / (max - min)));
+}
+
+function applyInvert(
+    c: [number, number, number, number],
+    invert?: boolean,
+): [number, number, number, number] {
+    return invert ? [c[0], c[1], c[2], c[3]] : c;
+}
+
+/**
+ * Растеризует сетку в RGBA-массив (для `THREE.DataTexture`).
+ *
+ * @param grid Сетка значений.
+ * @param range Диапазон нормировки.
+ * @param opts Параметры раскраски.
+ * @param alpha Общая непрозрачность 0..1, умножается на альфу цвета.
+ */
+export function rasterizeGrid(
+    grid: HeatmapGrid,
+    range: { min: number; max: number } | null,
+    opts: ColorizeOptions = {},
+    alpha = 1,
+): Uint8Array {
+    const w = grid.width, h = grid.height;
+    const rgba = new Uint8Array(w * h * 4);
+    const aMul = Math.max(0, Math.min(1, alpha));
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const v = grid.values[y * w + x];
+            const [r, g, b, a] = colorizeValue(v, range, opts);
+            const i = (y * w + x) * 4;
+            rgba[i] = r;
+            rgba[i + 1] = g;
+            rgba[i + 2] = b;
+            rgba[i + 3] = Math.round(a * aMul);
+        }
+    }
+    return rgba;
+}

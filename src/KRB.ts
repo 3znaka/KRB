@@ -41,6 +41,55 @@ export {
     ecefToGeodetic,
 } from './Ellipsoid.js';
 export { VectorLineLayer } from './VectorLineLayer.js';
+export {
+    distortionAt,
+    distortionsAt,
+    buildGrid,
+    tissotEllipse,
+    describeDistortion,
+} from './Distortion.js';
+export type {
+    DistortionResult,
+    DistortionProjection,
+    DistortionOptions,
+} from './Distortion.js';
+export {
+    COLOR_RAMP_PRESETS,
+    getPresetNames,
+    resolveColorRamp,
+    sampleColorRamp,
+    parseColorToRGBA,
+    invertColorRamp,
+} from './ColorRamps.js';
+export { HeatmapLayer } from './HeatmapLayer.js';
+export type { HeatmapLayerOptions } from './HeatmapLayer.js';
+export {
+    HeatmapGrid,
+    colorizeValue,
+    rasterizeGrid,
+    normalize,
+} from './HeatmapField.js';
+export type {
+    FieldValue,
+    ColorizeOptions,
+    ColorizeMode,
+    PaletteInput,
+} from './HeatmapField.js';
+export {
+    distortionField,
+    pointsField,
+    polygonsField,
+    DISTORTION_METRIC_LABELS,
+} from './HeatmapSources.js';
+export type {
+    FieldFn,
+    DistortionMetric,
+    DistortionFieldOptions,
+    HeatPoint,
+    PointsFieldOptions,
+    HeatPolygon,
+    PolygonsFieldOptions,
+} from './HeatmapSources.js';
 
 export * from './styles/index.js';
 export { Diagram } from './Diagram.js';

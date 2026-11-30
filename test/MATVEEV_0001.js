@@ -3,7 +3,7 @@ const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
 const PI = Math.PI;
 const HALF_PI = Math.PI / 2;
-const K3 = 4;
+const K3 = 1;
 
 // ── Прямые формулы ──────────────────────────────────────────────
 // L — долгота от центрального меридиана (рад), F — широта (рад).

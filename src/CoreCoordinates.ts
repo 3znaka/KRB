@@ -13,6 +13,9 @@ const _occDir = new THREE.Vector3();
 const _occHit = new THREE.Vector3();
 const _occRay: any = new THREE.Raycaster();
 
+// ── Temp-объект для screenToLonLat (без аллокаций на кадр) ──
+const _hitScreenLonLat = new THREE.Vector3();
+
 export interface CoreCoordinatesMethods {
     _resolveViewCenter(): void;
     project(coord: number[], fromCrs?: any): number[];
@@ -32,6 +35,8 @@ export interface CoreCoordinatesMethods {
     readonly maxObjectDistance: number;
     readonly tileZoom: number;
     unprojectToLonLatSafe(x: number, z: number): [number, number] | null;
+    /** Экранные координаты клиента → [lon, lat] на поверхности (плоскость или глобус). */
+    screenToLonLat(clientX: number, clientY: number): [number, number] | null;
     /** Точка поверхности в мировых координатах сцены; `height` — высота над поверхностью вдоль нормали. */
     projectSurfacePoint(coord: number[], fromCrs: any, height: number, out: any, origin?: any): any | null;
     _planarHeightScale(coord: number[], fromCrs?: any): number;
@@ -163,6 +168,19 @@ unprojectToLonLatSafe(x, z) {
     if (!out || !Number.isFinite(out[0]) || !Number.isFinite(out[1])) return null;
     if (Math.abs(out[0]) > 180.0001 || Math.abs(out[1]) > 90.0001) return null;
     return [out[0], out[1]];
+},
+
+/**
+ * Экранные координаты клиента (clientX/clientY) → [lon, lat] на поверхности.
+ * Учитывает режим: на глобусе — рейкаст по эллипсоиду, на плоскости —
+ * по groundPlane с учётом сдвига worldGroup. `null` — луч ушёл мимо.
+ */
+screenToLonLat(clientX, clientY) {
+    if (!this.renderer || !this.camera) return null;
+    const w = this._raycastToGround(clientX, clientY, _hitScreenLonLat);
+    if (!w) return null;
+    // surfacePointToLonLat сам разбирает режим и сдвиг worldGroup.
+    return this.surfacePointToLonLat(w);
 },
 
 

@@ -10,6 +10,8 @@ const _occCam = new THREE.Vector3();
 const _occDir = new THREE.Vector3();
 const _occHit = new THREE.Vector3();
 const _occRay = new THREE.Raycaster();
+// ── Temp-объект для screenToLonLat (без аллокаций на кадр) ──
+const _hitScreenLonLat = new THREE.Vector3();
 export const CoreCoordinatesMixin = {
     /** Масштаб высоты относительно горизонтали на плоской карте: 1/cos(lat) для Меркатора, иначе 1. */
     _planarHeightScale(coord, fromCrs) {
@@ -125,6 +127,20 @@ export const CoreCoordinatesMixin = {
         if (Math.abs(out[0]) > 180.0001 || Math.abs(out[1]) > 90.0001)
             return null;
         return [out[0], out[1]];
+    },
+    /**
+     * Экранные координаты клиента (clientX/clientY) → [lon, lat] на поверхности.
+     * Учитывает режим: на глобусе — рейкаст по эллипсоиду, на плоскости —
+     * по groundPlane с учётом сдвига worldGroup. `null` — луч ушёл мимо.
+     */
+    screenToLonLat(clientX, clientY) {
+        if (!this.renderer || !this.camera)
+            return null;
+        const w = this._raycastToGround(clientX, clientY, _hitScreenLonLat);
+        if (!w)
+            return null;
+        // surfacePointToLonLat сам разбирает режим и сдвиг worldGroup.
+        return this.surfacePointToLonLat(w);
     },
     _resolveViewCenter() {
         const v = this.view;

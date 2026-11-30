@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Изолинии искажений (текущая реализация marchingSquares)</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; overflow: hidden; }
+    #iso {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        pointer-events: none; z-index: 500;
+    }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 10px 12px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 13px; width: 260px;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 13px; color: #0f172a; }
+    #panel .group { margin-bottom: 10px; }
+    #panel .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    #panel button {
+        margin: 2px 2px 2px 0; padding: 4px 9px; cursor: pointer;
+        border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; font-size: 12px;
+    }
+    #panel button.active { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+    #panel input[type=range] { width: 100%; }
+    #panel .row { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+    #panel .row input { width: 70px; }
+    #status { font-size: 11px; color: #475569; margin-top: 6px; }
+    #probe {
+        position: absolute; bottom: 12px; left: 12px; z-index: 1000;
+        background: rgba(15,23,42,.85); color: #f8fafc; padding: 6px 10px;
+        border-radius: 6px; font-size: 12px; font-family: ui-monospace, monospace;
+    }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="iso"></canvas>
+
+<div id="panel">
+    <h3>Изолинии искажений</h3>
+    <div class="group">
+        <div class="label">Проекция</div>
+        <div id="proj-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Метрика</div>
+        <div id="metric-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Шаг изолиний (шкала 0..1 по метрике)</div>
+        <div class="row">
+            <span>step</span><input id="step" type="number" step="0.02" min="0.01" value="0.1" />
+            <label><input id="showMajor" type="checkbox" checked /> главные</label>
+        </div>
+        <div class="row">
+            <span>major</span><input id="majorStep" type="number" step="0.1" min="0.05" value="0.5" />
+        </div>
+    </div>
+    <div class="group">
+        <div class="label">Сетка (узлов по стороне)</div>
+        <div class="row">
+            <input id="grid" type="range" min="40" max="240" step="20" value="120" />
+            <span id="gridVal">120</span>
+        </div>
+    </div>
+    <div class="group">
+        <div class="label">Прозрачность</div>
+        <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.9" />
+    </div>
+    <div id="status">загрузка…</div>
+</div>
+<div id="probe">наведите курсор на карту</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+import { marchingSquares, buildLevels } from '../js/Isolines.js';
+import { HeatmapGrid } from '../js/HeatmapField.js';
+
+const PROJECTIONS = [
+    { code: 'EPSG:3857', label: 'Меркатор' },
+    { code: 'ESRI:54052', label: 'Гуд' },
+    { code: 'FLOWER:0000', label: 'Flower' },
+];
+const METRICS = [
+    { key: 'total', label: 'Полное' },
+    { key: 'areal', label: 'Площадное' },
+    { key: 'angular', label: 'Угловое' },
+];
+
+let currentProj = 'ESRI:54052';
+let currentMetric = 'total';
+
+const statusEl = document.getElementById('status');
+const probeEl = document.getElementById('probe');
+const isoCanvas = document.getElementById('iso');
+const isoCtx = isoCanvas.getContext('2d');
+
+let current = null;   // { map }
+
+function buildButtons() {
+    const pb = document.getElementById('proj-buttons');
+    pb.innerHTML = '';
+    for (const p of PROJECTIONS) {
+        const b = document.createElement('button');
+        b.textContent = p.label;
+        if (p.code === currentProj) b.classList.add('active');
+        b.onclick = () => { currentProj = p.code; markActive('proj-buttons', p.label); recreate(); };
+        pb.appendChild(b);
+    }
+    const mb = document.getElementById('metric-buttons');
+    mb.innerHTML = '';
+    for (const m of METRICS) {
+        const b = document.createElement('button');
+        b.textContent = m.label;
+        if (m.key === currentMetric) b.classList.add('active');
+        b.onclick = () => { currentMetric = m.key; markActive('metric-buttons', m.label); redraw(); };
+        mb.appendChild(b);
+    }
+}
+
+function markActive(containerId, label) {
+    document.querySelectorAll(`#${containerId} button`).forEach(b => {
+        b.classList.toggle('active', b.textContent === label);
+    });
+}
+
+/** Сетка искажений текущей проекции по нужной метрике. */
+function buildGrid(map) {
+    const n = +document.getElementById('grid').value;
+    const field = KRB.distortionField(map.projection, { metric: currentMetric });
+    const g = new HeatmapGrid({ lonMin: -180, lonMax: 180, latMin: -85, latMax: 85, width: n, height: Math.round(n / 2) });
+    g.fill(field);
+    return g;
+}
+
+/** Перерисовка изолиний поверх карты (2D canvas, координаты из map.project). */
+function redraw() {
+    if (!current) return;
+    const { map } = current;
+    const grid = buildGrid(map);
+    const range = grid.range();
+    const step = +document.getElementById('step').value || 0.1;
+    const majorStep = +document.getElementById('majorStep').value || 0;
+    const showMajor = document.getElementById('showMajor').checked;
+    const opacity = +document.getElementById('opacity').value;
+
+    const levels = buildLevels({
+        min: range.min, max: range.max, step,
+        majorStep: showMajor ? majorStep : undefined,
+    });
+
+    const w = isoCanvas.width, h = isoCanvas.height;
+    isoCtx.clearRect(0, 0, w, h);
+    isoCtx.globalAlpha = opacity;
+
+    let total = 0, closed = 0;
+    for (const { value, major } of levels) {
+        const lines = marchingSquares(grid, value);
+        isoCtx.strokeStyle = major ? '#b91c1c' : '#1e293b';
+        isoCtx.lineWidth = major ? 2.2 : 1;
+        for (const line of lines) {
+            total++;
+            if (line.closed) closed++;
+            isoCtx.beginPath();
+            line.points.forEach(([lon, lat], i) => {
+                const p = screenPoint(map, lon, lat);
+                if (!p) return;
+                if (i === 0) isoCtx.moveTo(p[0], p[1]); else isoCtx.lineTo(p[0], p[1]);
+            });
+            if (line.closed) isoCtx.closePath();
+            isoCtx.stroke();
+        }
+    }
+    isoCtx.globalAlpha = 1;
+    statusEl.textContent =
+        `уровней ${levels.length} · линий ${total} (замкнутых ${closed}) · `
+        + `диапазон ${range.min.toFixed(3)}..${range.max.toFixed(3)}`;
+}
+
+/** Географическая точка → пиксели canvas (как Graticule: проекция камеры). */
+function screenPoint(map, lon, lat) {
+    const cam = map.camera;
+    if (!cam) return null;
+    const W = isoCanvas.width, H = isoCanvas.height;
+    let wp;
+    if (map.globe && map.surface) {
+        const v = map.projectSurfaceVertex([lon, lat], 'EPSG:4326', 0, null, { x: 0, y: 0, z: 0 });
+        if (!v || map.isWorldPointOccluded(v)) return null;
+        wp = v;
+    } else {
+        const xz = map.project([lon, lat], 'EPSG:4326');
+        if (!xz || !Number.isFinite(xz[0]) || !Number.isFinite(xz[1])) return null;
+        wp = { x: xz[0], y: 0, z: xz[1] };
+    }
+    // Мир → вид → проекция, как в Graticule._updateLabelPositions.
+    const e = matMul(cam.projectionMatrix.elements, matMul(cam.matrixWorldInverse.elements,
+        map.worldGroup.matrixWorld.elements));
+    const x = e[0] * wp.x + e[4] * wp.y + e[8] * wp.z + e[12];
+    const y = e[1] * wp.x + e[5] * wp.y + e[9] * wp.z + e[13];
+    const w = e[3] * wp.x + e[7] * wp.y + e[11] * wp.z + e[15];
+    if (!(w > 0) && !cam.isOrthographicCamera) return null;
+    const ndcX = x / w, ndcY = y / w;
+    return [(ndcX * 0.5 + 0.5) * W, (1 - (ndcY * 0.5 + 0.5)) * H];
+}
+
+/** Произведение 4×4 матриц в column-major (формат three.js). */
+function matMul(a, b) {
+    const r = new Array(16);
+    for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + rr] * b[c * 4 + k];
+        r[c * 4 + rr] = s;
+    }
+    return r;
+}
+
+function syncCanvas() {
+    const el = document.getElementById('map');
+    isoCanvas.width = el.clientWidth;
+    isoCanvas.height = el.clientHeight;
+}
+
+async function recreate() {
+    if (current) {
+        try { current.map.dispose(); } catch {}
+        current = null;
+    }
+    statusEl.textContent = 'создание карты…';
+    await new Promise(r => setTimeout(r, 30));
+    syncCanvas();
+    const map = new KRB.Map({
+        target: 'map',
+        crs: currentProj,
+        layers: [],
+        graticule: { crs: 'EPSG:4326', step: 15, color: '#94a3b8', width: 1, opacity: 0.5 },
+        view: new KRB.View({ centerLonLat: [10, 20], zoom: 0.6, minZoom: 0, maxZoom: 6 }),
+    });
+    current = { map };
+    map.renderer?.domElement?.addEventListener('pointermove', (e) => onProbe(e, map));
+    redraw();
+    watchCamera(map);
+}
+
+// Перерисовка при сдвиге/зуме: сравниваем матрицу камеры каждый кадр.
+let lastCamKey = '';
+function watchCamera(map) {
+    const tick = () => {
+        if (!current || current.map !== map) return;
+        const key = map.camera?.matrixWorld?.elements?.join(',') ?? '';
+        if (key !== lastCamKey) { lastCamKey = key; redraw(); }
+        requestAnimationFrame(tick);
+    };
+    tick();
+}
+
+function onProbe(e, map) {
+    try {
+        const ll = map.screenToLonLat(e.clientX, e.clientY);
+        if (!ll) return;
+        const r = KRB.distortionAt(map.projection, ll[0], ll[1]);
+        probeEl.textContent = `lon ${ll[0].toFixed(2)}, lat ${ll[1].toFixed(2)} · `
+            + `${currentMetric}=${(r[currentMetric] ?? NaN).toFixed?.(3) ?? '—'}`;
+    } catch {
+        probeEl.textContent = 'наведите курсор на карту';
+    }
+}
+
+// Управление шагом, сеткой, прозрачностью.
+for (const id of ['step', 'majorStep', 'showMajor', 'opacity']) {
+    document.getElementById(id).addEventListener('input', redraw);
+}
+document.getElementById('grid').addEventListener('input', (e) => {
+    document.getElementById('gridVal').textContent = e.target.value;
+    redraw();
+});
+window.addEventListener('resize', () => { syncCanvas(); redraw(); });
+
+buildButtons();
+recreate();
+</script>
+</body>
+</html>

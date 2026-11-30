@@ -58,6 +58,10 @@ export interface PopupMapHost {
     _raycastToGround?(screenX: number, screenY: number, out: any): any | null;
     unprojectToLonLat?(x: number, z: number): LonLat;
     _getCanvasRect?(): { left: number; top: number; width: number; height: number };
+    /** Глобус: world-координаты — ECEF, lon/lat берём через поверхность. */
+    globe?: boolean;
+    surface?: any;
+    surfacePointToLonLat?(point: any): LonLat | null;
 }
 
 // =====================================================================
@@ -193,18 +197,31 @@ show(object: PopupAnchor | null | undefined, html: string): void {
 
     const wgPos = map.worldGroup.position;
 
+    // Объект клика: явный аргумент или тот, по которому только что кликнули
+    // (Interaction запоминает его перед вызовом onClick). Нужен в обеих ветках:
+    // попап должен вставать на поверхность полигона (крышу/крышку этажа),
+    // а не на точку пересечения луча с землёй под курсором.
+    const clickObj = object
+        ?? (map as any)._lastPointerObject
+        ?? null;
+
     // ── 1. Приоритет: raycast против мешей кликнутого объекта. ──
     // Это даёт правильную (lon, lat, alt) прямо НА поверхности полигона,
     // даже если он висит над землёй.
-    if (object && typeof map.unprojectToLonLat === 'function') {
-        const hit = this._raycastObjectAt(object, clientX, clientY);
+    if (clickObj && typeof map.unprojectToLonLat === 'function') {
+        const hit = this._raycastObjectAt(clickObj, clientX, clientY);
         if (hit) {
-            const lonLat = map.unprojectToLonLat(hit.localX, hit.localZ);
-            if (lonLat
-                && Number.isFinite(lonLat[0])
-                && Number.isFinite(lonLat[1])) {
+            const lonLat = this._gdLonLat(map, hit.localX, hit.localY, hit.localZ);
+            if (lonLat) {
+                // Та же поправка, что и ниже: на глобусе — высота над эллипсоидом,
+                // а не абсолютная ECEF-координата.
+                let alt = hit.localY;
+                if (map.globe === true && map.surface && typeof map.surface.geodeticFromWorld === 'function') {
+                    const g = map.surface.geodeticFromWorld(new THREE.Vector3(hit.localX, hit.localY, hit.localZ));
+                    alt = (g && Number.isFinite(g.h)) ? g.h : 0;
+                }
                 this.showAtPoint(
-                    { lonLat: [lonLat[0], lonLat[1], hit.localY] },
+                    { lonLat: [lonLat[0], lonLat[1], alt] },
                     html,
                 );
                 return;
@@ -220,11 +237,19 @@ show(object: PopupAnchor | null | undefined, html: string): void {
         if (hit) {
             const localX = out.x - wgPos.x;
             const localZ = out.z - wgPos.z;
-            const lonLat = map.unprojectToLonLat(localX, localZ);
-            if (lonLat
-                && Number.isFinite(lonLat[0])
-                && Number.isFinite(lonLat[1])) {
-                const alt = out.y - wgPos.y;
+            const localY = out.y - wgPos.y;
+            const lonLat = this._gdLonLat(map, localX, localY, localZ);
+            if (lonLat) {
+                // На глобусе localY — это абсолютная ECEF-координата (≈5.2e6 м),
+                // а НЕ высота над эллипсоидом. Передавать её как altitude нельзя:
+                // точка улетает в космос и экранная проекция даёт null (попап не
+                // показывается). Берём настоящую высоту из геодезии поверхности.
+                let alt = localY;
+                if (map.globe === true && map.surface && typeof map.surface.geodeticFromWorld === 'function') {
+                    const g = map.surface.geodeticFromWorld(new THREE.Vector3(localX, localY, localZ));
+                    if (g && Number.isFinite(g.h)) alt = g.h;
+                    else alt = 0;
+                }
                 this.showAtPoint(
                     { lonLat: [lonLat[0], lonLat[1], alt] },
                     html,
@@ -234,21 +259,45 @@ show(object: PopupAnchor | null | undefined, html: string): void {
         }
     }
 
-    // ── 3. Fallback: плоскость y=0 ──
-    const world = this._screenToWorldOnGroundPlane(clientX, clientY);
-    if (world && typeof map.unprojectToLonLat === 'function') {
-        const localX = world.x - wgPos.x;
-        const localZ = world.z - wgPos.z;
-        const lonLat = map.unprojectToLonLat(localX, localZ);
-        if (lonLat
-            && Number.isFinite(lonLat[0])
-            && Number.isFinite(lonLat[1])) {
-            this.showAtPoint({ lonLat: [lonLat[0], lonLat[1], 0] }, html);
-            return;
+    // ── 3. Fallback: плоскость y=0 (только плоская карта) ──
+    // На глобусе плоскости y=0 нет (там центр Земли), этот путь не применяем.
+    if (map.globe !== true) {
+        const world = this._screenToWorldOnGroundPlane(clientX, clientY);
+        if (world) {
+            const localX = world.x - wgPos.x;
+            const localZ = world.z - wgPos.z;
+            const lonLat = this._gdLonLat(map, localX, 0, localZ);
+            if (lonLat) {
+                this.showAtPoint({ lonLat: [lonLat[0], lonLat[1], 0] }, html);
+                return;
+            }
         }
     }
 
     this.hide();
+}
+
+/**
+ * worldGroup-локальная точка → [lon, lat].
+ * На глобусе координаты — ECEF (X, Z, −Y) с центром Земли, поэтому
+ * unprojectToLonLat (плоская проекция) неприменим: используем геодезическую
+ * функцию поверхности, как остальной глобусный код.
+ */
+_gdLonLat(map: any, localX: number, localY: number, localZ: number): [number, number] | null {
+    if (map.globe === true && map.surface && typeof map.surfacePointToLonLat === 'function') {
+        const wg = map.worldGroup?.position;
+        const p = new THREE.Vector3(
+            localX + (wg ? wg.x : 0),
+            localY + (wg ? wg.y : 0),
+            localZ + (wg ? wg.z : 0),
+        );
+        const ll = map.surfacePointToLonLat(p);
+        if (ll && Number.isFinite(ll[0]) && Number.isFinite(ll[1])) return [ll[0], ll[1]];
+        return null;
+    }
+    if (typeof map.unprojectToLonLat !== 'function') return null;
+    const ll = map.unprojectToLonLat(localX, localZ);
+    return (ll && Number.isFinite(ll[0]) && Number.isFinite(ll[1])) ? [ll[0], ll[1]] : null;
 }
 
 /** Raycast против мешей объекта; точка попадания в локальных координатах worldGroup, иначе null. */
@@ -271,12 +320,29 @@ private _raycastObjectAt(
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
 
     const rc = new THREE.Raycaster();
+    // Матрицы могли устареть: на глобусе _group.position переставляется в
+    // _updateHeights, а камера обновляется рендерером позже. Без явного
+    // обновления луч считается по старому положению, hits пуст — и попап
+    // падает на эллипсоид вместо поверхности полигона.
+    try { map.camera.updateMatrixWorld(); } catch { /* swallow */ }
+    for (const m of meshes) {
+        try { m.updateMatrixWorld(true); } catch { /* swallow */ }
+    }
     rc.setFromCamera(new THREE.Vector2(ndcX, ndcY), map.camera);
 
     const hits = rc.intersectObjects(meshes, false);
     if (!hits.length) return null;
 
-    const p = hits[0].point;                 // world-space
+    // Берём попадание в ЗАЛИВКУ (крышу/пол), а не в дно: hits[0] при наклоне
+    // камеры часто оказывается нижним основанием, и попап садился на эллипсоид.
+    const fill = (object as any)._fillMesh;
+    let chosen = hits[0];
+    if (fill) {
+        const fillHit = hits.find((h: any) => h.object === fill);
+        if (fillHit) chosen = fillHit;
+    }
+
+    const p = chosen.point;                  // world-space
     const wgPos = map.worldGroup.position;
     return {
         localX: p.x - wgPos.x,

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>09 · Image и Marker: изображения на высоте</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>09 · Image (horse.png)</h3>
+    <div>Плоское изображение на земле, на высоте 100 м и на 500 м.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: GLOBE ? 8 : 14, pitch: 30 }),
+});
+
+new KRB.Image({ source: '../horse.png', crs: 'EPSG:4326', position: [37.6178, 55.7558, 0], size: [2000, 2000], altitudeMode: 'clampToGround', title: 'horse · земля' }).addTo(map);
+new KRB.Image({ source: '../horse.png', crs: 'EPSG:4326', position: [37.6290, 55.7558, 100], size: [1500, 1500], altitudeMode: 'absolute', opacity: 0.8, title: 'horse · 100 м' }).addTo(map);
+new KRB.Image({ source: '../horse.png', crs: 'EPSG:4326', position: [37.6060, 55.7558, 500], size: [1500, 1500], altitudeMode: 'absolute', alwaysOnTop: true, title: 'horse · 500 м, поверх' }).addTo(map);
+</script>
+</body>
+</html>

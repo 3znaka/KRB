@@ -22,6 +22,8 @@ export class Marker3D extends SpatialObject {
     _modelUrl;
     _altitudeMode;
     _rotation;
+    /** Ориентация поверхности (нормаль на глобусе); пользовательский поворот накладывается поверх. */
+    _surfaceQ = null;
     _anchor;
     _playAnimation;
     _color;
@@ -155,7 +157,7 @@ export class Marker3D extends SpatialObject {
         }
         else {
             this._createPrimitive();
-            this._object3D.rotation.set(...this._rotation);
+            this._applyUserRotation();
         }
         map.worldGroup.add(this._object3D);
         this._registerInteraction(map);
@@ -561,9 +563,22 @@ export class Marker3D extends SpatialObject {
                 this._applyModelSizeAndAnchor(this._modelRoot);
         }
         else {
-            this._object3D.rotation.set(...this._rotation);
+            this._applyUserRotation();
         }
         return this;
+    }
+    /**
+     * Пользовательский поворот [x, y, z] в градусах — поверх ориентации поверхности.
+     * Не перезаписывает quaternion по нормали (иначе на глобусе модель «уходит» набок).
+     */
+    _applyUserRotation() {
+        if (!this._object3D)
+            return;
+        const [rx, ry, rz] = this._rotation.map(d => d * Math.PI / 180);
+        const userQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
+        if (!this._surfaceQ)
+            this._surfaceQ = new THREE.Quaternion();
+        this._object3D.quaternion.copy(this._surfaceQ).multiply(userQ);
     }
     getRotation() {
         return [this._rotation[0], this._rotation[1], this._rotation[2]];
@@ -830,7 +845,10 @@ export class Marker3D extends SpatialObject {
                     n.transformDirection(map.worldGroup.matrixWorld);
                 n.normalize();
                 const up = map.getVec3().set(0, 1, 0);
-                this._object3D.quaternion.setFromUnitVectors(up, n);
+                if (!this._surfaceQ)
+                    this._surfaceQ = new THREE.Quaternion();
+                this._surfaceQ.setFromUnitVectors(up, n);
+                this._applyUserRotation();
             }
         }
         if (map.view.objectRenderDistanceFactor > 0) {

@@ -35,7 +35,7 @@ function filterNearDegenerateTriangles(coords: number[], indices: number[], rela
 /** Максимальная длина ребра на сфере до деления, градусы (крупный шаг, по умолчанию 0.75). */
 let globeSubdivideDeg = 0.75;
 /** Шаг для самых мелких полигонов (размер ≤ SMALL_SIZE_DEG), градусы. */
-let globeSubdivideSmallDeg = 5;
+let globeSubdivideSmallDeg = 0.75;
 /** Размер полигона (градусы), начиная с которого действует мелкий шаг. */
 const SMALL_SIZE_DEG = 2;
 /** Размер полигона (градусы), начиная с которого действует крупный шаг. */
@@ -953,7 +953,28 @@ _hasAntimeridianWrap(this: Polygon): boolean {
             }
         }
 
-        const firstCrossY = crossY(points2D[indices[0]], points2D[indices[1]], points2D[indices[2]]);
+        // Ориентация: на глобусе знак плоского crossY в (x, z) мира не отражает,
+        // куда смотрит поверхность (полигон на сфере). Берём нормаль треугольника
+        // в ECEF и сравниваем с радиусом к центроиду: должна смотреть наружу.
+        let outwardSign = 0;
+        if (isGlobe && map?.surface) {
+            const vll = this._vertexLonLat;
+            const ia = indices[0], ib = indices[1], ic = indices[2];
+            const la = vll[ia], lb = vll[ib], lc = vll[ic];
+            if (la && lb && lc) {
+                const surf = map.surface;
+                const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+                surf.position(la[0], la[1], 0, A);
+                surf.position(lb[0], lb[1], 0, B);
+                surf.position(lc[0], lc[1], 0, C);
+                const nrm = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A));
+                const mid = new THREE.Vector3().addVectors(A, B).add(C).multiplyScalar(1 / 3);
+                outwardSign = nrm.dot(mid) >= 0 ? 1 : -1;
+            }
+        }
+        const firstCrossY = outwardSign !== 0
+            ? outwardSign
+            : crossY(points2D[indices[0]], points2D[indices[1]], points2D[indices[2]]);
         const topIndices = firstCrossY >= 0 ? indices : flipIndices(indices);
         const bottomIndices = flipIndices(topIndices);
         this._cachedTopIndices = topIndices;
@@ -1231,8 +1252,10 @@ _hasAntimeridianWrap(this: Polygon): boolean {
         transparent: this._strokeOpacity < 1,
         depthTest: this._depthTest,
         depthWrite: this._depthWrite,
+        // Как у заливки: без смещения обводка «дерётся» с поверхностью глобуса (z-fighting).
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
         resolution: new THREE.Vector2(canvas.width, canvas.height),
-    });
+    } as any);
     applyGapMaskToMaterial(this._strokeMaterial, this._map);   // ← добавили
     const line = new Line2(this._strokeGeometry, this._strokeMaterial);
             line.renderOrder = POLYGON_RENDER_ORDER.STROKE;

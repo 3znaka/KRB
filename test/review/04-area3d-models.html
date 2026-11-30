@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>04 · Area3D: примитивы и модель</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>04 · Area3D: примитивы и модель</h3>
+    <div>Area3D box/cylinder на площадке и 3D-модель model.glb.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [37.62, 55.75], zoom: GLOBE ? 12 : 16, pitch: 45 }),
+});
+
+const dLat = 100 / 111320, dLon = 100 / 62390;
+const sq = (lon, lat) => [[lon, lat], [lon + dLon, lat], [lon + dLon, lat + dLat], [lon, lat + dLat]];
+
+// Area3D box 100×100×100
+new KRB.Area3D({
+    rings: [sq(37.615, 55.750)], crs: 'EPSG:4326', primitiveType: 'box', size: [100, 100, 100], fit: 'stretch',
+    altitudeMode: 'absolute', altitude: 0, color: '#44aa88', title: 'Area3D box',
+}).addTo(map);
+
+// Area3D cylinder
+new KRB.Area3D({
+    rings: [sq(37.6165, 55.750)], crs: 'EPSG:4326', primitiveType: 'cylinder', size: [100, 150, 100], fit: 'stretch',
+    altitudeMode: 'absolute', altitude: 0, color: '#ff8800', title: 'Area3D cylinder',
+}).addTo(map);
+
+// Area3D с 3D-моделью model.glb
+new KRB.Area3D({
+    rings: [sq(37.618, 55.750)], crs: 'EPSG:4326', modelUrl: '../model.glb', fit: 'contain',
+    altitudeMode: 'absolute', altitude: 0, title: 'Area3D model.glb',
+}).addTo(map);
+
+// Marker3D box
+new KRB.Marker3D({ position: [37.6205, 55.7505, 0], altitudeMode: 'absolute', primitiveType: 'box', size: [80, 80, 80], color: 0x44aaff, title: 'Marker3D box' }).addTo(map);
+</script>
+</body>
+</html>

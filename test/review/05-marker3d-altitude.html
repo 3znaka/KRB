@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>05 · Marker3D на высотах</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>05 · Marker3D на высотах</h3>
+    <div>Примитивы cone / box / sphere на разной абсолютной высоте.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [94.8, 30.6], zoom: GLOBE ? 8 : 12, pitch: 50 }),
+});
+
+const lon = 94.7, lat = 30.6;
+new KRB.Marker3D({ position: [lon, lat, 0], altitudeMode: 'absolute', primitiveType: 'cone', size: [400, 400, 400], color: 0xffaa00, title: 'cone · 0 м' }).addTo(map);
+new KRB.Marker3D({ position: [lon + 0.1, lat, 1500], altitudeMode: 'absolute', primitiveType: 'box', size: [300, 300, 300], color: 0x44aaff, title: 'box · 1500 м' }).addTo(map);
+new KRB.Marker3D({ position: [lon + 0.2, lat, 4000], altitudeMode: 'absolute', primitiveType: 'sphere', size: [400, 400, 400], color: 0xff4488, title: 'sphere · 4000 м' }).addTo(map);
+new KRB.Marker3D({ position: [lon + 0.3, lat, 0], altitudeMode: 'clampToGround', primitiveType: 'box', size: [300, 600, 300], color: 0x33cc66, title: 'box clampToGround' }).addTo(map);
+</script>
+</body>
+</html>

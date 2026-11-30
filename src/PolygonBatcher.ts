@@ -24,7 +24,7 @@ export interface BatchGeometryData {
     /** Обводка: только контурные вершины и их кольца (без Steiner). */
     strokeWorldCoords?: Array<[number, number]>;
     strokeRingStarts?: number[];
-    strokeWorldPositions?: Float32Array | null;
+    strokeWorldPositions?: Float64Array | null;
     strokeHeights?: number[];
     worldCoords: Array<[number, number]>;
     /**
@@ -32,7 +32,9 @@ export interface BatchGeometryData {
      * Р—Р°РїРѕР»РЅСЏРµС‚СЃСЏ РЅР° РіР»РѕР±СѓСЃРµ вЂ” С‚Р°Рј Сѓ РєР°Р¶РґРѕР№ РІРµСЂС€РёРЅС‹ СЃРІРѕСЏ РІС‹СЃРѕС‚Р° Y,
      * Рё РїР»РѕСЃРєРѕСЃС‚СЊ (x, height, z) РЅРµРІРµСЂРЅР°.
      */
-    worldPositions?: Float32Array | null;
+    worldPositions?: Float64Array | null;
+    /** Мировые позиции дна экструзии (верх − height) на глобусе; иначе дно плоское. */
+    bottomWorldPositions?: Float64Array | null;
     heights: number[];             // Y TOP-РІРµСЂС€РёРЅ (РґР»СЏ РїР»РѕСЃРєРѕРіРѕ СЂРµР¶РёРјР°)
     indices: ArrayLike<number>;    // CCW-РёРЅРґРµРєСЃС‹ top
     ringStarts: number[];          // РіСЂР°РЅРёС†С‹ РєРѕР»РµС† РІ worldCoords
@@ -130,25 +132,36 @@ class BatchedGroup {
         }
         if (datas.length === 0) return;
 
-        let sx = 0, sz = 0, sy = 0, syCount = 0;
-        for (const { data } of datas) {
-            sx += data.centroidX;
-            sz += data.centroidZ;
-            // Р“Р»РѕР±СѓСЃ: СЃРµСЂРµРґРёРЅР° РїРѕ Y вЂ” РёРЅР°С‡Рµ Р±Р°С‚С‡ В«РїСЂРёР»РёРїР°РµС‚В» Рє y = 0.
-            const wp = data.worldPositions;
-            if (wp && wp.length >= 3) {
-                let acc = 0;
-                for (let i = 1; i < wp.length; i += 3) acc += wp[i];
-                sy += acc / (wp.length / 3);
-                syCount++;
-            }
-        }
-        this._anchorX = sx / datas.length;
-        this._anchorZ = sz / datas.length;
-        this._anchorY = syCount > 0 ? sy / syCount : 0;
         // Есть ли в батче 3D-позиции (глобус)? Тогда vertex Y — мировые
         // координаты, и меш нельзя опускать в y = 0.
         this._usesWorldPositions = datas.some(({ data }) => !!data.worldPositions);
+
+        // Якорь (центр батча) — как у VectorTile: один центр на батч, вершины
+        // хранятся ОТНОСИТЕЛЬНО него. Тогда значения в Float32Array остаются
+        // малыми, и точность сохраняется. Глобус: центр — среднее ECEF-вершин
+        // батча (точка на сфере внутри батча). Плоская карта: как раньше.
+        if (this._usesWorldPositions) {
+            let ax = 0, ay = 0, az = 0, an = 0;
+            for (const { data } of datas) {
+                const wp = data.worldPositions;
+                if (!wp) continue;
+                for (let i = 0; i < wp.length; i += 3) {
+                    ax += wp[i]; ay += wp[i + 1]; az += wp[i + 2]; an++;
+                }
+            }
+            this._anchorX = an ? ax / an : 0;
+            this._anchorY = an ? ay / an : 0;
+            this._anchorZ = an ? az / an : 0;
+        } else {
+            let sx = 0, sz = 0;
+            for (const { data } of datas) {
+                sx += data.centroidX;
+                sz += data.centroidZ;
+            }
+            this._anchorX = sx / datas.length;
+            this._anchorZ = sz / datas.length;
+            this._anchorY = 0;
+        }
 
         const d0 = datas[0].data;
         this._minZoom = d0.minZoom;
@@ -216,12 +229,10 @@ class BatchedGroup {
             for (let i = 0; i < n; i++) {
                 const [wx, wz] = wc[i];
                 if (wp) {
-                    // Абсолютные мировые координаты: сдвигаем только X/Z на
-                    // anchor (меш возвращает их через mesh.position).
-                    // Y НЕ трогаем — на глобусе это высота над эллипсоидом,
-                    // а mesh.position.y = 0 (иначе Y уехал бы дважды).
+                    // Глобус: вершины относительно якоря батча (все три оси) —
+                    // mesh.position = якорь возвращает абсолютную позицию.
                     positions.push(wp[i * 3] - this._anchorX,
-                                   wp[i * 3 + 1],
+                                   wp[i * 3 + 1] - this._anchorY,
                                    wp[i * 3 + 2] - this._anchorZ);
                 } else {
                     positions.push(wx - this._anchorX, heights[i] ?? 0, wz - this._anchorZ);
@@ -241,17 +252,46 @@ class BatchedGroup {
 
             // в”Ђв”Ђ BOTTOM в”Ђв”Ђ
             const bottomBase = positions.length / 3;
+            const bwp = data.bottomWorldPositions;
             for (let i = 0; i < n; i++) {
                 const [wx, wz] = wc[i];
-                positions.push(wx - this._anchorX, (heights[i] ?? 0) - height, wz - this._anchorZ);
+                if (bwp) {
+                    positions.push(bwp[i * 3] - this._anchorX, bwp[i * 3 + 1] - this._anchorY, bwp[i * 3 + 2] - this._anchorZ);
+                } else {
+                    positions.push(wx - this._anchorX, (heights[i] ?? 0) - height, wz - this._anchorZ);
+                }
                 pushUV(wx, wz);
             }
+            // Дно — противоположно верху относительно центра Земли. На глобусе
+            // знак берём по ECEF-нормали верхнего треугольника, а не по порядку.
             for (let t = 0; t < idx.length; t += 3) {
-                indices.push(
-                    idx[t] + bottomBase,
-                    idx[t + 2] + bottomBase,
-                    idx[t + 1] + bottomBase,
-                );
+                // Порядок дна по умолчанию — как было (развёрнут относительно верха).
+                // На глобусе сверяем с ECEF: если верх уже смотрит наружу — оставляем.
+                let bottomFlip = true;
+                if (wp) {
+                    const ia = idx[t] * 3, ib = idx[t + 1] * 3, ic = idx[t + 2] * 3;
+                    const ux = wp[ib] - wp[ia], uy = wp[ib + 1] - wp[ia + 1], uz = wp[ib + 2] - wp[ia + 2];
+                    const vx = wp[ic] - wp[ia], vy = wp[ic + 1] - wp[ia + 1], vz = wp[ic + 2] - wp[ia + 2];
+                    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                    const cx = wp[ia] + wp[ib] + wp[ic];
+                    const cy = wp[ia + 1] + wp[ib + 1] + wp[ic + 1];
+                    const cz = wp[ia + 2] + wp[ib + 2] + wp[ic + 2];
+                    // Верх наружу (нормаль совпадает с радиусом) → дно разворачиваем.
+                    bottomFlip = (nx * cx + ny * cy + nz * cz) >= 0;
+                }
+                if (bottomFlip) {
+                    indices.push(
+                        idx[t] + bottomBase,
+                        idx[t + 2] + bottomBase,
+                        idx[t + 1] + bottomBase,
+                    );
+                } else {
+                    indices.push(
+                        idx[t] + bottomBase,
+                        idx[t + 1] + bottomBase,
+                        idx[t + 2] + bottomBase,
+                    );
+                }
                 triPoly.push(poly);
             }
 
@@ -270,7 +310,9 @@ for (let r = 0; r < ringStarts.length; r++) {
         const b = wc[start + j];
         sa += a[0] * b[1] - b[0] * a[1];
     }
-    const flipSides = (sa > 0) !== (r > 0);
+    // Плоский знак (x,z) на глобусе не совпадает с ориентацией относительно
+    // эллипсоида: на сфере направление стенки определяем по ECEF-нормали ниже.
+    let flipSides = (sa > 0) !== (r > 0);
 
     let cum = 0;
     for (let i = 0; i < count; i++) {
@@ -283,10 +325,19 @@ for (let r = 0; r < ringStarts.length; r++) {
                     const topJ = heights[idxJ] ?? 0;
 
                     const quadBase = positions.length / 3;
-                    positions.push(wxi - this._anchorX, topI, wzi - this._anchorZ);
-                    positions.push(wxi - this._anchorX, topI - height, wzi - this._anchorZ);
-                    positions.push(wxj - this._anchorX, topJ, wzj - this._anchorZ);
-                    positions.push(wxj - this._anchorX, topJ - height, wzj - this._anchorZ);
+                    if (wp && bwp) {
+                        // Глобус: верх и низ стенки — точки эллипсоида (как TOP и BOTTOM).
+                        const ai = idxI * 3, aj = idxJ * 3;
+                        positions.push(wp[ai] - this._anchorX, wp[ai + 1] - this._anchorY, wp[ai + 2] - this._anchorZ);
+                        positions.push(bwp[ai] - this._anchorX, bwp[ai + 1] - this._anchorY, bwp[ai + 2] - this._anchorZ);
+                        positions.push(wp[aj] - this._anchorX, wp[aj + 1] - this._anchorY, wp[aj + 2] - this._anchorZ);
+                        positions.push(bwp[aj] - this._anchorX, bwp[aj + 1] - this._anchorY, bwp[aj + 2] - this._anchorZ);
+                    } else {
+                        positions.push(wxi - this._anchorX, topI, wzi - this._anchorZ);
+                        positions.push(wxi - this._anchorX, topI - height, wzi - this._anchorZ);
+                        positions.push(wxj - this._anchorX, topJ, wzj - this._anchorZ);
+                        positions.push(wxj - this._anchorX, topJ - height, wzj - this._anchorZ);
+                    }
 
                     const ddx = wxj - wxi;
                     const ddz = wzj - wzi;
@@ -297,8 +348,26 @@ for (let r = 0; r < ringStarts.length; r++) {
                     uvs.push(u0, vH, u0, 0, u1, vH, u1, 0);
                     cum += edgeLen;
 
-                
-                    if (!flipSides) {
+                    // Глобус: ориентация стенки по ECEF — нормаль квада должна
+                    // смотреть наружу от центра Земли (как у VectorTile-стен).
+                    let quadFlip = flipSides;
+                    if (wp && bwp) {
+                        const ai = idxI * 3, aj = idxJ * 3;
+                        // Вектор ребра (верх i → верх j) и вектор вниз (верх i → низ i).
+                        const e1x = wp[aj] - wp[ai], e1y = wp[aj + 1] - wp[ai + 1], e1z = wp[aj + 2] - wp[ai + 2];
+                        const e2x = bwp[ai] - wp[ai], e2y = bwp[ai + 1] - wp[ai + 1], e2z = bwp[ai + 2] - wp[ai + 2];
+                        // Нормаль стенки = e1 × e2 (порядок вершин quad: top_i, bot_i, top_j).
+                        const nx = e1y * e2z - e1z * e2y;
+                        const ny = e1z * e2x - e1x * e2z;
+                        const nz = e1x * e2y - e1y * e2x;
+                        // Наружу = от центра Земли к точке стены (ECEF-радиус).
+                        const cx = wp[ai] + wp[aj], cy = wp[ai + 1] + wp[aj + 1], cz = wp[ai + 2] + wp[aj + 2];
+                        // wp — абсолютные ECEF-позиции (вычитание anchor только при push),
+                        // поэтому радиус-вектор от центра Земли — это сама точка.
+                        const facing = nx * (cx * 0.5) + ny * (cy * 0.5) + nz * (cz * 0.5);
+                        quadFlip = facing < 0;
+                    }
+                    if (!quadFlip) {
             indices.push(quadBase, quadBase + 1, quadBase + 2);
             indices.push(quadBase + 1, quadBase + 3, quadBase + 2);
         } else {
@@ -308,11 +377,7 @@ for (let r = 0; r < ringStarts.length; r++) {
         triPoly.push(poly, poly);
     }
 }
-            colorRanges.push({
-                poly,
-                start: colorStart,
-                count: positions.length / 3 - colorStart,
-            });
+            colorRanges.push({ poly, start: colorStart, count: positions.length / 3 - colorStart });
         }
 
         this._trianglesToPolygon = triPoly;
@@ -397,7 +462,7 @@ for (let r = 0; r < ringStarts.length; r++) {
         // ВАЖНО: на глобусе Y вершин — абсолютная высота над эллипсоидом
         // (его нельзя «сдвигать» в плоскость), поэтому меш ставим в y = 0.
         // На плоскости высоты относительные — сдвигаем на anchorY, как раньше.
-        mesh.position.set(this._anchorX, this._usesWorldPositions ? 0 : this._anchorY, this._anchorZ);
+        mesh.position.set(this._anchorX, this._anchorY, this._anchorZ);
         mesh.userData.batchedGroup = this;
         this.mesh = mesh;
 
@@ -424,8 +489,8 @@ for (let r = 0; r < ringStarts.length; r++) {
                         if (wpS) {
                             // Глобус: обводка по тем же 3D-точкам, что и заливка.
                             strokePos.push(
-                                wpS[a * 3] - this._anchorX, wpS[a * 3 + 1], wpS[a * 3 + 2] - this._anchorZ,
-                                wpS[b * 3] - this._anchorX, wpS[b * 3 + 1], wpS[b * 3 + 2] - this._anchorZ,
+                                wpS[a * 3] - this._anchorX, wpS[a * 3 + 1] - this._anchorY, wpS[a * 3 + 2] - this._anchorZ,
+                                wpS[b * 3] - this._anchorX, wpS[b * 3 + 1] - this._anchorY, wpS[b * 3 + 2] - this._anchorZ,
                             );
                         } else {
                             strokePos.push(
@@ -449,7 +514,7 @@ for (let r = 0; r < ringStarts.length; r++) {
             applyGapMaskToMaterial(sMat,  this._map);
             const line = new THREE.LineSegments(sGeom, sMat);
             line.renderOrder = RENDER_ORDER.STROKE;
-            line.position.set(this._anchorX, this._usesWorldPositions ? 0 : this._anchorY, this._anchorZ);
+            line.position.set(this._anchorX, this._anchorY, this._anchorZ);
             this.strokeLine = line;
             this.strokeMaterial = sMat;
         }
@@ -462,7 +527,7 @@ for (let r = 0; r < ringStarts.length; r++) {
             this._boundingSphere = {
                 center: new THREE.Vector3(
                     this._anchorX + bs.center.x,
-                    bs.center.y,
+                    this._anchorY + bs.center.y,
                     this._anchorZ + bs.center.z,
                 ),
                 radius: bs.radius,
@@ -476,7 +541,15 @@ for (let r = 0; r < ringStarts.length; r++) {
         if (!map.interaction || !this.mesh) return;
         if (this._unregister) { this._unregister(); this._unregister = null; }
         this._unregister = map.interaction.register(this, {
-            getMeshes: () => this.mesh ? [this.mesh] : [],
+            getMeshes: () => {
+                // Погашенный/скрытый батч не участвует в hit-тесте: Raycaster
+                // не проверяет visible сам, и невидимые коробки перехватывали
+                // бы клик вместо помещений под ними.
+                if (!this.mesh || !this.mesh.visible) return [];
+                const op = this.fillMaterial?.opacity;
+                if (typeof op === 'number' && op < 0.01) return [];
+                return [this.mesh];
+            },
             // Р’РѕР·РІСЂР°С‰Р°РµРј С†РµРЅС‚СЂ РІ РњРР РћР’Р«РҐ РєРѕРѕСЂРґРёРЅР°С‚Р°С… вЂ” РІ РѕС‚Р»РёС‡РёРµ РѕС‚
             // РїСЂРµР¶РЅРµР№ РІРµСЂСЃРёРё, РєРѕС‚РѕСЂР°СЏ РѕС‚РґР°РІР°Р»Р° Р»РѕРєР°Р»СЊРЅС‹Рµ (Р±РµР·
             // worldGroup.position). РР·-Р·Р° СЌС‚РѕРіРѕ РєР°Р»Р»РёРЅРі Р»РѕРјР°Р»СЃСЏ
@@ -536,12 +609,28 @@ for (let r = 0; r < ringStarts.length; r++) {
                     radius: this._boundingSphere.radius,
                 };
             },
-            isVisible: () => this.mesh?.visible ?? false,
+            isVisible: () => {
+                if (!(this.mesh?.visible ?? false)) return false;
+                // Погашенный zoom-интерполяцией батч (fillOpacity → 0) остаётся на
+                // сцене, но кликаться не должен: иначе клик проходит сквозь уже
+                // невидимые коробки зданий вместо помещений под ними.
+                const op = this.fillMaterial?.opacity;
+                if (typeof op === 'number' && op < 0.01) return false;
+                return true;
+            },
             onClick: (event: MouseEvent) => {
                 const poly = this._pickPolygon(event, map);
                 if (poly && poly._onClick) poly._onClick(event, poly);
             },
         });
+    }
+
+    /**
+     * Меши батча для PopupManager (позволяет взять точку клика с поверхности
+     * полигона, а не с эллипсоида под курсором).
+     */
+    _getRaycastMeshes(): any[] {
+        return this.mesh ? [this.mesh] : [];
     }
 
     private _pickPolygon(event: MouseEvent, map: any): Batchable | null {

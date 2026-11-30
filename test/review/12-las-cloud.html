@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>12 · LAS: облако из test.las</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>12 · LAS (test.las)</h3>
+    <div>Облако точек из LAS, окраска по RGB.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+await KRB.crs.add('EPSG:4978');
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo', heightScale: 2.0 })],
+    view: new KRB.View({ centerLonLat: [38.37, 59.69], zoom: GLOBE ? 7 : 10, pitch: 40 }),
+});
+
+new KRB.LAS({
+    crs: 'EPSG:4978',
+    url: '../test.las',
+    colorBy: 'rgb',
+    size: 2,
+    debug: true,
+    onLoad: (l) => map.fitTo(l),
+}).addTo(map);
+</script>
+</body>
+</html>

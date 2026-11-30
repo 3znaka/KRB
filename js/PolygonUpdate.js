@@ -166,6 +166,18 @@ export const PolygonUpdateMixin = {
             }
         }
         geo.index.needsUpdate = true;
+        // Дно обязано быть зеркалом ТОПА: его индексы построены из исходных
+        // topIndices, а выше мы часть треугольников развернули. Без синхронизации
+        // дно смотрит в ту же сторону, что и крыша, и его видно только снизу.
+        const bi = this._bottomGeometry?.index?.array;
+        if (bi && bi.length === idx.length) {
+            for (let t = 0; t < bi.length; t += 3) {
+                bi[t] = idx[t];
+                bi[t + 1] = idx[t + 2];
+                bi[t + 2] = idx[t + 1];
+            }
+            this._bottomGeometry.index.needsUpdate = true;
+        }
     },
     _updateHeights() {
         if (this._invalidGeometry)
@@ -225,7 +237,29 @@ export const PolygonUpdateMixin = {
         // РќР° РіР»РѕР±СѓСЃРµ РєР°Р¶РґРѕР№ РІРµСЂС€РёРЅРµ РЅСѓР¶РЅС‹ РЎР’РћР X/Y/Z (С‚РѕС‡РєР° РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ),
         // РёРЅР°С‡Рµ РІСЃСЏ РіРµРѕРјРµС‚СЂРёСЏ РѕСЃС‚Р°С‘С‚СЃСЏ РІ РїР»РѕСЃРєРѕСЃС‚Рё y = const.
         const globe = map.globe === true && !!map.surface;
-        const origin = this._centroidWorld;
+        // Как у VectorTile (globeTileCenter): якорь меша — ТОЧКА ЭЛЛИПСОИДА в
+        // центроиде, а не плоская (x, 0, z) с центром Земли в нуле. Иначе
+        // вершины ECEF − anchor остаются порядка радиуса Земли (6.4e6), и
+        // Float32 даёт ошибку ~0.3 м на каждую вершину — при мелких полигонах
+        // это и есть «дрожание». Группа ставится в тот же якорь.
+        let origin = this._centroidWorld;
+        if (globe) {
+            const ll = this._centroidLonLat?.();
+            if (ll && typeof map.projectSurfacePoint === 'function') {
+                const a = map.projectSurfacePoint(ll, 'EPSG:4326', 0, _v3, null);
+                if (a) {
+                    // projectSurfacePoint возвращает точку с учётом worldGroup —
+                    // переводим в локальную СК группы (worldGroup уже применён к мешу).
+                    const wg = map.worldGroup?.position;
+                    const anchor = this._globeAnchor || (this._globeAnchor = new THREE.Vector3());
+                    anchor.set(a.x - (wg ? wg.x : 0), a.y - (wg ? wg.y : 0), a.z - (wg ? wg.z : 0));
+                    origin = anchor;
+                    if (!this._group.position.equals(anchor))
+                        this._group.position.copy(anchor);
+                    this._globeSphereDirty = true;
+                }
+            }
+        }
         // РљРѕРѕСЂРґРёРЅР°С‚Р° РєР°Р¶РґРѕР№ РІРµСЂС€РёРЅС‹ РІ Р»РѕРєР°Р»СЊРЅРѕРј РїСЂРѕСЃС‚СЂР°РЅСЃС‚РІРµ РіСЂСѓРїРїС‹.
         // Буфер позиций переиспользуем между вызовами (без аллокации на каждый кадр).
         let localPos = this._localPosBuf;
@@ -290,6 +324,9 @@ export const PolygonUpdateMixin = {
             }
             this._bottomGeometry.attributes.position.needsUpdate = true;
             this._bottomGeometry.computeBoundingSphere();
+            // Бокс кэшируется и используется hit-тестом на глобусе (см. _globeWorldBoundingSphere):
+            // без сброса он остаётся от плоской геометрии и broad-phase отсекает стенки.
+            this._bottomGeometry.boundingBox = null;
         }
         if (this._sideGeometry) {
             const sidePos = this._sideGeometry.attributes.position.array;
@@ -301,12 +338,56 @@ export const PolygonUpdateMixin = {
                 const upperI = this._cachedHeights[idxI];
                 const upperJ = this._cachedHeights[idxJ];
                 const base = k * 4;
-                sidePos[base * 3 + 1] = upperI;
-                sidePos[(base + 1) * 3 + 1] = upperI - height * this._vertexScale(idxI);
-                sidePos[(base + 2) * 3 + 1] = upperJ;
-                sidePos[(base + 3) * 3 + 1] = upperJ - height * this._vertexScale(idxJ);
+                // Глобус: стенка обязана лежать на эллипсоиде, как заливка, —
+                // иначе вершины стенок остаются в плоской (x,z) и крыша/стены
+                // расходятся (треугольники сходятся клиньями). Строим все три
+                // координаты верхних и нижних вершин через проекцию каждой из
+                // lon/lat-точек ребра, как это делает VectorTile для зданий.
+                let projected = false;
+                if (globe) {
+                    const llI = this._vertexLonLatOf(idxI);
+                    const llJ = this._vertexLonLatOf(idxJ);
+                    if (llI && llJ) {
+                        const kI = this._vertexScale(idxI);
+                        const kJ = this._vertexScale(idxJ);
+                        const pti = map.projectSurfaceVertex(llI, 'EPSG:4326', upperI, origin, _v3);
+                        const ui = pti ? { x: _v3.x, y: _v3.y, z: _v3.z } : null;
+                        const pbi = map.projectSurfaceVertex(llI, 'EPSG:4326', upperI - height * kI, origin, _v3);
+                        const bi = pbi ? { x: _v3.x, y: _v3.y, z: _v3.z } : null;
+                        const ptj = map.projectSurfaceVertex(llJ, 'EPSG:4326', upperJ, origin, _v3);
+                        const uj = ptj ? { x: _v3.x, y: _v3.y, z: _v3.z } : null;
+                        const pbj = map.projectSurfaceVertex(llJ, 'EPSG:4326', upperJ - height * kJ, origin, _v3);
+                        const bj = pbj ? { x: _v3.x, y: _v3.y, z: _v3.z } : null;
+                        if (ui && bi && uj && bj) {
+                            sidePos[base * 3] = ui.x;
+                            sidePos[base * 3 + 1] = ui.y;
+                            sidePos[base * 3 + 2] = ui.z;
+                            sidePos[(base + 1) * 3] = bi.x;
+                            sidePos[(base + 1) * 3 + 1] = bi.y;
+                            sidePos[(base + 1) * 3 + 2] = bi.z;
+                            sidePos[(base + 2) * 3] = uj.x;
+                            sidePos[(base + 2) * 3 + 1] = uj.y;
+                            sidePos[(base + 2) * 3 + 2] = uj.z;
+                            sidePos[(base + 3) * 3] = bj.x;
+                            sidePos[(base + 3) * 3 + 1] = bj.y;
+                            sidePos[(base + 3) * 3 + 2] = bj.z;
+                            projected = true;
+                        }
+                    }
+                }
+                if (!projected) {
+                    sidePos[base * 3 + 1] = upperI;
+                    sidePos[(base + 1) * 3 + 1] = upperI - height * this._vertexScale(idxI);
+                    sidePos[(base + 2) * 3 + 1] = upperJ;
+                    sidePos[(base + 3) * 3 + 1] = upperJ - height * this._vertexScale(idxJ);
+                }
             }
             this._sideGeometry.attributes.position.needsUpdate = true;
+            // Стенки на глобусе получают НОВЫЕ X/Y/Z (точки эллипсоида) — старый
+            // бокс от плоской геометрии не накрывает высокие стены, и hover по ним
+            // (и по верхней части здания) отсекается broad-phase.
+            this._sideGeometry.boundingBox = null;
+            this._globeSphereDirty = true;
             if (this._builtSideHeight !== height) {
                 const uvAttr = this._sideGeometry.attributes.uv;
                 if (uvAttr) {
@@ -351,7 +432,8 @@ export const PolygonUpdateMixin = {
             const y = this._cachedStrokeHeights[i] ?? altitude;
             const ll = globe ? (this._strokeVertexLonLat?.[i] ?? null) : null;
             if (ll) {
-                const p = map.projectSurfaceVertex(ll, 'EPSG:4326', y, this._centroidWorld, v);
+                // В той же системе, что и заливка: якорь = позиция группы.
+                const p = map.projectSurfaceVertex(ll, 'EPSG:4326', y, groupPos, v);
                 if (p) {
                     positions.push(v.x, v.y, v.z);
                     continue;
@@ -365,7 +447,7 @@ export const PolygonUpdateMixin = {
             const ll = globe ? (this._strokeVertexLonLat?.[0] ?? null) : null;
             let pushed = false;
             if (ll) {
-                const p = map.projectSurfaceVertex(ll, 'EPSG:4326', fy, this._centroidWorld, v);
+                const p = map.projectSurfaceVertex(ll, 'EPSG:4326', fy, groupPos, v);
                 if (p) {
                     positions.push(v.x, v.y, v.z);
                     pushed = true;

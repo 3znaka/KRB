@@ -118,8 +118,12 @@ export class Polygon extends SpatialObject {
     _globeBox = null;
     /** Кэш мировой bounding sphere для глобуса (см. _globeWorldBoundingSphere). */
     _globeSphereCache = null;
+    /** Ключ кэша сферы: позиция группы + состав мешей (см. _globeWorldBoundingSphere). */
+    _globeSphereKey = null;
     _globeSphereDirty = true;
     _globeCorners = null;
+    /** Временная вершина для расчёта мировой сферы по реальным позициям. */
+    _globeProbeVertex = null;
     _globeSize = null;
     _raycastMeshesCache = null;
     _heightsDirty = true;
@@ -406,6 +410,25 @@ export class Polygon extends SpatialObject {
         }
         return ecef;
     }
+    /** Размах полигона в WGS-84 (градусы): true, если и по широте, и по долготе он меньше maxDeg. */
+    _isSmallExtentDeg(maxDeg) {
+        let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+        for (const ll of this._vertexLonLat ?? []) {
+            if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1]))
+                continue;
+            if (ll[0] < minLon)
+                minLon = ll[0];
+            if (ll[0] > maxLon)
+                maxLon = ll[0];
+            if (ll[1] < minLat)
+                minLat = ll[1];
+            if (ll[1] > maxLat)
+                maxLat = ll[1];
+        }
+        if (!Number.isFinite(minLon))
+            return false;
+        return (maxLon - minLon) < maxDeg && (maxLat - minLat) < maxDeg;
+    }
     /** @internal */
     /** Центр полигона в WGS-84 [lon, lat] (среднее вершин). Для одного масштаба толщины экструзии. */
     _centroidLonLat() {
@@ -462,26 +485,43 @@ export class Polygon extends SpatialObject {
         // умолчанию строит плоскость (x, height, z) — отдаём ему готовые
         // мировые позиции, иначе полигоны ложатся в плоскость экватора.
         let worldPositions = null;
+        // Дно экструзии (верх − height) — тоже на эллипсоиде, иначе батчер
+        // строит его в плоскости y = const и объём схлопывается.
+        let bottomWorldPositions = null;
         const map = this._map;
+        // Глобус: ВСЕ полигоны идут одной ECEF-схемой (как тайлы VectorTile),
+        // независимо от размера. Раньше малые (размах < FLAT_BATCH_MAX_DEG)
+        // уходили в плоскую ветку — в смешанном батче их плоские (x, z)
+        // считались относительно ECEF-якоря и улетали на радиус Земли,
+        // из-за чего пропадал весь батч.
         if (map?.globe && map.surface && typeof map.projectSurfaceVertex === 'function') {
             const n = this._worldCoords.length;
             // Кэш ECEF-точек (до localToWorld). Геодезия lon/lat/h → ECEF не
             // зависит от положения карты, поэтому переживает панорамирование.
             // Ключ — бакет + высоты (высоты меняются вместе с экструзией/altitude).
             const bucket = this._currentSimplifyBucket;
+            // Как у VectorTile: отдаём сырой ECEF (float64), без localToWorld.
+            // Вершины не зависят от положения worldGroup; смещение задаёт батчер.
+            const toWorld = (ecef) => ecef.slice(0, n * 3);
             const ecef = this._ecefCache(bucket, n, heights);
-            if (ecef) {
-                worldPositions = new Float32Array(n * 3);
-                const v = new THREE.Vector3();
-                const wg = map.worldGroup;
-                for (let i = 0; i < n; i++) {
-                    v.set(ecef[i * 3], ecef[i * 3 + 1], ecef[i * 3 + 2]);
-                    if (wg)
-                        wg.localToWorld(v);
-                    worldPositions[i * 3] = v.x;
-                    worldPositions[i * 3 + 1] = v.y;
-                    worldPositions[i * 3 + 2] = v.z;
-                }
+            if (ecef)
+                worldPositions = toWorld(ecef);
+            // Не удалось спроецировать вершины — не отдаём полигон в батч
+            // вовсе: иначе он запишет плоские (x, z) рядом с ECEF-вершинами
+            // соседей, и весь меш батча улетит на радиус Земли (исчезновение).
+            if (!worldPositions)
+                return null;
+            if (this._extruded && this._height > 0) {
+                // Дно экструзии: высота вершины минус её собственная толщина
+                // (height * kI, как в _updateHeights / _buildBottomAndSides).
+                const bottomHeights = heights.map((h, i) => h - this._height * this._vertexScale(i));
+                const ecefBot = this._ecefCache(bucket, n, bottomHeights);
+                if (ecefBot)
+                    bottomWorldPositions = toWorld(ecefBot);
+                // Дно не спроецировалось — полигон исключаем из батча целиком
+                // (смешать плоское дно с ECEF-верхушкой в одном меше нельзя).
+                if (!bottomWorldPositions)
+                    return null;
             }
         }
         // Обводка — отдельно, по КОНТУРНЫМ вершинам (без Steiner): последовательно
@@ -489,9 +529,19 @@ export class Polygon extends SpatialObject {
         const contourN = Math.min(this._contourVertexCount || this._worldCoords.length, this._worldCoords.length);
         const strokeCoords = this._worldCoords.slice(0, contourN);
         const strokeRingStarts = this._ringStartIndices.filter(s => s < contourN);
-        const strokeWorldPositions = worldPositions
+        // Обводка всегда в той же ECEF-системе, что и якорь батча (даже для
+        // малых полигонов в эксперименте): иначе обводка и заливка окажутся
+        // в разных системах относительно mesh.position и обводка пропадёт.
+        let strokeWorldPositions = worldPositions
             ? worldPositions.slice(0, contourN * 3)
             : null;
+        if (!strokeWorldPositions && map?.globe && map.surface && typeof map.projectSurfaceVertex === 'function') {
+            const sn = contourN;
+            const bucketS = this._currentSimplifyBucket;
+            const ecefS = this._ecefCache(bucketS, this._worldCoords.length, heights);
+            if (ecefS)
+                strokeWorldPositions = ecefS.slice(0, sn * 3);
+        }
         return {
             strokeWorldCoords: strokeCoords,
             strokeRingStarts,
@@ -499,6 +549,7 @@ export class Polygon extends SpatialObject {
             strokeHeights: heights.slice(0, contourN),
             worldCoords: this._worldCoords,
             worldPositions,
+            bottomWorldPositions,
             heights,
             indices,
             zoomInterpolations: this._zoomInterpolations ?? null,
@@ -593,22 +644,13 @@ export class Polygon extends SpatialObject {
             return;
         const callbacks = {
             getMeshes: () => this._getRaycastMeshes(),
-            getBoundingSphere: () => {
-                const wgPos = map.worldGroup.position;
-                // Глобус: полигон лежит на эллипсоиде, а его плоский радиус и
-                // центр (_group.position = плоский centroid) не описывают 3D-
-                // геометрию. Используем реальный bounding sphere мешей в мире.
-                if (map.globe === true) {
-                    const bs = this._globeWorldBoundingSphere(wgPos);
-                    if (bs)
-                        return bs;
-                }
-                if (this._boundingSphereRadius <= 0)
-                    return null;
-                this._boundingSphereWorldCenter.set(this._group.position.x + wgPos.x, this._group.position.y + wgPos.y, this._group.position.z + wgPos.z);
-                return { center: this._boundingSphereWorldCenter, radius: this._boundingSphereRadius };
-            },
-            isVisible: () => this._group.visible,
+            // Broad-phase по bounding sphere намеренно НЕ регистрируем.
+            // Сфера полигона (особенно на глобусе, где крыша и стенки лежат
+            // по нормали к эллипсоиду) систематически оказывалась меньше
+            // реальной геометрии: луч пересекал меш, но сфера его отбрасывала,
+            // и клики по крыше/стенкам не проходили. Raycaster и так отсекает
+            // по самой геометрии, а число зарегистрированных полигонов умеренное.
+            isVisible: () => this._isRaycastVisible(),
         };
         if (this._onHover)
             callbacks.onHover = (h) => this._onHover(h);
@@ -620,37 +662,50 @@ export class Polygon extends SpatialObject {
     }
     /** @internal Глобус: bounding sphere полигона в мировых координатах по геометрии мешей. */
     _globeWorldBoundingSphere(wgPos) {
-        // Кэш (пункт: убрать пересчёт на каждый hover/raycast). Сбрасывается в
-        // _globeSphereDirty при смене позиций/геометрии.
-        if (this._globeSphereCache && !this._globeSphereDirty)
-            return this._globeSphereCache;
+        // Кэш сферы: пересчитываем, если сменилась позиция группы, состав мешей
+        // или геометрия. Одного флага _globeSphereDirty недостаточно — он
+        // ставится по сравнению позиций через equals(), и при неизменившемся
+        // (в пределах float) якоре сфера оставалась от старого состояния,
+        // из-за чего broad-phase отбрасывал луч и крыша не кликалась.
         const meshes = this._getRaycastMeshes();
         if (!meshes.length)
             return null;
+        const gp = this._group?.position;
+        const key = this._globeSphereKey
+            || (this._globeSphereKey = { x: NaN, y: NaN, z: NaN, n: -1, first: null, last: null });
+        if (this._globeSphereCache
+            && !this._globeSphereDirty
+            && key.x === gp.x && key.y === gp.y && key.z === gp.z
+            && key.n === meshes.length
+            && key.first === meshes[0]
+            && key.last === meshes[meshes.length - 1]
+            && key.first?.geometry === meshes[0]?.geometry) {
+            return this._globeSphereCache;
+        }
+        // ВАЖНО: матрица мира группы могла устареть — _updateHeights переставляет
+        // _group.position на ECEF-якорь, а updateMatrixWorld у меша пересчитывает
+        // matrixWorld от РОДИТЕЛЬСКОЙ (ещё старой) матрицы. Без этого центра сферы
+        // оказываются в старом месте, и broad-phase отбрасывает луч (hover не работает
+        // ни по крыше, ни по стенам). Обновляем всю цепочку от группы.
+        this._group.updateMatrixWorld(true);
         const box = this._globeBox || (this._globeBox = new THREE.Box3());
         box.makeEmpty();
+        // По объекту, который кликается, видно, что сфера получалась маленькой:
+        // бокс берётся по geometry.boundingBox, а он мог остаться от плоской
+        // фазы (стенки переписываются позже). Считаем по РЕАЛЬНЫМ вершинам.
+        const v = this._globeProbeVertex || (this._globeProbeVertex = new THREE.Vector3());
         for (const m of meshes) {
             if (!m || !m.geometry)
                 continue;
-            // Бокс — кэш; сбрасывается при смене позиций (см. PolygonUpdate).
-            if (!m.geometry.boundingBox)
-                m.geometry.computeBoundingBox();
-            const gb = m.geometry.boundingBox;
-            if (!gb)
-                continue;
-            // Box в мировых координатах: 8 углов через matrixWorld.
             m.updateMatrixWorld(true);
-            const corners = this._globeCorners || (this._globeCorners = new Array(8).fill(0).map(() => new THREE.Vector3()));
-            const mn = gb.min, mx = gb.max;
-            const xs = [mn.x, mx.x], ys = [mn.y, mx.y], zs = [mn.z, mx.z];
-            let k = 0;
-            for (const x of xs)
-                for (const y of ys)
-                    for (const z of zs) {
-                        corners[k++].set(x, y, z).applyMatrix4(m.matrixWorld);
-                    }
-            for (const c of corners)
-                box.expandByPoint(c);
+            const attr = m.geometry.getAttribute?.('position');
+            if (!attr || !attr.array)
+                continue;
+            const arr = attr.array;
+            for (let i = 0; i + 2 < arr.length; i += 3) {
+                v.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(m.matrixWorld);
+                box.expandByPoint(v);
+            }
         }
         if (box.isEmpty())
             return null;
@@ -661,13 +716,43 @@ export class Polygon extends SpatialObject {
         const size = box.getSize(this._globeSize || (this._globeSize = new THREE.Vector3()));
         const radius = size.length() * 0.5;
         this._globeSphereCache = { center, radius };
+        key.x = gp.x;
+        key.y = gp.y;
+        key.z = gp.z;
+        key.n = meshes.length;
+        key.first = meshes[0];
+        key.last = meshes[meshes.length - 1];
         this._globeSphereDirty = false;
         return this._globeSphereCache;
     }
+    /**
+     * @internal Участвует ли полигон в hit-тесте сейчас.
+     * Кроме видимости группы учитывает фактическую непрозрачность: объекты,
+     * погашенные zoom-интерполяцией (fillOpacity → 0) или скрытые по min/maxZoom,
+     * остаются в сцене, но кликаться не должны — иначе клик проходит «сквозь»
+     * невидимое здание вместо помещений под ним.
+     */
+    _isRaycastVisible() {
+        if (!this._group?.visible)
+            return false;
+        const map = this._map;
+        if (map && typeof this._isWithinView === 'function') {
+            if (!this._isWithinView())
+                return false;
+        }
+        // Заливка, стенки и дно — один стиль прозрачности. Достаточно заливки.
+        const mat = this._fillMaterial;
+        if (mat && typeof mat.opacity === 'number' && mat.opacity < 0.01)
+            return false;
+        return true;
+    }
     /** @internal */
     _getRaycastMeshes() {
-        if (this._raycastMeshesCache)
-            return this._raycastMeshesCache;
+        // Кэш НЕ используем: _sideMesh/_bottomMesh создаются позже заливки, и
+        // закэшированный список оставался без стенок и дна — из-за этого hit-тест
+        // не видел верхнюю часть здания, а broad-phase считал радиус по одной крыше.
+        // Отсечение погашенных объектов делает isVisible (см. _registerInteraction),
+        // здесь меши отдаём всегда, иначе крыша при наклоне выпадала из hit-теста.
         const meshes = [];
         if (this._fillMesh)
             meshes.push(this._fillMesh);
@@ -675,7 +760,6 @@ export class Polygon extends SpatialObject {
             meshes.push(this._sideMesh);
         if (this._bottomMesh)
             meshes.push(this._bottomMesh);
-        this._raycastMeshesCache = meshes;
         return meshes;
     }
     /** @internal Единая точка нормализации координаты для Polygon-миксинов. */

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>15 · Полигоны на рельефе и смешанные объекты</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>15 · Полигоны на рельефе</h3>
+    <div>Полигоны и экструзии поверх рельефа (Tile с heightScale), смешанные объекты.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo', elevation: 'demo', heightScale: 2.0 })],
+    view: new KRB.View({ centerLonLat: [94.8, 30.6], zoom: GLOBE ? 8 : 12, pitch: 55 }),
+});
+
+const lon = 94.7, lat = 30.6;
+const sq = (x, y, s = 0.01) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+
+// Полигон на рельефе (clampToGround) с экструзией над поверхностью
+const polyg = new KRB.Polygon({ rings: [sq(lon, lat)], crs: 'EPSG:4326', fillColor: '#ffaa33', fillOpacity: 0.9, extruded: true, height: 150, altitudeMode: 'clampToGround', title: 'clampToGround +150' }).addTo(map);
+// Полупрозрачная заливка, только обводка
+new KRB.Polygon({ rings: [sq(lon + 0.02, lat)], crs: 'EPSG:4326', fillColor: '#3388ff', fillOpacity: 0.35, strokeColor: '#002288', strokeWidth: 4, altitudeMode: 'clampToGround', title: 'полупрозрачный' }).addTo(map);
+// Линия по рельефу
+const polyl = new KRB.Polyline({ positions: [[lon, lat + 0.03, 50], [lon + 0.04, lat + 0.03, 50]], crs: 'EPSG:4326', altitudeMode: 'clampToGround', color: '#e53935', width: 5, title: 'Polyline clamp' }).addTo(map);
+
+// ── DIAG13: высоты полигона и полилинии в одной точке ─────────────────
+// Запустите пример и скопируйте из консоли строки с префиксом [diag13].
+// Ожидание: высота рельефа под полигоном и полилинией одинакова; разница — только
+// в добавках (minHeight + extrude у полигона).
+setTimeout(() => {
+    const J = (x) => JSON.stringify(x);
+    const wg = map.worldGroup.position;
+    console.log('[diag13] globe=' + GLOBE + ' hasElevation=' + map.hasElevation +
+        ' worldGroup=' + J([wg.x, wg.y, wg.z]));
+    console.log('[diag13] POLYLINE altitude=' + polyl._altitude +
+        ' nodeHeights=' + J(polyl._nodeHeights) +
+        ' cachedHeights=' + J(polyl._cachedHeights) +
+        ' vertexLonLat=' + J(polyl._vertexLonLat) +
+        ' absPositions=' + J(polyl._absPositions));
+    console.log('[diag13] POLYGON altitude=' + polyg._altitude +
+        ' nodeHeights=' + J(polyg._nodeHeights) +
+        ' minHeight=' + polyg._minHeight + ' height=' + polyg._height +
+        ' extruded=' + polyg._extruded +
+        ' cachedHeights=' + J(polyg._cachedHeights) +
+        ' worldCoords=' + J(polyg._worldCoords) +
+        ' vertexLonLat=' + J(polyg._vertexLonLat));
+    // Рельеф под каждой вершиной полигона (тем же методом, что в PolygonUpdate._updateHeights)
+    const surfP = (polyg._worldCoords || []).map(wc =>
+        map.getSurfaceHeightAt(wc[0] + wg.x, wc[1] + wg.z));
+    console.log('[diag13] POLYGON surface(under vertices)=' + J(surfP) +
+        ' cached-surface=' + J((polyg._cachedHeights || []).map((h, i) => h - surfP[i])));
+    const surfL = (polyl._absPositions || []).map(a =>
+        map.getSurfaceHeightAt(a[0] + wg.x, a[1] + wg.z));
+    console.log('[diag13] POLYLINE surface(under vertices)=' + J(surfL) +
+        ' cached-surface=' + J((polyl._cachedHeights || []).map((h, i) => h - surfL[i])));
+}, 1500);
+</script>
+</body>
+</html>

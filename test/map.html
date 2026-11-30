@@ -195,6 +195,7 @@
           const map = new KRB.Map({
             target: 'map',
             layers: [],
+//globe: true,
             
             debug: true,
             view: new KRB.View({
@@ -407,7 +408,7 @@ const vectorLayer = new KRB.VectorTile({
                             titlePriority: 5,
                             properties: props,
                             onClick: (e) => {
-    const html = buildBuildingPopup(props);
+    const html = buildRoomPopup(props);
     if (html) map.popupManager.showAtEvent(e, html);
 },
                             onHover: (h) => { map.renderer.domElement.style.cursor = h ? 'pointer' : ''; }
@@ -522,7 +523,7 @@ function buildBuildingLayer() {
                 depthTest: true,   
                 depthWrite: true,
                 properties: props,
-onClick: (e) => map.popupManager.showAtEvent(e, buildRoomPopup(props)),
+onClick: (e) => map.popupManager.showAtEvent(e, buildBuildingPopup(props)),
             
                  onHover: (h) => { map.renderer.domElement.style.cursor = h ? 'pointer' : ''; }
             }));

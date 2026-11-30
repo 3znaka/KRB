@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>07 · GeoJSON: заливка по значениям (choropleth)</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>07 · GeoJSON: world.geojson</h3>
+    <div>Choropleth по населению, обводки и прозрачность.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [10, 20], zoom: GLOBE ? 1 : 2, minZoom: 0, maxZoom: 8 }),
+});
+
+new KRB.GeoJSONLayer({
+    url: '../world.geojson',
+    crs: 'EPSG:4326',
+    tooltipOnHover: true,
+    tooltip: (p) => `<b>${p.name}</b><br>Население: ${p.pop}`,
+    choropleth: { value: 'pop', colorRamp: 'terrain', classification: 'jenks', classes: 10, noDataColor: '#cccccc' },
+    defaultFillOpacity: 0.6,
+    defaultStrokeColor: '#333',
+    defaultStrokeWidth: 0.5,
+}).addTo(map);
+</script>
+</body>
+</html>

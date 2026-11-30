@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>03 · Полигоны: заливки и обводки</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>03 · Заливки и обводки полигонов</h3>
+    <div>Сплошная, прозрачная, без обводки, толстая обводка, штриховка.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 5, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [10, 45], zoom: GLOBE ? 4 : 5 }),
+});
+
+const sq = (lon, lat, s = 6) => [[lon, lat], [lon + s, lat], [lon + s, lat + s], [lon, lat + s]];
+
+new KRB.Polygon({ rings: [sq(0, 40)], crs: 'EPSG:4326', fillColor: '#e53935', fillOpacity: 1, strokeColor: '#000', strokeWidth: 2, title: 'сплошная' }).addTo(map);
+new KRB.Polygon({ rings: [sq(8, 40)], crs: 'EPSG:4326', fillColor: '#1e88e5', fillOpacity: 0.3, strokeColor: '#1e88e5', strokeWidth: 3, title: 'полупрозрачная' }).addTo(map);
+new KRB.Polygon({ rings: [sq(16, 40)], crs: 'EPSG:4326', fillColor: '#43a047', fillOpacity: 0.7, strokeWidth: 0, title: 'без обводки' }).addTo(map);
+new KRB.Polygon({ rings: [sq(0, 32)], crs: 'EPSG:4326', fillOpacity: 0, strokeColor: '#ff6600', strokeWidth: 6, title: 'только обводка 6px' }).addTo(map);
+new KRB.Polygon({ rings: [sq(8, 32)], crs: 'EPSG:4326', fillColor: '#aa66ff', fillOpacity: 0.8, strokeColor: '#333', strokeWidth: 1, title: 'фиолетовая' }).addTo(map);
+new KRB.Polygon({ rings: [sq(16, 32)], crs: 'EPSG:4326', fillColor: '#ffcc00', fillOpacity: 1, strokeColor: '#aa0000', strokeWidth: 4, title: 'жёлтая с красной' }).addTo(map);
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>08 · GeoJSON: линии и полигоны из файла</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>08 · GeoJSON линии</h3>
+    <div>lines.geojson: цвет и толщина линий из файла; экструзия полигонов из exclude.geojson.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [0, 30], zoom: GLOBE ? 1 : 2, minZoom: 0, maxZoom: 8 }),
+});
+
+new KRB.GeoJSONLayer({
+    url: '../lines.geojson',
+    crs: 'EPSG:4326',
+    defaultStrokeColor: '#e53935',
+    defaultStrokeWidth: 2,
+    tooltipOnHover: true,
+    tooltip: (p) => `<b>${p.name ?? 'линия'}</b>`,
+}).addTo(map);
+
+new KRB.GeoJSONLayer({
+    url: '../exclude.geojson',
+    crs: 'EPSG:4326',
+    defaultFillColor: '#ff9800',
+    defaultFillOpacity: 0.5,
+    defaultStrokeColor: '#663300',
+    defaultStrokeWidth: 1,
+}).addTo(map);
+</script>
+</body>
+</html>

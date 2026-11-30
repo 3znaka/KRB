@@ -1,30 +1,30 @@
-/** Менеджер hover/click для mesh-объектов через raycast и запросов queryRenderedFeatures. */
+/** Р СљР ВµР Р…Р ВµР Т‘Р В¶Р ВµРЎР‚ hover/click Р Т‘Р В»РЎРЏ mesh-Р С•Р В±РЎР‰Р ВµР С”РЎвЂљР С•Р Р† РЎвЂЎР ВµРЎР‚Р ВµР В· raycast Р С‘ Р В·Р В°Р С—РЎР‚Р С•РЎРѓР С•Р Р† queryRenderedFeatures. */
 import { THREE } from './js_TP/tpb.js';
 import { _getMarkerFromElement } from './Marker.js';
 // =====================================================================
 // InteractionManager
 // =====================================================================
-/** Менеджер взаимодействия (один на карту, доступен как map.interaction). */
+/** Р СљР ВµР Р…Р ВµР Т‘Р В¶Р ВµРЎР‚ Р Р†Р В·Р В°Р С‘Р СР С•Р Т‘Р ВµР в„–РЎРѓРЎвЂљР Р†Р С‘РЎРЏ (Р С•Р Т‘Р С‘Р Р… Р Р…Р В° Р С”Р В°РЎР‚РЎвЂљРЎС“, Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р ВµР Р… Р С”Р В°Р С” map.interaction). */
 export class InteractionManager {
     _map;
-    /** Зарегистрированные записи (Set: порядок регистрации, O(1) удаление). */
+    /** Р вЂ”Р В°РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р С‘РЎР‚Р С•Р Р†Р В°Р Р…Р Р…РЎвЂ№Р Вµ Р В·Р В°Р С—Р С‘РЎРѓР С‘ (Set: Р С—Р С•РЎР‚РЎРЏР Т‘Р С•Р С” РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ Р С‘Р С‘, O(1) РЎС“Р Т‘Р В°Р В»Р ВµР Р…Р С‘Р Вµ). */
     _entries = new Set();
-    /** Маппинг Object3D → entry. Строится на каждый raycast. */
+    /** Р СљР В°Р С—Р С—Р С‘Р Р…Р С– Object3D РІвЂ вЂ™ entry. Р РЋРЎвЂљРЎР‚Р С•Р С‘РЎвЂљРЎРѓРЎРЏ Р Р…Р В° Р С”Р В°Р В¶Р Т‘РЎвЂ№Р в„– raycast. */
     _meshToEntry = new Map();
     _raycaster = new THREE.Raycaster();
     _mouseNDC = new THREE.Vector2();
     _broadPhaseSphere = new THREE.Sphere();
     _lastRaycastTime = 0;
-    /** Троттлинг hover-raycast: 33 мс ≈ 30 Гц. */
+    /** Р СћРЎР‚Р С•РЎвЂљРЎвЂљР В»Р С‘Р Р…Р С– hover-raycast: 33 Р СРЎРѓ РІвЂ°в‚¬ 30 Р вЂњРЎвЂ . */
     _raycastThrottleMs = 33;
     _pointerDownX = 0;
     _pointerDownY = 0;
     _pointerDownActive = false;
-    /** Порог смещения (px) для «клик vs драг». */
+    /** Р СџР С•РЎР‚Р С•Р С– РЎРѓР СР ВµРЎвЂ°Р ВµР Р…Р С‘РЎРЏ (px) Р Т‘Р В»РЎРЏ Р’В«Р С”Р В»Р С‘Р С” vs Р Т‘РЎР‚Р В°Р С–Р’В». */
     _clickMoveThreshold = 5;
-    /** Запись, которая сейчас под курсором (desktop) или tap-active (mobile). */
+    /** Р вЂ”Р В°Р С—Р С‘РЎРѓРЎРЉ, Р С”Р С•РЎвЂљР С•РЎР‚Р В°РЎРЏ РЎРѓР ВµР в„–РЎвЂЎР В°РЎРѓ Р С—Р С•Р Т‘ Р С”РЎС“РЎР‚РЎРѓР С•РЎР‚Р С•Р С (desktop) Р С‘Р В»Р С‘ tap-active (mobile). */
     _hoveredEntry = null;
-    /** Запись, по которой произошёл pointerdown (mobile). */
+    /** Р вЂ”Р В°Р С—Р С‘РЎРѓРЎРЉ, Р С—Р С• Р С”Р С•РЎвЂљР С•РЎР‚Р С•Р в„– Р С—РЎР‚Р С•Р С‘Р В·Р С•РЎв‚¬РЎвЂР В» pointerdown (mobile). */
     _pressedEntry = null;
     _handlers = null;
     _attached = false;
@@ -34,9 +34,9 @@ export class InteractionManager {
         this._map = map;
     }
     // =================================================================
-    // Публичный API
+    // Р СџРЎС“Р В±Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р в„– API
     // =================================================================
-    /** Регистрирует mesh-объект; повторная регистрация заменяет запись. Возвращает функцию отмены. */
+    /** Р В Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р С‘РЎР‚РЎС“Р ВµРЎвЂљ mesh-Р С•Р В±РЎР‰Р ВµР С”РЎвЂљ; Р С—Р С•Р Р†РЎвЂљР С•РЎР‚Р Р…Р В°РЎРЏ РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ Р С‘РЎРЏ Р В·Р В°Р СР ВµР Р…РЎРЏР ВµРЎвЂљ Р В·Р В°Р С—Р С‘РЎРѓРЎРЉ. Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ РЎвЂћРЎС“Р Р…Р С”РЎвЂ Р С‘РЎР‹ Р С•РЎвЂљР СР ВµР Р…РЎвЂ№. */
     register(obj, callbacks) {
         if (!obj || !callbacks || typeof callbacks.getMeshes !== 'function') {
             console.warn('InteractionManager.register: obj and callbacks.getMeshes are required');
@@ -58,7 +58,7 @@ export class InteractionManager {
         this._ensureListeners();
         return () => this.unregister(obj);
     }
-    /** Снимает регистрацию объекта (вызывает onHover(false) при hover); без записей снимает слушатели. */
+    /** Р РЋР Р…Р С‘Р СР В°Р ВµРЎвЂљ РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ Р С‘РЎР‹ Р С•Р В±РЎР‰Р ВµР С”РЎвЂљР В° (Р Р†РЎвЂ№Р В·РЎвЂ№Р Р†Р В°Р ВµРЎвЂљ onHover(false) Р С—РЎР‚Р С‘ hover); Р В±Р ВµР В· Р В·Р В°Р С—Р С‘РЎРѓР ВµР в„– РЎРѓР Р…Р С‘Р СР В°Р ВµРЎвЂљ РЎРѓР В»РЎС“РЎв‚¬Р В°РЎвЂљР ВµР В»Р С‘. */
     unregister(obj) {
         for (const entry of this._entries) {
             if (entry.obj !== obj)
@@ -86,7 +86,7 @@ export class InteractionManager {
             this._detachListeners();
         }
     }
-    /** Полностью останавливает менеджер: снимает hover, очищает реестр и слушатели. */
+    /** Р СџР С•Р В»Р Р…Р С•РЎРѓРЎвЂљРЎРЉРЎР‹ Р С•РЎРѓРЎвЂљР В°Р Р…Р В°Р Р†Р В»Р С‘Р Р†Р В°Р ВµРЎвЂљ Р СР ВµР Р…Р ВµР Т‘Р В¶Р ВµРЎР‚: РЎРѓР Р…Р С‘Р СР В°Р ВµРЎвЂљ hover, Р С•РЎвЂЎР С‘РЎвЂ°Р В°Р ВµРЎвЂљ РЎР‚Р ВµР ВµРЎРѓРЎвЂљРЎР‚ Р С‘ РЎРѓР В»РЎС“РЎв‚¬Р В°РЎвЂљР ВµР В»Р С‘. */
     destroy() {
         for (const entry of this._entries) {
             if (entry.wasHovered) {
@@ -105,11 +105,11 @@ export class InteractionManager {
         this._pressedEntry = null;
         this._detachListeners();
     }
-    /** Возвращает объекты под экранной точкой (raycast + DOM-маркеры), без изменения hover. */
+    /** Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ Р С•Р В±РЎР‰Р ВµР С”РЎвЂљРЎвЂ№ Р С—Р С•Р Т‘ РЎРЊР С”РЎР‚Р В°Р Р…Р Р…Р С•Р в„– РЎвЂљР С•РЎвЂЎР С”Р С•Р в„– (raycast + DOM-Р СР В°РЎР‚Р С”Р ВµРЎР‚РЎвЂ№), Р В±Р ВµР В· Р С‘Р В·Р СР ВµР Р…Р ВµР Р…Р С‘РЎРЏ hover. */
     queryRenderedFeatures(screen) {
         const result = [];
         const seen = new Set();
-        // ── 1. Mesh-объекты через raycast ─────────────────────────────
+        // РІвЂќР‚РІвЂќР‚ 1. Mesh-Р С•Р В±РЎР‰Р ВµР С”РЎвЂљРЎвЂ№ РЎвЂЎР ВµРЎР‚Р ВµР В· raycast РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
         this._setNDCFromScreen(screen.x, screen.y);
         this._raycaster.setFromCamera(this._mouseNDC, this._map.camera);
         const meshes = this._collectMeshes(false);
@@ -126,7 +126,7 @@ export class InteractionManager {
                 result.push(this._buildFeatureFromHit(obj, hit));
             }
         }
-        // ── 2. DOM-маркеры через elementFromPoint ────────────────────
+        // РІвЂќР‚РІвЂќР‚ 2. DOM-Р СР В°РЎР‚Р С”Р ВµРЎР‚РЎвЂ№ РЎвЂЎР ВµРЎР‚Р ВµР В· elementFromPoint РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
         const canvas = this._map.renderer?.domElement;
         if (canvas) {
             const rect = canvas.getBoundingClientRect();
@@ -151,7 +151,7 @@ export class InteractionManager {
         return result;
     }
     // =================================================================
-    // Внутреннее: mobile, listeners
+    // Р вЂ™Р Р…РЎС“РЎвЂљРЎР‚Р ВµР Р…Р Р…Р ВµР Вµ: mobile, listeners
     // =================================================================
     _resolveMobileFlag() {
         if (this._isMobileResolved)
@@ -200,7 +200,7 @@ export class InteractionManager {
         this._attached = false;
     }
     // =================================================================
-    // Внутреннее: NDC, сбор мешей, raycast
+    // Р вЂ™Р Р…РЎС“РЎвЂљРЎР‚Р ВµР Р…Р Р…Р ВµР Вµ: NDC, РЎРѓР В±Р С•РЎР‚ Р СР ВµРЎв‚¬Р ВµР в„–, raycast
     // =================================================================
     _setNDCFromEvent(event) {
         const rect = this._map.renderer.domElement.getBoundingClientRect();
@@ -210,13 +210,13 @@ export class InteractionManager {
         const rect = this._map.renderer.domElement.getBoundingClientRect();
         this._mouseNDC.set((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1);
     }
-    /** Собирает меши видимых записей после broad-phase; clearHover сбрасывает hover у отсечённых. */
+    /** Р РЋР С•Р В±Р С‘РЎР‚Р В°Р ВµРЎвЂљ Р СР ВµРЎв‚¬Р С‘ Р Р†Р С‘Р Т‘Р С‘Р СРЎвЂ№РЎвЂ¦ Р В·Р В°Р С—Р С‘РЎРѓР ВµР в„– Р С—Р С•РЎРѓР В»Р Вµ broad-phase; clearHover РЎРѓР В±РЎР‚Р В°РЎРѓРЎвЂ№Р Р†Р В°Р ВµРЎвЂљ hover РЎС“ Р С•РЎвЂљРЎРѓР ВµРЎвЂЎРЎвЂР Р…Р Р…РЎвЂ№РЎвЂ¦. */
     _collectMeshes(clearHover = true) {
         this._meshToEntry.clear();
         const meshes = [];
         const ray = this._raycaster.ray;
         for (const entry of this._entries) {
-            // 1) Пользовательский фильтр видимости.
+            // 1) Р СџР С•Р В»РЎРЉР В·Р С•Р Р†Р В°РЎвЂљР ВµР В»РЎРЉРЎРѓР С”Р С‘Р в„– РЎвЂћР С‘Р В»РЎРЉРЎвЂљРЎР‚ Р Р†Р С‘Р Т‘Р С‘Р СР С•РЎРѓРЎвЂљР С‘.
             if (entry.isVisible) {
                 let visible = false;
                 try {
@@ -231,13 +231,13 @@ export class InteractionManager {
                     continue;
                 }
             }
-            // 2) Мобильный фильтр.
+            // 2) Р СљР С•Р В±Р С‘Р В»РЎРЉР Р…РЎвЂ№Р в„– РЎвЂћР С‘Р В»РЎРЉРЎвЂљРЎР‚.
             if (entry.isMobileOnly && !this._isMobile) {
                 if (clearHover)
                     this._clearEntryHover(entry);
                 continue;
             }
-            // 3) Broad-phase по bounding sphere.
+            // 3) Broad-phase Р С—Р С• bounding sphere.
             if (entry.getBoundingSphere) {
                 let bs = null;
                 try {
@@ -255,7 +255,7 @@ export class InteractionManager {
                     }
                 }
             }
-            // 4) Собственно меши.
+            // 4) Р РЋР С•Р В±РЎРѓРЎвЂљР Р†Р ВµР Р…Р Р…Р С• Р СР ВµРЎв‚¬Р С‘.
             let objMeshes = null;
             try {
                 objMeshes = entry.getMeshes();
@@ -293,7 +293,7 @@ export class InteractionManager {
         if (this._hoveredEntry === entry)
             this._hoveredEntry = null;
     }
-    /** Raycast из текущего NDC: возвращает верхнюю запись или null (для hover-цикла). */
+    /** Raycast Р С‘Р В· РЎвЂљР ВµР С”РЎС“РЎвЂ°Р ВµР С–Р С• NDC: Р Р†Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ Р Р†Р ВµРЎР‚РЎвЂ¦Р Р…РЎР‹РЎР‹ Р В·Р В°Р С—Р С‘РЎРѓРЎРЉ Р С‘Р В»Р С‘ null (Р Т‘Р В»РЎРЏ hover-РЎвЂ Р С‘Р С”Р В»Р В°). */
     _raycast() {
         this._raycaster.setFromCamera(this._mouseNDC, this._map.camera);
         const meshes = this._collectMeshes(true);
@@ -346,7 +346,7 @@ export class InteractionManager {
         }
     }
     // =================================================================
-    // Внутреннее: сборка QueryRenderedFeature
+    // Р вЂ™Р Р…РЎС“РЎвЂљРЎР‚Р ВµР Р…Р Р…Р ВµР Вµ: РЎРѓР В±Р С•РЎР‚Р С”Р В° QueryRenderedFeature
     // =================================================================
     _buildFeatureFromHit(obj, hit) {
         let lon = NaN;
@@ -360,7 +360,7 @@ export class InteractionManager {
             lat = ll[1];
         }
         catch {
-            // объект может быть вне домена проекции — оставляем NaN
+            // Р С•Р В±РЎР‰Р ВµР С”РЎвЂљ Р СР С•Р В¶Р ВµРЎвЂљ Р В±РЎвЂ№РЎвЂљРЎРЉ Р Р†Р Р…Р Вµ Р Т‘Р С•Р СР ВµР Р…Р В° Р С—РЎР‚Р С•Р ВµР С”РЎвЂ Р С‘Р С‘ РІР‚вЂќ Р С•РЎРѓРЎвЂљР В°Р Р†Р В»РЎРЏР ВµР С NaN
         }
         const layer = obj.getLayer();
         return {
@@ -371,7 +371,7 @@ export class InteractionManager {
         };
     }
     // =================================================================
-    // Обработчики указателя
+    // Р С›Р В±РЎР‚Р В°Р В±Р С•РЎвЂљРЎвЂЎР С‘Р С”Р С‘ РЎС“Р С”Р В°Р В·Р В°РЎвЂљР ВµР В»РЎРЏ
     // =================================================================
     _onPointerDown(e) {
         this._pointerDownX = e.clientX;
@@ -420,13 +420,20 @@ export class InteractionManager {
             entry = result ? result.entry : null;
         }
         if (!entry) {
+            // Р С™Р В»Р С‘Р С” Р СР С‘Р СР С• Р С•Р В±РЎР‰Р ВµР С”РЎвЂљР В°: РЎРѓР В±РЎР‚Р В°РЎРѓРЎвЂ№Р Р†Р В°Р ВµР С Р В·Р В°Р С—Р С•Р СР Р…Р ВµР Р…Р Р…РЎвЂ№Р в„– Р С•Р В±РЎР‰Р ВµР С”РЎвЂљ, Р С‘Р Р…Р В°РЎвЂЎР Вµ
+            // РЎРѓР В»Р ВµР Т‘РЎС“РЎР‹РЎвЂ°Р С‘Р в„– showAtEvent Р Р†Р С•Р В·РЎРЉР СРЎвЂРЎвЂљ Р Р†РЎвЂ№РЎРѓР С•РЎвЂљРЎС“ РЎРѓРЎвЂљР В°РЎР‚Р С•Р С–Р С• Р С—Р С•Р В»Р С‘Р С–Р С•Р Р…Р В°.
+            this._map._lastPointerObject = null;
             if (this._isMobile && this._hoveredEntry) {
                 this._applyHover(null);
             }
             return;
         }
-        // 1) onClick имеет приоритет.
+        // 1) onClick Р С‘Р СР ВµР ВµРЎвЂљ Р С—РЎР‚Р С‘Р С•РЎР‚Р С‘РЎвЂљР ВµРЎвЂљ.
         if (entry.onClick) {
+            // Р вЂ”Р В°Р С—Р С•Р СР С‘Р Р…Р В°Р ВµР С Р С•Р В±РЎР‰Р ВµР С”РЎвЂљ Р С”Р В»Р С‘Р С”Р В°: popupManager.showAtEvent(e, html) Р В±Р ВµР В·
+            // РЎвЂљРЎР‚Р ВµРЎвЂљРЎРЉР ВµР С–Р С• Р В°РЎР‚Р С–РЎС“Р СР ВµР Р…РЎвЂљР В° Р В±Р ВµРЎР‚РЎвЂРЎвЂљ Р Р†РЎвЂ№РЎРѓР С•РЎвЂљРЎС“ РЎвЂљР С•РЎвЂЎР С”Р С‘ РЎРѓ РЎРЊРЎвЂљР С•Р С–Р С• Р С•Р В±РЎР‰Р ВµР С”РЎвЂљР В°, Р В° Р Р…Р Вµ РЎРѓ
+            // РЎРЊР В»Р В»Р С‘Р С—РЎРѓР С•Р С‘Р Т‘Р В° Р С—Р С•Р Т‘ Р С”РЎС“РЎР‚РЎРѓР С•РЎР‚Р С•Р С (Р С‘Р Р…Р В°РЎвЂЎР Вµ Р С—Р С•Р С—Р В°Р С— Р С—Р В°Р Т‘Р В°Р ВµРЎвЂљ Р Р…Р В° Р В·Р ВµР СР В»РЎР‹, Р В° Р Р…Р Вµ Р Р…Р В° Р С”РЎР‚РЎвЂ№РЎв‚¬РЎС“).
+            this._map._lastPointerObject = entry.obj;
             try {
                 entry.onClick(e, entry.obj);
             }
@@ -435,12 +442,12 @@ export class InteractionManager {
             }
             return;
         }
-        // 2) Ни hover, ни tooltip — объекту нечего делать.
+        // 2) Р СњР С‘ hover, Р Р…Р С‘ tooltip РІР‚вЂќ Р С•Р В±РЎР‰Р ВµР С”РЎвЂљРЎС“ Р Р…Р ВµРЎвЂЎР ВµР С–Р С• Р Т‘Р ВµР В»Р В°РЎвЂљРЎРЉ.
         const hasHover = !!(entry.onHover || (entry.getTooltip && this._map.popupManager));
         if (!hasHover)
             return;
-        // 3) Mobile: toggle. Desktop: обычно hover уже применён на pointermove,
-        //    но подстрахуемся на случай «клика без движения».
+        // 3) Mobile: toggle. Desktop: Р С•Р В±РЎвЂ№РЎвЂЎР Р…Р С• hover РЎС“Р В¶Р Вµ Р С—РЎР‚Р С‘Р СР ВµР Р…РЎвЂР Р… Р Р…Р В° pointermove,
+        //    Р Р…Р С• Р С—Р С•Р Т‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ¦РЎС“Р ВµР СРЎРѓРЎРЏ Р Р…Р В° РЎРѓР В»РЎС“РЎвЂЎР В°Р в„– Р’В«Р С”Р В»Р С‘Р С”Р В° Р В±Р ВµР В· Р Т‘Р Р†Р С‘Р В¶Р ВµР Р…Р С‘РЎРЏР’В».
         if (this._isMobile) {
             if (this._hoveredEntry === entry) {
                 this._applyHover(null);

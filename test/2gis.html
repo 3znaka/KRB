@@ -24,12 +24,16 @@ await KRB.crs.add('EPSG:32637');
 
 const map = new KRB.Map({
     target: 'map',
+    globe: true,
     layers: [
         new KRB.Tile({
-            texture: 'https://tile0.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1&ts=online_sd',
+            texture: 'https://www.google.com/maps/vt?lyrs=s@180&gl=cn&x={x}&y={y}&z={z}',
+            heightScale: 2,
             attributionTitle: '2GIS',
             attributionUrl: 'https://2gis.ru/',
-            elevation: 'https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=ge9WOe86yjSCm8MvSG1Y'
+
+elevation: 'https://terrarium.nextgis.ru/{z}/{x}/{y}.png'
+          //  https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=ge9WOe86yjSCm8MvSG1Y'
         })
     ],
     view: new KRB.View({

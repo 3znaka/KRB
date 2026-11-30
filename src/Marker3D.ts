@@ -84,6 +84,8 @@ export class Marker3D extends SpatialObject {
     private _modelUrl: string | null;
     private _altitudeMode: AltitudeMode;
     private _rotation: Vec3;
+    /** Ориентация поверхности (нормаль на глобусе); пользовательский поворот накладывается поверх. */
+    private _surfaceQ: THREE.Quaternion | null = null;
     private _anchor: Vec3;
     private _playAnimation: boolean;
     private _color: string | number;
@@ -231,7 +233,7 @@ this._crsCode = options.crs ?? null;
             this._loadModel();
         } else {
             this._createPrimitive();
-            this._object3D.rotation.set(...this._rotation);
+            this._applyUserRotation();
         }
         map.worldGroup.add(this._object3D);
 
@@ -675,9 +677,21 @@ setNodeHeight(height: number): this {
         if (this._isModel) {
             if (this._modelRoot) this._applyModelSizeAndAnchor(this._modelRoot);
         } else {
-            this._object3D.rotation.set(...this._rotation);
+            this._applyUserRotation();
         }
         return this;
+    }
+
+    /**
+     * Пользовательский поворот [x, y, z] в градусах — поверх ориентации поверхности.
+     * Не перезаписывает quaternion по нормали (иначе на глобусе модель «уходит» набок).
+     */
+    private _applyUserRotation(): void {
+        if (!this._object3D) return;
+        const [rx, ry, rz] = this._rotation.map(d => d * Math.PI / 180) as Vec3;
+        const userQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
+        if (!this._surfaceQ) this._surfaceQ = new THREE.Quaternion();
+        this._object3D.quaternion.copy(this._surfaceQ).multiply(userQ);
     }
 
     getRotation(): Vec3 {
@@ -954,7 +968,9 @@ if (map.globe && map.surface) {
         if (map.worldGroup) n.transformDirection(map.worldGroup.matrixWorld);
         n.normalize();
         const up = map.getVec3().set(0, 1, 0);
-        this._object3D.quaternion.setFromUnitVectors(up, n);
+        if (!this._surfaceQ) this._surfaceQ = new THREE.Quaternion();
+        this._surfaceQ.setFromUnitVectors(up, n);
+        this._applyUserRotation();
     }
 }
 

@@ -50,7 +50,16 @@ const LOD_CACHE_KEEP_RADIUS = 2;
 export const PolygonLODMixin = {
     _worldPerPixel(this: Polygon, z: number): number {
         const map = (this as any)._map;
-        return map.WORLD_SIZE / (Math.pow(2, z) * map.TILE_PIXELS);
+        const flat = map.WORLD_SIZE / (Math.pow(2, z) * map.TILE_PIXELS);
+        if (map.globe !== true) return flat;
+        // Глобус: на широте φ пиксель покрывает cos φ меньше земли (как в камере,
+        // _globeLatScale). Допуск в мировых единицах сферы должен учитывать это,
+        // иначе DP на высоких широтах режет контур не по реальному экранному пикселю.
+        const c = this._centroidLonLat();
+        const lat = c ? c[1] : 0;
+        const cos = Math.max(1e-3, Math.cos((lat * Math.PI) / 180));
+        const viewScale = map.GLOBE_VIEW_SCALE ?? 1;
+        return flat * cos * viewScale;
     },
 
     /** Глобус: Steiner-точки для constrained-триангуляции (world + lon/lat); пусто для плоской карты. */
@@ -547,7 +556,27 @@ _pushDensifiedEdge(this: Polygon, prev: any, cur: any, maxStep: number, maxSub: 
         for (let i = 0; i < this._worldCoords.length; i++) {
             p2d[i] = { x: coords[i * 2], y: coords[i * 2 + 1] };
         }
-        const firstCrossY = crossY(p2d[indices[0]], p2d[indices[1]], p2d[indices[2]]);
+        // На глобусе плоский crossY в (x, z) не отражает, куда смотрит поверхность:
+        // ориентацию берём по нормали треугольника в ECEF относительно радиуса (как в _buildFillGeometry).
+        let outwardSign = 0;
+        if (lodMap?.globe === true && lodMap?.surface) {
+            const vll = this._vertexLonLat;
+            const ia = indices[0], ib = indices[1], ic = indices[2];
+            const la = vll[ia], lb = vll[ib], lc = vll[ic];
+            if (la && lb && lc) {
+                const surf = lodMap.surface;
+                const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+                surf.position(la[0], la[1], 0, A);
+                surf.position(lb[0], lb[1], 0, B);
+                surf.position(lc[0], lc[1], 0, C);
+                const nrm = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A));
+                const mid = new THREE.Vector3().addVectors(A, B).add(C).multiplyScalar(1 / 3);
+                outwardSign = nrm.dot(mid) >= 0 ? 1 : -1;
+            }
+        }
+        const firstCrossY = outwardSign !== 0
+            ? outwardSign
+            : crossY(p2d[indices[0]], p2d[indices[1]], p2d[indices[2]]);
         this._cachedTopIndices = firstCrossY >= 0 ? indices : flipIndices(indices);
 
         // Сохраняем снимок состояния батча для этого бакета (кэш пункта 1).

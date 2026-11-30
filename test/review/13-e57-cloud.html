@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>13 · E57: облако из Д3.e57</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px; }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+    #status { margin-top: 6px; white-space: pre-wrap; color: #333; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>13 · E57 (Д3.e57)</h3>
+    <div>Облако точек E57, окраска по rgb.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+    <div id="status">загрузка…</div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+await KRB.crs.add('EPSG:4978');
+await KRB.crs.add('EPSG:32637');
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo', heightScale: 2.0 })],
+    view: new KRB.View({ centerLonLat: [38.37, 59.69], zoom: GLOBE ? 7 : 10, pitch: 40 }),
+});
+
+const status = document.getElementById('status');
+new KRB.E57({
+    url: '../Д3.e57',
+    colorBy: 'rgb',
+    size: 2,
+    fitOnLoad: true,
+    debug: true,
+    onLoad: (obj) => { status.textContent = `точек: ${obj.getLoadedCount().toLocaleString('ru-RU')}`; },
+    onError: (err) => { status.textContent = 'Ошибка: ' + err.message; },
+}).addTo(map);
+</script>
+</body>
+</html>

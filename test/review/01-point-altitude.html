@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>01 · Точки на разной высоте</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px;
+        padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; max-width: 300px;
+    }
+    #panel h3 { margin: 0 0 6px; font-size: 14px; }
+    #panel button { border: 1px solid #888; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <h3>01 · Точки на разной высоте</h3>
+    <div>Точки: clampToGround, ground, absolute (+altitude). Маркер и Point.</div>
+    <div style="margin-top:6px"><button id="globeBtn"></button></div>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+// Режим globe задаётся при создании карты — переключатель перезагружает страницу с ?globe=0|1
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const btn = document.getElementById('globeBtn');
+btn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+btn.onclick = () => { const u = new URL(location.href); u.searchParams.set('globe', GLOBE ? '0' : '1'); location.href = u.toString(); };
+
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    heightScale: 100,
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [94.8, 30.6], zoom: GLOBE ? 6 : 10, pitch: 45 }),
+});
+
+const lon = 94.7, lat = 30.6;
+
+new KRB.Marker({ position: [lon, lat, 100], altitudeMode: 'clampToGround', title: 'clampToGround +100 м', titleStyle: { color: '#00aa00', textShadow: '0 1px 2px #000' } }).addTo(map);
+new KRB.Marker({ position: [lon + 0.15, lat, 1000], altitudeMode: 'ground', title: 'ground +1000 м', titleStyle: { color: '#ff4444', textShadow: '0 1px 2px #000' } }).addTo(map);
+new KRB.Marker({ position: [lon + 0.30, lat, 5000], altitudeMode: 'absolute', altitude: 500, title: 'absolute 1500 м', titleStyle: { color: '#33aaff', textShadow: '0 1px 2px #000' } }).addTo(map);
+new KRB.Point({ position: [lon + 0.45, lat, 2000], crs: 'EPSG:4326', color: '#ffdd00', size: 16, shape: 'diamond', strokeColor: '#000', strokeWidth: 2, altitudeMode: 'absolute', title: 'Point 2000 м' }).addTo(map);
+</script>
+</body>
+</html>

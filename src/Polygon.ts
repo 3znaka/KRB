@@ -421,6 +421,10 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
             this._depthTest ? 1 : 0, this._depthWrite ? 1 : 0,
             this._minZoom, this._maxZoom,
             this._altitudeMode,
+            // Группа «лежит в плоскости маски сетки / приподнят»: смешивать
+            // поднятые и приземлённые полигоны в одном батче нельзя — у них
+            // разное поведение stencil-маски (см. applyGapMaskToMaterial).
+            (((this._altitude ?? 0) + (this._minHeight ?? 0)) > 1 ? 'LIFT' : 'FLAT'),
             this._fillPatternSource ?? 'nop',
             this._fillPatternScale, this._fillPatternFit,
             'b' + (this._simplify ? this._currentSimplifyBucket : 0),
@@ -626,6 +630,7 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
             minZoom: this._minZoom,
             maxZoom: this._maxZoom,
             altitudeMode: this._altitudeMode,
+            baseElevation: (this._altitude ?? 0) + (this._minHeight ?? 0),
         };
     }
 

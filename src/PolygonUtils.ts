@@ -306,9 +306,54 @@ export function hasGapMask(map: any): boolean {
     return found;
 }
 
-export function applyGapMaskToMaterial(material: any, map: any): void {
+/**
+ * Смотрит ли камера с заметным наклоном (pitch). При взгляде сверху плоская
+ * stencil-маска точно совпадает с проекцией объектов на её высоте; при
+ * наклоне поднятые объекты уезжают относительно маски.
+ */
+function isCameraTilted(map: any): boolean {
+    try {
+        const cam = map?.camera;
+        const target = map?.controls?.target;
+        if (!cam || !target) return false;
+        const dx = cam.position.x - target.x;
+        const dy = cam.position.y - target.y;
+        const dz = cam.position.z - target.z;
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (!(len > 1e-6)) return false;
+        // pitch = угол от вертикали: 0 — смотрим строго сверху.
+        const pitchDeg = Math.acos(Math.max(-1, Math.min(1, dy / len))) * 180 / Math.PI;
+        return pitchDeg > 10;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Применяет stencil-маску сетки (Graticule) к материалу объекта.
+ *
+ * Маска — ПЛОСКИЙ полигон по границам лепестков проекции на высоте сетки,
+ * с depthTest: false. Она корректно обрезает объекты, лежащие в её плоскости
+ * (например, продлённую Антарктиду по границе мира в проекции Гуда).
+ *
+ * Но ПОДНЯТЫЙ над плоскостью объект при наклоне камеры проецируется не туда,
+ * где маска оставила метку: его силуэт заходит в незаштрихованную область и
+ * «обрезается» линиями сетки. Поэтому с поднятых объектов при заметном
+ * наклоне маску снимаем. При взгляде сверху расхождения нет — маска остаётся
+ * для всех, и Антарктида обрезается как прежде.
+ *
+ * `elevation` — высота нижней части объекта над плоскостью сетки (м).
+ */
+export function applyGapMaskToMaterial(material: any, map: any, elevation?: number): void {
     if (!material) return;
-    
+
+    const lifted = typeof elevation === 'number' && Number.isFinite(elevation) && Math.abs(elevation) > 1;
+    if (lifted && isCameraTilted(map)) {
+        material.stencilWrite = false;
+        material.needsUpdate = true;
+        return;
+    }
+
     if (hasGapMask(map)) {
         material.stencilWrite = true;
         material.stencilRef = 1;

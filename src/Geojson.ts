@@ -233,7 +233,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultStrokeWidth = o.defaultWidth ?? o.defaultStrokeWidth ?? 2;
         this.defaultStrokeOpacity = o.defaultStrokeOpacity ?? 1;
         this.defaultPolygonAltitudeMode = o.defaultPolygonAltitudeMode ?? 'absolute';
-        this.defaultPolygonAltitude = o.defaultPolygonAltitude ?? o.defaultPolygonAltitudeOffset ?? 10;
+        this.defaultPolygonAltitude = o.defaultPolygonAltitude ?? o.defaultPolygonAltitudeOffset ?? 0;
         // undefined = «не задано явно»: Polygon сам выберет дефолт (для глобуса — true).
         this.defaultPolygonDepthTest = o.defaultPolygonDepthTest;
         this.defaultPolygonDepthWrite = o.defaultPolygonDepthWrite;

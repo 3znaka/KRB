@@ -60,6 +60,8 @@ export interface BatchGeometryData {
     minZoom: number;
     maxZoom: number;
     altitudeMode: string;
+    /** Высота нижней части полигона над плоскостью сетки (altitude + minHeight), м. */
+    baseElevation?: number;
     /**
      * РћРїС†РёРѕРЅР°Р»СЊРЅРѕ: per-batch Р°РЅРёРјР°С†РёСЏ РїСЂРѕР·СЂР°С‡РЅРѕСЃС‚Рё РїРѕ Р·СѓРјСѓ.
      * Р—Р°РїРѕР»РЅСЏРµС‚СЃСЏ Polygon._getBatchGeometryData() РєРѕРіРґР° РІ Polygon СЃРЅСЏС‚
@@ -449,7 +451,19 @@ for (let r = 0; r < ringStarts.length; r++) {
                 map: this._patternTexture ?? null,
             });
         }
-        applyGapMaskToMaterial(mat,  this._map);  
+        // Маска сетки — ПЛОСКИЙ stencil-полигон на высоте сетки. Полигон в воздухе
+// (altitude/minHeight > 0) при наклоне камеры проецируется не туда, где маска
+// оставила метку, и обрезается линиями сетки. Батч — один меш на много
+// полигонов, поэтому маску снимаем только если ВСЕ они приподняты.
+        let minElev = Infinity;
+        let maxElev = -Infinity;
+        for (const { data } of datas) {
+            const low = (data.baseElevation ?? 0);
+            if (low < minElev) minElev = low;
+            if (low > maxElev) maxElev = low;
+        }
+        const gapElev = (minElev !== Infinity && minElev > 1) ? minElev : 0;
+        applyGapMaskToMaterial(mat, this._map, gapElev);
         this.fillMaterial = mat;
 
         const mesh = new THREE.Mesh(geom, mat);

@@ -602,7 +602,10 @@ export const PolygonGeometryMixin = {
                 ...patternProps,
             });
         }
-        applyGapMaskToMaterial(mat, this._map);
+        // Высота нижней части полигона над плоскостью маски сетки: поднятый полигон
+        // с плоскостью маски не совпадает, и stencil вырезал бы его при наклоне.
+        const gapElevation = (this._altitude ?? 0) + (this._minHeight ?? 0);
+        applyGapMaskToMaterial(mat, this._map, gapElevation);
         return mat;
     },
     _applyShadowFlags(mesh) {
@@ -1234,7 +1237,7 @@ export const PolygonGeometryMixin = {
                 depthTest: this._depthTest,
                 depthWrite: this._depthWrite,
             });
-            applyGapMaskToMaterial(lineMaterial, this._map); // ← добавили
+            applyGapMaskToMaterial(lineMaterial, this._map, (this._altitude ?? 0) + (this._minHeight ?? 0) + (this._extruded ? (this._height ?? 0) : 0));
             const line = new THREE.Line(lineGeometry, lineMaterial);
             line.renderOrder = POLYGON_RENDER_ORDER.STROKE;
             this._strokeLine = line;
@@ -1258,7 +1261,7 @@ export const PolygonGeometryMixin = {
                 polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
                 resolution: new THREE.Vector2(canvas.width, canvas.height),
             });
-            applyGapMaskToMaterial(this._strokeMaterial, this._map); // ← добавили
+            applyGapMaskToMaterial(this._strokeMaterial, this._map, (this._altitude ?? 0) + (this._minHeight ?? 0) + (this._extruded ? (this._height ?? 0) : 0));
             const line = new Line2(this._strokeGeometry, this._strokeMaterial);
             line.renderOrder = POLYGON_RENDER_ORDER.STROKE;
             this._strokeLine = line;

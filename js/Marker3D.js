@@ -24,6 +24,10 @@ export class Marker3D extends SpatialObject {
     _rotation;
     /** Ориентация поверхности (нормаль на глобусе); пользовательский поворот накладывается поверх. */
     _surfaceQ = null;
+    /** Temp-объекты базиса ENU (без аллокаций на кадр). */
+    _enuEast = null;
+    _enuSouth = null;
+    _enuMatrix = null;
     _anchor;
     _playAnimation;
     _color;
@@ -434,7 +438,9 @@ export class Marker3D extends SpatialObject {
             prevParent.remove(model);
         model.scale.copy(this._originalModelScale);
         model.position.copy(this._originalModelPosition);
-        model.rotation.set(...this._rotation);
+        // _rotation задаётся в ГРАДУСАХ (как и в _applyUserRotation), а rotation.set
+        // принимает радианы — без перевода модель поворачивалась в ~57 раз сильнее.
+        model.rotation.set(this._rotation[0] * Math.PI / 180, this._rotation[1] * Math.PI / 180, this._rotation[2] * Math.PI / 180);
         if (this._size) {
             model.scale.copy(this._calculateModelScale(this._size, this._originalModelSize));
         }
@@ -566,6 +572,38 @@ export class Marker3D extends SpatialObject {
             this._applyUserRotation();
         }
         return this;
+    }
+    /**
+     * Однозначный базис ENU для точки на глобусе: X — восток, Y — нормаль
+     * (вверх), Z — юг (THREE смотрит по −Z). В отличие от
+     * `setFromUnitVectors(up, n)` поворот вокруг нормали здесь определён,
+     * поэтому объект ориентирован одинаково на любой долготе.
+     */
+    _enuBasis(lon, lat, up, _upScratch) {
+        const DEG = Math.PI / 180;
+        const lonR = lon * DEG;
+        const sinLon = Math.sin(lonR);
+        const cosLon = Math.cos(lonR);
+        // Оси мира глобуса: x = ECEF.X, y = ECEF.Z, z = −ECEF.Y.
+        // Восток в этих осях: (−sin λ, 0, −cos λ).
+        const east = this._enuEast || (this._enuEast = new THREE.Vector3());
+        east.set(-sinLon, 0, -cosLon);
+        east.addScaledVector(up, -east.dot(up));
+        if (east.lengthSq() < 1e-12) {
+            // Полюс: долгота не задаёт направление востока — берём любой
+            // ортогональный вектор, чтобы базис остался правым.
+            east.set(1, 0, 0).addScaledVector(up, -up.x);
+            if (east.lengthSq() < 1e-12)
+                east.set(0, 0, 1).addScaledVector(up, -up.z);
+        }
+        east.normalize();
+        // Север = up × east; ось Z = −север.
+        const south = this._enuSouth || (this._enuSouth = new THREE.Vector3());
+        south.crossVectors(up, east).normalize().negate();
+        const m = this._enuMatrix || (this._enuMatrix = new THREE.Matrix4());
+        m.makeBasis(east, up, south);
+        void lat;
+        return m;
     }
     /**
      * Пользовательский поворот [x, y, z] в градусах — поверх ориентации поверхности.
@@ -847,7 +885,12 @@ export class Marker3D extends SpatialObject {
                 const up = map.getVec3().set(0, 1, 0);
                 if (!this._surfaceQ)
                     this._surfaceQ = new THREE.Quaternion();
-                this._surfaceQ.setFromUnitVectors(up, n);
+                // ВАЖНО: setFromUnitVectors даёт КРАТЧАЙШИЙ поворот, поэтому поворот
+                // вокруг нормали (азимут объекта) произволен и зависит от долготы —
+                // 3D-диаграммы и модели на глобусе оказывались «закручены» по-разному
+                // в разных точках. Строим однозначный базис ENU: X — восток,
+                // Y — нормаль, Z — юг (THREE смотрит по −Z).
+                this._surfaceQ.setFromRotationMatrix(this._enuBasis(ll[0], ll[1], n, up));
                 this._applyUserRotation();
             }
         }

@@ -164,7 +164,7 @@ export interface PolygonGeometry {
     _applyFillPatternToMaterials(): void;
     _computeUVParams(patternScale: number): UVParams;
     _updateFillUVs(): void;
-    _createSurfaceMaterial(): any;
+    _createSurfaceMaterial(forStrokeUnderlay?: boolean): any;
     _applyShadowFlags(mesh: any): void;
     _hasAntimeridianWrap(): boolean;
     _isGeometryInvalid(ringStartIndices: number[], worldSize: number): boolean;
@@ -558,7 +558,7 @@ export const PolygonGeometryMixin = {
         }
     },
 
-_createSurfaceMaterial(this: Polygon): any {
+_createSurfaceMaterial(this: Polygon, forStrokeUnderlay = false): any {
     const hasOpacityAnim = !!(
         (this as any)._zoomInterpolations?.fillOpacity &&
         (this as any)._zoomInterpolations.fillOpacity.length >= 2
@@ -567,13 +567,20 @@ _createSurfaceMaterial(this: Polygon): any {
     const map = this._fillPatternTexture;
     const patternProps = map ? { map } : {};
 
+    // Заливка, поверх которой рисуется жирная обводка, не должна писать
+    // глубину: обводка лежит в ТОЙ ЖЕ плоскости эллипсоида, и на стыках
+    // сегментов (углах) depth-тест съедал часть её толщины — обводка
+    // выглядела тоньше на углах, чем на сторонах. Запись глубины у заливки
+    // отключена, обводка идёт следом по renderOrder и не проигрывает тест.
+    const depthWrite = forStrokeUnderlay ? false : this._depthWrite;
+
     let mat: any;
     if (this._extruded) {
         mat = new THREE.MeshStandardMaterial({
             color: this._fillColor, opacity: this._fillOpacity,
             transparent: isTransparent, side: THREE.FrontSide,
             roughness: this._roughness, metalness: this._metalness,
-            depthTest: this._depthTest, depthWrite: this._depthWrite,
+            depthTest: this._depthTest, depthWrite,
             polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
             ...patternProps,
         });
@@ -581,7 +588,7 @@ _createSurfaceMaterial(this: Polygon): any {
         mat = new THREE.MeshBasicMaterial({
             color: this._fillColor, opacity: this._fillOpacity,
             transparent: isTransparent, side: THREE.FrontSide,
-            depthTest: this._depthTest, depthWrite: this._depthWrite,
+            depthTest: this._depthTest, depthWrite,
             polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
             ...patternProps,
         });
@@ -1039,7 +1046,14 @@ _hasAntimeridianWrap(this: Polygon): boolean {
         topGeometry.setAttribute('normal', new THREE.BufferAttribute(topNormals, 3));
         topGeometry.computeBoundingSphere();
 
-        const topMaterial = this._createSurfaceMaterial();
+        // Жирная обводка (Line2) идёт поверх заливки в той же плоскости: заливка
+// не пишет глубину, чтобы depth-тест не срезал линию (тоньше всего это
+// было заметно на углах, где стыки сегментов расширяются).
+const fatStrokeUnderFill = this._strokeWidth > 0
+            && this._strokeOpacity > 0
+            && this._strokeColor != null
+            && !this._useSimpleStroke;
+        const topMaterial = this._createSurfaceMaterial(fatStrokeUnderFill);
         const topMesh = new THREE.Mesh(topGeometry, topMaterial);
         topMesh.renderOrder = POLYGON_RENDER_ORDER.TOP;
         topMesh.frustumCulled = true;
@@ -1252,7 +1266,10 @@ _hasAntimeridianWrap(this: Polygon): boolean {
         transparent: this._strokeOpacity < 1,
         depthTest: this._depthTest,
         depthWrite: this._depthWrite,
-        // Как у заливки: без смещения обводка «дерётся» с поверхностью глобуса (z-fighting).
+        // polygonOffset при logarithmicDepthBuffer ненадёжен (см. Tiles.ts), поэтому
+        // разводим обводку и заливку порядком рендеринга и записью глубины:
+        // заливка под жирной обводкой не пишет глубину, обводка идёт поверх
+        // (см. _buildFillGeometry / forStrokeUnderlay).
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
         resolution: new THREE.Vector2(canvas.width, canvas.height),
     } as any);

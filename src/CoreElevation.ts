@@ -16,6 +16,8 @@ export interface CoreElevationMethods {
     getSurfaceMaxHeight(worldX: number, worldZ: number): number;
     _sampleMaxHeightFromManager(mgrIdx: number, mgr: any, worldX: number, worldZ: number): number;
     getSurfaceHeightAt(worldX: number, worldZ: number): number;
+    /** Рельеф по геодезическим координатам (глобус): сам переводит lon/lat в плоские worldX/Z тайловой сетки. */
+    getSurfaceHeightAtLonLat(lon: number, lat: number): number;
     _sampleHeightFromManager(mgr: any, worldX: number, worldZ: number): number | null;
     _sampleHeightAtZoom(mgr: any, worldX: number, worldZ: number, z: number, crs: any): number | null;
     ensureTileForPoint(worldX: number, worldZ: number): void;
@@ -198,6 +200,23 @@ _calibrateBaseDistance() {
         return maxY;
     },
 
+    /**
+     * Рельеф по lon/lat. Нужен на глобусе: там `_worldCoords` объектов бывают
+     * в ECEF-осях (x = ECEF.X, z = −ECEF.Y), а `getSurfaceHeightAt` ждёт
+     * плоские координаты тайловой сетки. Если передать туда ECEF, выборка
+     * уходит в чужой тайл и полигон «висит» над рельефом.
+     */
+    getSurfaceHeightAtLonLat(lon, lat) {
+        if (!this.hasElevation) return 0;
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) return 0;
+        // Плоская точка проекции ровно в той системе, в которой работает
+        // getSurfaceHeightAt (как у Polyline: _absPositions из map.project).
+        const p = this.project([lon, lat], 'EPSG:4326');
+        if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return 0;
+        const wg = this.worldGroup ? this.worldGroup.position : null;
+        return this.getSurfaceHeightAt(p[0] + (wg ? wg.x : 0), p[1] + (wg ? wg.z : 0));
+    },
+
     getSurfaceHeightAt(worldX, worldZ) {
         if (!this.hasElevation) return 0;
         const provider = this._elevationProvider;
@@ -237,21 +256,40 @@ _calibrateBaseDistance() {
         if (!inst || !inst.heightsApplied || !inst.mesh) return null;
         const u = tx - virtX, v = ty - y;
         const seg = this.SEGMENTS;
-        const pos = inst.geometry.attributes.position.array;
         const rowStride = seg + 1;
         const col = Math.min(seg, Math.max(0, Math.floor(u * seg)));
         const row = Math.min(seg, Math.max(0, Math.floor(v * seg)));
         const nc = Math.min(seg, col + 1);
         const nr = Math.min(seg, row + 1);
-        const h00 = pos[(row * rowStride + col) * 3 + 1];
-        const h10 = pos[(row * rowStride + nc) * 3 + 1];
-        const h01 = pos[(nr * rowStride + col) * 3 + 1];
-        const h11 = pos[(nr * rowStride + nc) * 3 + 1];
+
+        // Глобус: в буфере позиций лежат точки ЭЛЛИПСОИДА (Y ≈ ECEF-координата,
+        // миллионы метров), а не высота рельефа. Читать оттуда «высоту» нельзя —
+        // полигоны и линии получали миллионы метров и «висели» над планетой.
+        // GlobeSurface.applyHeights сохраняет исходные высоты в userData.heights.
+        const globeHeights = this.globe ? inst.geometry.userData?.heights : null;
+        let h00: number, h10: number, h01: number, h11: number;
+        if (globeHeights && globeHeights.length > 0) {
+            const count = globeHeights.length;
+            const at = (idx: number) => (idx < count ? (globeHeights[idx] || 0) : 0);
+            h00 = at(row * rowStride + col);
+            h10 = at(row * rowStride + nc);
+            h01 = at(nr * rowStride + col);
+            h11 = at(nr * rowStride + nc);
+        } else {
+            const pos = inst.geometry.attributes.position.array;
+            h00 = pos[(row * rowStride + col) * 3 + 1];
+            h10 = pos[(row * rowStride + nc) * 3 + 1];
+            h01 = pos[(nr * rowStride + col) * 3 + 1];
+            h11 = pos[(nr * rowStride + nc) * 3 + 1];
+        }
         const fu = (u * seg) - col;
         const fv = (v * seg) - row;
         const h0 = h00 + (h10 - h00) * fu;
         const h1 = h01 + (h11 - h01) * fu;
-        return h0 + (h1 - h0) * fv + inst.mesh.position.y;
+        // Плоская карта: высоты относительны мешу тайла (сдвиг по Y).
+        // Глобус: высота уже абсолютная над эллипсоидом.
+        const meshOffset = this.globe ? 0 : inst.mesh.position.y;
+        return h0 + (h1 - h0) * fv + meshOffset;
     },
 
     ensureTileForPoint(worldX, worldZ) {

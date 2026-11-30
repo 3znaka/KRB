@@ -192,6 +192,8 @@ export const PolygonUpdateMixin = {
         const extrude = this._extruded ? this._height : 0;
         const n = this._vertices2D.length;
         const altitude = this._altitude;
+        // Объявляем здесь: и заливка, и обводка должны считать рельеф одинаково.
+        const globe = map.globe === true && !!map.surface;
         const ensuredTiles = isDynamic ? new Set() : null;
         const ensureFor = (wx, wz) => {
             const k = ((wx / 1000) | 0) + ',' + ((wz / 1000) | 0);
@@ -209,10 +211,29 @@ export const PolygonUpdateMixin = {
             const kI = this._vertexScale(i);
             let base = altitude * kI;
             if (isDynamic) {
-                const worldX = wc[0] + wgPos.x;
-                const worldZ = wc[1] + wgPos.z;
-                ensureFor(worldX, worldZ);
-                base = map.getSurfaceHeightAt(worldX, worldZ) + altitude * kI;
+                // Глобус: _worldCoords может быть в ECEF-осях (x = ECEF.X,
+                // z = −ECEF.Y), а getSurfaceHeightAt ждёт плоские координаты
+                // тайловой сетки — иначе рельеф берётся из чужого места и
+                // полигон висит над поверхностью. Берём высоту по lon/lat.
+                let surf = Number.NaN;
+                if (globe) {
+                    const ll = this._vertexLonLatOf(i);
+                    if (ll)
+                        surf = map.getSurfaceHeightAtLonLat(ll[0], ll[1]);
+                }
+                else {
+                    const worldX = wc[0] + wgPos.x;
+                    const worldZ = wc[1] + wgPos.z;
+                    ensureFor(worldX, worldZ);
+                    surf = map.getSurfaceHeightAt(worldX, worldZ);
+                }
+                if (!Number.isFinite(surf)) {
+                    const worldX = wc[0] + wgPos.x;
+                    const worldZ = wc[1] + wgPos.z;
+                    ensureFor(worldX, worldZ);
+                    surf = map.getSurfaceHeightAt(worldX, worldZ);
+                }
+                base = surf + altitude * kI;
             }
             this._cachedHeights[i] = base + (this._nodeHeights[i] ?? 0) * kI + (this._minHeight + extrude) * kI;
         }
@@ -227,16 +248,24 @@ export const PolygonUpdateMixin = {
             const kS = this._vertexScale(i);
             let base = altitude * kS;
             if (isDynamic) {
-                const worldX = wc[0] + wgPos.x;
-                const worldZ = wc[1] + wgPos.z;
-                map.ensureTileForPoint?.(worldX, worldZ);
-                base = map.getSurfaceHeightAt(worldX, worldZ) + altitude * kS;
+                let surf = Number.NaN;
+                if (globe) {
+                    const ll = this._strokeVertexLonLat?.[i] ?? null;
+                    if (ll)
+                        surf = map.getSurfaceHeightAtLonLat(ll[0], ll[1]);
+                }
+                if (!Number.isFinite(surf)) {
+                    const worldX = wc[0] + wgPos.x;
+                    const worldZ = wc[1] + wgPos.z;
+                    map.ensureTileForPoint?.(worldX, worldZ);
+                    surf = map.getSurfaceHeightAt(worldX, worldZ);
+                }
+                base = surf + altitude * kS;
             }
             this._cachedStrokeHeights[i] = base + (this._strokeNodeHeights[i] ?? 0) * kS + (this._minHeight + extrude) * kS;
         }
         // РќР° РіР»РѕР±СѓСЃРµ РєР°Р¶РґРѕР№ РІРµСЂС€РёРЅРµ РЅСѓР¶РЅС‹ РЎР’РћР X/Y/Z (С‚РѕС‡РєР° РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ),
         // РёРЅР°С‡Рµ РІСЃСЏ РіРµРѕРјРµС‚СЂРёСЏ РѕСЃС‚Р°С‘С‚СЃСЏ РІ РїР»РѕСЃРєРѕСЃС‚Рё y = const.
-        const globe = map.globe === true && !!map.surface;
         // Как у VectorTile (globeTileCenter): якорь меша — ТОЧКА ЭЛЛИПСОИДА в
         // центроиде, а не плоская (x, 0, z) с центром Земли в нуле. Иначе
         // вершины ECEF − anchor остаются порядка радиуса Земли (6.4e6), и

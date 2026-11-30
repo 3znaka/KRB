@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>16 · Солнце: setSun / setSunTime</title>
+<link href="../../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.96); border: 1px solid #ccc; border-radius: 8px;
+        padding: 10px 12px; font: 13px/1.45 system-ui, sans-serif;
+        width: 300px; max-height: calc(100% - 24px); overflow-y: auto;
+        box-shadow: 0 2px 10px rgba(0,0,0,.12);
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 14px; }
+    #panel h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: #555;
+                text-transform: uppercase; letter-spacing: .04em; }
+    #panel button {
+        border: 1px solid #888; background: #fff; border-radius: 4px;
+        padding: 4px 9px; cursor: pointer; font: inherit; font-size: 12px;
+    }
+    #panel button:hover { background: #f0f4ff; border-color: #5b8def; }
+    #panel button:active { background: #e2eaff; }
+    #panel button.primary { background: #2f6fe4; border-color: #2f6fe4; color: #fff; }
+    #panel button.primary:hover { background: #245ec9; }
+    .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+    .row label { flex: 0 0 96px; color: #333; }
+    .row input[type=range] { flex: 1 1 auto; min-width: 0; }
+    .row output { flex: 0 0 58px; text-align: right; font-variant-numeric: tabular-nums; color: #222; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0; }
+    .hint { color: #666; font-size: 12px; margin: 4px 0 0; }
+    #status {
+        margin-top: 10px; padding: 8px; background: #f5f7fa; border-radius: 6px;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: pre-wrap; color: #222;
+    }
+    .chk { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>16 · Солнце: setSun / setSunTime</h3>
+
+    <div class="btns">
+        <button id="globeBtn"></button>
+    </div>
+
+    <h4>Азимут и высота</h4>
+    <div class="row">
+        <label for="az">Азимут</label>
+        <input id="az" type="range" min="0" max="360" step="1" value="180">
+        <output id="azOut">180°</output>
+    </div>
+    <div class="row">
+        <label for="alt">Высота</label>
+        <input id="alt" type="range" min="-30" max="90" step="1" value="45">
+        <output id="altOut">45°</output>
+    </div>
+
+    <div class="btns">
+        <button data-az="0"   data-alt="45">↑ Север</button>
+        <button data-az="90"  data-alt="45">→ Восток</button>
+        <button data-az="180" data-alt="45">↓ Юг</button>
+        <button data-az="270" data-alt="45">← Запад</button>
+        <button data-az="135" data-alt="15">Закат</button>
+        <button data-az="180" data-alt="89">Зенит</button>
+        <button data-az="0"   data-alt="-10">Ночь</button>
+        <button data-az="0"   data-alt="0" id="resetSun">Сброс (1,2,3)</button>
+    </div>
+
+    <h4>Дата и время</h4>
+    <div class="row">
+        <label for="tod">Время суток</label>
+        <input id="tod" type="range" min="0" max="1439" step="1" value="720">
+        <output id="todOut">12:00</output>
+    </div>
+    <div class="row">
+        <label for="day">День года</label>
+        <input id="day" type="range" min="1" max="365" step="1" value="172">
+        <output id="dayOut">21.06</output>
+    </div>
+    <div class="row">
+        <label for="dt">Момент</label>
+        <input id="dt" type="datetime-local" style="flex:1 1 auto; min-width:0; font: inherit; font-size: 12px;">
+    </div>
+    <div class="row">
+        <label for="ll">Точка</label>
+        <input id="ll" type="text" value="37.62, 55.75" style="flex:1 1 auto; min-width:0; font: inherit; font-size: 12px;">
+    </div>
+    <div class="btns">
+        <button id="applyTime" class="primary">Поставить Солнце</button>
+        <button id="useCenter">Точка = центр</button>
+    </div>
+    <div class="btns">
+        <button data-time="2026-06-21T02:00">Всход 21.06</button>
+        <button data-time="2026-06-21T09:30">Полдень 21.06</button>
+        <button data-time="2026-06-21T18:00">Закат 21.06</button>
+        <button data-time="2026-12-21T09:30">Полдень 21.12</button>
+    </div>
+
+    <div class="chk">
+        <input id="auto" type="checkbox">
+        <label for="auto">Пересчитывать при движении карты (по центру вида)</label>
+    </div>
+    <div class="chk">
+        <input id="shadowsChk" type="checkbox" checked>
+        <label for="shadowsChk">Тени от солнца</label>
+    </div>
+
+    <h4>Свет</h4>
+    <div class="row">
+        <label for="sunInt">Солнце</label>
+        <input id="sunInt" type="range" min="0" max="6" step="0.1" value="3">
+        <output id="sunIntOut">3.0</output>
+    </div>
+    <div class="row">
+        <label for="ambInt">Подсветка</label>
+        <input id="ambInt" type="range" min="0" max="2" step="0.05" value="0.8">
+        <output id="ambIntOut">0.80</output>
+    </div>
+    <div class="row">
+        <label for="shRadius">Размытие тени</label>
+        <input id="shRadius" type="range" min="0" max="6" step="0.1" value="1">
+        <output id="shRadiusOut">1.0</output>
+    </div>
+
+    <div id="status">—</div>
+    <p class="hint">
+        Азимут отсчитывается от севера по часовой. Высота — над горизонтом.
+        На глобусе «верх» — местная нормаль, поэтому в любом городе свет падает
+        под одинаковым углом к поверхности.
+    </p>
+</div>
+
+<script type="module">
+import * as KRB from '../../js/KRB.js';
+
+const params = new URLSearchParams(location.search);
+const GLOBE = params.get('globe') === '1';
+const globeBtn = document.getElementById('globeBtn');
+globeBtn.textContent = GLOBE ? 'Globe: ON → выключить' : 'Globe: OFF → включить';
+globeBtn.onclick = () => {
+    const u = new URL(location.href);
+    u.searchParams.set('globe', GLOBE ? '0' : '1');
+    location.href = u.toString();
+};
+
+// ── Карта ─────────────────────────────────────────────────────────────
+const map = new KRB.Map({
+    target: 'map',
+    globe: GLOBE,
+    debug: true,
+    // Режим, в котором тайлы реагируют на освещение: подложка затеняется
+    // по нормалям, и видно, как Солнце освещает сторону Земли.
+    tileLighting: true,
+    tileLightingRoughness: 0.85,
+    tileLightingMetalness: 0.0,
+    // Меньше самоподсветки — сильнее видно затенение ночной стороны.
+    tileLightingEmissive: 0.15,
+    // Тени от солнца: без этих настроек castShadow у объектов не работает.
+    shadows: true,
+    shadowMapSize: 4096,
+    shadowRadius: 1,
+    shadowBlur: 2,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({ centerLonLat: [37.62, 55.75], zoom: GLOBE ? 4 : 12, pitch: 55 }),
+});
+
+// ── Объекты с наклонными гранями: по ним хорошо видно направление света ──
+const lon = 37.60, lat = 55.75;
+const step = GLOBE ? 0.6 : 0.004;
+
+// Куб, конус и цилиндр рядом: разные нормали дают разное затенение.
+new KRB.Marker3D({
+    position: [lon, lat, 0], altitudeMode: 'absolute',
+    primitiveType: 'box', size: [GLOBE ? 3000 : 300, GLOBE ? 6000 : 600, GLOBE ? 3000 : 300],
+    color: 0xdddddd, title: 'box',
+}).addTo(map);
+new KRB.Marker3D({
+    position: [lon + step, lat, 0], altitudeMode: 'absolute',
+    primitiveType: 'cone', size: [GLOBE ? 4000 : 400, GLOBE ? 8000 : 800, GLOBE ? 4000 : 400],
+    color: 0xffaa33, title: 'cone',
+}).addTo(map);
+new KRB.Marker3D({
+    position: [lon + step * 2, lat, 0], altitudeMode: 'absolute',
+    primitiveType: 'cylinder', size: [GLOBE ? 3000 : 300, GLOBE ? 7000 : 700, GLOBE ? 3000 : 300],
+    color: 0x44aaff, title: 'cylinder',
+}).addTo(map);
+new KRB.Marker3D({
+    position: [lon, lat + step, 0], altitudeMode: 'absolute',
+    primitiveType: 'sphere', size: [GLOBE ? 4000 : 400, GLOBE ? 4000 : 400, GLOBE ? 4000 : 400],
+    color: 0x33cc66, title: 'sphere',
+}).addTo(map);
+
+// Полигон с экструзией — показывает ориентацию стенок/крыши.
+new KRB.Polygon({
+    rings: [[
+        [lon + step * 2, lat + step],
+        [lon + step * 3, lat + step],
+        [lon + step * 3, lat + step * 2],
+        [lon + step * 2, lat + step * 2],
+    ]],
+    crs: 'EPSG:4326',
+    fillColor: '#e06666', fillOpacity: 1,
+    extruded: true, height: GLOBE ? 6000 : 600,
+    altitudeMode: 'absolute', altitude: 0,
+    strokeColor: '#8b1a1a', strokeWidth: 2,
+    title: 'extruded',
+}).addTo(map);
+
+// ── Контролы ──────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const azEl = $('az'), altEl = $('alt');
+const azOut = $('azOut'), altOut = $('altOut');
+const sunIntEl = $('sunInt'), ambIntEl = $('ambInt');
+const sunIntOut = $('sunIntOut'), ambIntOut = $('ambIntOut');
+const dtEl = $('dt'), llEl = $('ll');
+const autoEl = $('auto');
+const statusEl = $('status');
+const todEl = $('tod'), todOut = $('todOut');
+const dayEl = $('day'), dayOut = $('dayOut');
+
+let lastResult = null;
+/** Часовой пояс, в котором трактуются «день года» и «время суток». */
+const TZ_OFFSET_MIN = new Date().getTimezoneOffset() * -1; // минуты к UTC
+
+const MONTHS = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+const fmtHHMM = (min) => {
+    const m = ((Math.round(min) % 1440) + 1440) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+/** dayOfYear (1..365) → «DD.MM». */
+function dayToDM(dayOfYear) {
+    const d = new Date(2026, 0, 1);
+    d.setDate(dayOfYear);
+    return `${String(d.getDate()).padStart(2, '0')}.${MONTHS[d.getMonth()]}`;
+}
+/** dayOfYear + минуты местного времени → Date (в локальной зоне браузера). */
+function dayTimeToDate(dayOfYear, minutes) {
+    const d = new Date(2026, 0, 1);
+    d.setDate(dayOfYear);
+    d.setHours(0, 0, 0, 0);
+    d.setMinutes(minutes);
+    return d;
+}
+/** Date → { dayOfYear, minutesLocal }. */
+function dateToDayTime(d) {
+    const start = new Date(d.getFullYear(), 0, 1);
+    const day = Math.floor((d - start) / 86400000) + 1;
+    return { dayOfYear: day, minutes: d.getHours() * 60 + d.getMinutes() };
+}
+/** Записывает Date в поле datetime-local (локальное время). */
+function setDtInput(d) {
+    const pad = (n) => String(n).padStart(2, '0');
+    dtEl.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+        + `T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const fmt = (v, digits = 0) => (Number.isFinite(v) ? v.toFixed(digits) : '—');
+
+/** Текущая точка наблюдения из поля или центра вида. */
+function parseLonLat() {
+    const parts = String(llEl.value).split(/[,;\s]+/).filter(Boolean).map(Number);
+    if (parts.length >= 2 && parts.every(Number.isFinite)) return [parts[0], parts[1]];
+    const c = map.getCenter();
+    return c && Number.isFinite(c[0]) ? [c[0], c[1]] : [0, 0];
+}
+
+/** Применяет ползунки азимута/высоты. */
+function applySliders() {
+    const az = Number(azEl.value);
+    const alt = Number(altEl.value);
+    azOut.textContent = `${az}°`;
+    altOut.textContent = `${alt}°`;
+    map.setSun(az, alt, parseLonLat());
+    render();
+}
+
+/** Обновляет панель статуса. */
+function render() {
+    const sun = map.getSun && map.getSun();
+    const light = map.getSunLight();
+    const p = light ? light.position : null;
+    const lines = [];
+    lines.push(`globe      ${GLOBE ? 'ON' : 'OFF'}`);
+    lines.push(`день/время ${dayToDM(Number(dayEl.value))}  ${fmtHHMM(Number(todEl.value))}`);
+    if (sun) {
+        lines.push(`setSun     az=${fmt(sun.azimuth, 1)}°  alt=${fmt(sun.altitude, 1)}°`);
+        if (sun.lonLat) lines.push(`точка      ${fmt(sun.lonLat[0], 2)}, ${fmt(sun.lonLat[1], 2)}`);
+    } else {
+        lines.push('setSun     не вызывался');
+    }
+    if (lastResult) {
+        lines.push(`solar      az=${fmt(lastResult.azimuth, 1)}°  alt=${fmt(lastResult.altitude, 1)}°`);
+    }
+    if (p) {
+        const len = Math.hypot(p.x, p.y, p.z);
+        lines.push(`sunLight   ${fmt(p.x)}, ${fmt(p.y)}, ${fmt(p.z)}  |${fmt(len)}|`);
+    }
+    statusEl.textContent = lines.join('\n');
+}
+
+/** Ставит Солнце по дате/времени и точке из полей. */
+function applyTime() {
+    const dtVal = dtEl.value;
+    const d = dtVal ? new Date(dtVal) : new Date();
+    if (Number.isNaN(d.getTime())) {
+        statusEl.textContent = 'Некорректная дата';
+        return;
+    }
+    const ll = parseLonLat();
+    lastResult = map.setSunTime(d, ll);
+    // Синхронизируем ползунки, чтобы было видно результат.
+    azEl.value = String(Math.round(lastResult.azimuth) % 360);
+    altEl.value = String(Math.round(lastResult.altitude));
+    azOut.textContent = `${azEl.value}°`;
+    altOut.textContent = `${altEl.value}°`;
+    render();
+}
+
+// Начальное значение момента — «сейчас» в локальном времени, шаг 1 мин.
+(() => {
+    const d = new Date();
+    d.setSeconds(0, 0);
+    setDtInput(d);
+    syncDayTimeFromDate(d);
+})();
+
+/** Обновляет подписи слайдеров дня/времени (без пересчёта света). */
+function updateDayTimeLabels() {
+    todOut.textContent = fmtHHMM(Number(todEl.value));
+    dayOut.textContent = dayToDM(Number(dayEl.value));
+}
+
+/** Переписывает слайдеры по произвольной дате. */
+function syncDayTimeFromDate(d) {
+    const { dayOfYear, minutes } = dateToDayTime(d);
+    dayEl.value = String(dayOfYear);
+    todEl.value = String(minutes);
+    updateDayTimeLabels();
+}
+
+/** Плавное изменение времени суток: собрать дату из слайдеров и посчитать Солнце. */
+function applyDayTime() {
+    updateDayTimeLabels();
+    const d = dayTimeToDate(Number(dayEl.value), Number(todEl.value));
+    setDtInput(d);
+    applyTime();
+}
+
+azEl.addEventListener('input', applySliders);
+altEl.addEventListener('input', applySliders);
+todEl.addEventListener('input', applyDayTime);
+dayEl.addEventListener('input', applyDayTime);
+
+for (const b of document.querySelectorAll('[data-az]')) {
+    b.addEventListener('click', () => {
+        azEl.value = b.dataset.az;
+        altEl.value = b.dataset.alt;
+        if (b.id === 'resetSun') {
+            // Возврат к исходному положению света из Core (1, 2, 3).
+            const l = map.getSunLight();
+            map.setSunLight(l.color.getHex(), l.intensity, [1, 2, 3]);
+            lastResult = null;
+            statusEl.textContent = 'sunLight возвращён к (1, 2, 3)\n(позиция задана напрямую, минуя setSun)';
+            return;
+        }
+        applySliders();
+    });
+}
+
+for (const b of document.querySelectorAll('[data-time]')) {
+    b.addEventListener('click', () => {
+        dtEl.value = b.dataset.time;
+        syncDayTimeFromDate(new Date(b.dataset.time));
+        applyTime();
+    });
+}
+
+$('applyTime').addEventListener('click', () => {
+    const d = dtEl.value ? new Date(dtEl.value) : new Date();
+    if (!Number.isNaN(d.getTime())) syncDayTimeFromDate(d);
+    applyTime();
+});
+
+// Ручное изменение поля момента — подстроить слайдеры под него.
+dtEl.addEventListener('change', () => {
+    const d = dtEl.value ? new Date(dtEl.value) : new Date();
+    if (!Number.isNaN(d.getTime())) syncDayTimeFromDate(d);
+});
+$('useCenter').addEventListener('click', () => {
+    const c = map.getCenter();
+    if (c && Number.isFinite(c[0])) llEl.value = `${c[0].toFixed(4)}, ${c[1].toFixed(4)}`;
+});
+
+sunIntEl.addEventListener('input', () => {
+    const v = Number(sunIntEl.value);
+    sunIntOut.textContent = v.toFixed(1);
+    const l = map.getSunLight();
+    map.setSunLight(l.color.getHex(), v, l.position.clone());
+});
+
+ambIntEl.addEventListener('input', () => {
+    const v = Number(ambIntEl.value);
+    ambIntOut.textContent = v.toFixed(2);
+    const a = map.getAmbientLight();
+    map.setAmbientLight(a.color.getHex(), v);
+});
+
+// Автопересчёт по центру вида при движении карты.
+let autoTimer = null;
+function scheduleAuto() {
+    if (!autoEl.checked) return;
+    if (autoTimer) return;
+    autoTimer = setTimeout(() => {
+        autoTimer = null;
+        if (!autoEl.checked) return;
+        const az = Number(azEl.value);
+        const alt = Number(altEl.value);
+        map.setSun(az, alt, map.getCenter());
+    }, 120);
+}
+map.on('move', scheduleAuto);
+map.on('rotate', scheduleAuto);
+map.on('pitch', scheduleAuto);
+autoEl.addEventListener('change', () => {
+    if (autoEl.checked) scheduleAuto();
+});
+
+$('shadowsChk').addEventListener('change', (ev) => {
+    map.setShadows(!!ev.target.checked);
+    render();
+});
+
+$('shRadius').addEventListener('input', () => {
+    const v = Number($('shRadius').value);
+    $('shRadiusOut').textContent = v.toFixed(1);
+    map.shadowRadius = v;
+    const light = map.getSunLight();
+    if (light && light.shadow) {
+        light.shadow.radius = v;
+        light.shadow.needsUpdate = true;
+    }
+});
+
+// Старт: полуденное Солнце с юга.
+map.setLighting({ ambientIntensity: 0.8, sunIntensity: 3 });
+applySliders();
+</script>
+</body>
+</html>

@@ -432,7 +432,11 @@ _createTileMaterial(texture, opts = {}) {
     const common = { map: texture, depthWrite, depthTest, opacity, transparent };
 
     let mat;
-    if (!this.tileLighting) {
+    // Тени возможны только на освещаемом материале: MeshBasicMaterial
+    // их физически не принимает, поэтому при включённых тенях подложка
+    // переводится в lit-режим даже без явного tileLighting.
+    const lit = this.tileLighting || !!(this.engine && this.engine.shadows);
+    if (!lit) {
         mat = new THREE.MeshBasicMaterial(common);
     } else {
         mat = new THREE.MeshStandardMaterial({
@@ -1524,6 +1528,8 @@ if (this.tiles.get(k) !== inst || (this.frame - inst.lastUsed > 15 && inst.z !==
         mesh.position.set(originX + tileSizeX / 2, 0, originZ + tileSizeY / 2);
         mesh.renderOrder = this._baseRenderOrder + z;
         mesh.visible = false;
+        // Тайлы принимают тени от объектов (иначе падать теням не на что).
+        if (this.engine?.shadows) mesh.receiveShadow = true;
         return mesh;
     }
 
@@ -1661,6 +1667,7 @@ if (this.tiles.get(k) !== inst || (this.frame - inst.lastUsed > 15 && inst.z !==
     mesh.visible = false;
     mesh.userData.deformedTile = true;
     mesh.userData.globeTile = true;
+    if (this.engine?.shadows) mesh.receiveShadow = true;
     return mesh;
 }
 

@@ -413,7 +413,11 @@ export class TileManager {
         const transparent = opacity < 1;
         const common = { map: texture, depthWrite, depthTest, opacity, transparent };
         let mat;
-        if (!this.tileLighting) {
+        // Тени возможны только на освещаемом материале: MeshBasicMaterial
+        // их физически не принимает, поэтому при включённых тенях подложка
+        // переводится в lit-режим даже без явного tileLighting.
+        const lit = this.tileLighting || !!(this.engine && this.engine.shadows);
+        if (!lit) {
             mat = new THREE.MeshBasicMaterial(common);
         }
         else {
@@ -1528,6 +1532,9 @@ export class TileManager {
         mesh.position.set(originX + tileSizeX / 2, 0, originZ + tileSizeY / 2);
         mesh.renderOrder = this._baseRenderOrder + z;
         mesh.visible = false;
+        // Тайлы принимают тени от объектов (иначе падать теням не на что).
+        if (this.engine?.shadows)
+            mesh.receiveShadow = true;
         return mesh;
     }
     _createDeformedTileMesh(inst, texture) {
@@ -1683,6 +1690,8 @@ export class TileManager {
         mesh.visible = false;
         mesh.userData.deformedTile = true;
         mesh.userData.globeTile = true;
+        if (this.engine?.shadows)
+            mesh.receiveShadow = true;
         return mesh;
     }
     createStaticTileMesh(tileSize, originX, originZ, texture) {

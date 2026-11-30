@@ -332,6 +332,10 @@ export class Marker3D extends SpatialObject {
             ? geometry.boundingSphere.center.clone()
             : new THREE.Vector3();
         mesh.renderOrder = MARKER_RENDER_ORDER;
+        // Фигуры отбрасывают и принимают тени (только при включённых тенях
+        // карты: renderer.shadowMap.enabled и sunLight.castShadow).
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         this._geometry = geometry;
         this._material = material;
         this._object3D = mesh;
@@ -1114,6 +1118,8 @@ export function createPrimitiveMesh(opts = {}) {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = MARKER_RENDER_ORDER;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     return mesh;
 }
 function normalizePrimitiveSizeForMesh(size) {

@@ -448,6 +448,12 @@ private _calculatePolygonParams(): void {
     let sumH = 0, countH = 0;
     const uniquePoints: Array<[number, number]> = [];
 
+    // Глобус: Меркатор НЕ конформный по метрике широты — 100 м по широте
+    // дают в проекции ~178 «метров», поэтому width/depth и угол получались
+    // неверными, а объект растягивался и садился не на свой footprint.
+    // Footprint на глобусе считаем в истинных метрах в ENU центроида.
+    const globe = (this as any)._map?.globe === true && !!(this as any)._map?.surface;
+
     for (let i = 0; i < norm.length; i++) {
         const nn = norm[i];
         // ВАЖНО: для ECEF проецируем точные lon/lat напрямую, а не nn.coord:
@@ -470,16 +476,25 @@ private _calculatePolygonParams(): void {
 
     const centroidX = sumX / this._worldCoords.length;
     const centroidZ = sumZ / this._worldCoords.length;
+    // _centroidWorld всегда в плоских (проекционных) координатах: он нужен
+    // остальному коду (подписи, плоский режим, хит-тесты).
     this._centroidWorld.set(centroidX, 0, centroidZ);
     if (this._worldCoords.length < 3) return;
 
+    // Глобус: для width/depth/угла нужны ИСТИННЫЕ метры в касательной
+    // плоскости центроида, а не меркаторные (там 100 м по широте ≈ 178).
+    const footprint: Array<[number, number]> = globe && this._map?.surface
+        ? this._footprintEnu(norm, uniquePoints)
+        : this._worldCoords;
+
     // ── Дальше без изменений: самое длинное ребро → угол, bbox → width/depth ──
+    // На глобусе работаем по ENU-метрам (footprint), на плоскости — по проекции.
     let maxLenSq = -1;
     let dirX = 0, dirZ = 0;
-    for (let i = 0; i < this._worldCoords.length; i++) {
-        const j = (i + 1) % this._worldCoords.length;
-        const dx = this._worldCoords[j][0] - this._worldCoords[i][0];
-        const dz = this._worldCoords[j][1] - this._worldCoords[i][1];
+    for (let i = 0; i < footprint.length; i++) {
+        const j = (i + 1) % footprint.length;
+        const dx = footprint[j][0] - footprint[i][0];
+        const dz = footprint[j][1] - footprint[i][1];
         const lenSq = dx * dx + dz * dz;
         if (lenSq > maxLenSq) { maxLenSq = lenSq; dirX = dx; dirZ = dz; }
     }
@@ -487,10 +502,14 @@ private _calculatePolygonParams(): void {
     this._polygonAngle = Math.atan2(dirZ, dirX);
     const cos = Math.cos(-this._polygonAngle);
     const sin = Math.sin(-this._polygonAngle);
+    // Центр bbox — в той же системе, что и footprint.
+    let fpX = 0, fpZ = 0;
+    for (const [x, z] of footprint) { fpX += x; fpZ += z; }
+    fpX /= footprint.length; fpZ /= footprint.length;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const [x, z] of this._worldCoords) {
-        const localX = x - centroidX;
-        const localZ = z - centroidZ;
+    for (const [x, z] of footprint) {
+        const localX = x - fpX;
+        const localZ = z - fpZ;
         const rotatedX = localX * cos - localZ * sin;
         const rotatedZ = localX * sin + localZ * cos;
         if (rotatedX < minX) minX = rotatedX;
@@ -501,6 +520,56 @@ private _calculatePolygonParams(): void {
     this._polygonWidth = maxX - minX;
     this._polygonDepth = maxZ - minZ;
 }
+
+    /**
+     * Глобус: координаты кольца в истинных метрах в ENU-базисе центроида.
+     * Возвращает [восток, юг] — как локальные (x, z) группы после
+     * _applyEnuBasis (ось Z там смотрит на юг).
+     */
+    private _footprintEnu(
+        norm: NormalizedPosition[],
+        projected: Array<[number, number]>,
+    ): Array<[number, number]> {
+        const map = (this as any)._map;
+        const surf = map?.surface;
+        const out: Array<[number, number]> = [];
+        if (!surf) return this._worldCoords;
+
+        // Центроид в lon/lat — по тем же точкам, что попали в footprint.
+        let sLon = 0, sLat = 0, cnt = 0;
+        for (const nn of norm) {
+            const ll = nn.lonLat ?? (this._crs ? this._crs.toLonLat(nn.coord) : null);
+            if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) continue;
+            sLon += ll[0]; sLat += ll[1]; cnt++;
+        }
+        if (!cnt) return this._worldCoords;
+        const lon0 = sLon / cnt, lat0 = sLat / cnt;
+
+        const DEG = Math.PI / 180;
+        const a = surf.a ?? 6378137;
+        const e2 = surf.ellipsoid?.e2 ?? 0.00669437999014;
+        const sin0 = Math.sin(lat0 * DEG), cos0 = Math.cos(lat0 * DEG);
+        const N0 = a / Math.sqrt(1 - e2 * sin0 * sin0);
+        const M0 = a * (1 - e2) / Math.pow(1 - e2 * sin0 * sin0, 1.5);
+
+        for (const nn of norm) {
+            const ll = nn.lonLat ?? (this._crs ? this._crs.toLonLat(nn.coord) : null);
+            if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) {
+                out.push(this._worldCoords[out.length] ?? [0, 0]);
+                continue;
+            }
+            // Локальная метрика эллипсоида в центроиде: восток = Δλ·N·cosφ,
+            // север = Δφ·M. Достаточно точно для площадок в сотни метров.
+            const dLon = (ll[0] - lon0) * DEG;
+            const dLat = (ll[1] - lat0) * DEG;
+            const east = dLon * N0 * cos0;
+            const north = dLat * M0;
+            // Ось Z группы смотрит на юг → берём −north.
+            out.push([east, -north]);
+        }
+        void projected;
+        return out;
+    }
 
     // =================================================================
     // Построение примитива / загрузка модели
@@ -1039,13 +1108,66 @@ this._normalizedOuter = null;
         this._group.position.copy(p);
 
         // Местная нормаль → ориентация группы (up = нормаль).
+        // ВАЖНО: setFromUnitVectors даёт КРАТЧАЙШИЙ поворот, и ориентация
+        // группы вокруг нормали (а значит и «север» объекта) оказывалась
+        // произвольной — объект поворачивался на случайный угол (на широте
+        // Москвы ~45°), и соседние модели «слипались» в одном направлении.
+        // Строим полноценный базис ENU: X — восток, Y — вверх (нормаль),
+        // Z — юг (THREE смотрит по −Z, поэтому север = −Z). Тогда rotation.y
+        // внутри группы означает поворот от севера, как на плоской карте.
         const n = map.getVec3().set(0, 0, 0);
         map.surface.normal(ll[0], ll[1], n);
         if (map.worldGroup) n.transformDirection(map.worldGroup.matrixWorld);
         n.normalize();
-        this._group.quaternion.setFromUnitVectors(this._worldUp.set(0, 1, 0), n);
+        this._applyEnuBasis(map, ll, n);
 
         this._group.updateMatrixWorld(true);
+    }
+
+    /**
+     * Ориентирует группу по местному базису ENU в мировых осях глобуса.
+     *
+     * Базис: Y — геодезическая нормаль (вверх), Z — противоположность северу
+     * (THREE смотрит по −Z), X = Y × Z — восток. В отличие от
+     * `setFromUnitVectors(up, n)` такая ориентация ОДНОЗНАЧНА: поворот вокруг
+     * нормали не произволен, и `rotation.y` внутри группы = азимут от севера.
+     *
+     * Нормаль передаётся уже в осях worldGroup; восток восстанавливается из
+     * её горизонтальной части с помощью lon, поэтому результат не зависит от
+     * того, как именно посчитана нормаль.
+     */
+    private _applyEnuBasis(map: any, ll: [number, number], upWorld: any): void {
+        const DEG = Math.PI / 180;
+        const lonR = ll[0] * DEG;
+        const sinLon = Math.sin(lonR);
+        const cosLon = Math.cos(lonR);
+
+        // Оси мира глобуса: x = ECEF.X, y = ECEF.Z, z = −ECEF.Y.
+        // Восток в этих осях: (−sin λ, 0, −cos λ).
+        const east = (this as any)._enuEast || ((this as any)._enuEast = new THREE.Vector3());
+        east.set(-sinLon, 0, -cosLon);
+        // Проецируем на касательную плоскость (на эллипсоиде поправка мала,
+        // но на полюсах/аномалиях защищает от вырождения).
+        east.addScaledVector(upWorld, -east.dot(upWorld));
+        if (east.lengthSq() < 1e-12) {
+            // Полюс: широта ±90°, долгота не определяет восток — берём любой
+            // ортогональный вектор, чтобы базис остался правым.
+            east.set(1, 0, 0).addScaledVector(upWorld, -upWorld.x);
+            if (east.lengthSq() < 1e-12) east.set(0, 0, 1).addScaledVector(upWorld, -upWorld.z);
+        }
+        east.normalize();
+
+        // Север = up × east (правая тройка: east × north = up).
+        const north = (this as any)._enuNorth || ((this as any)._enuNorth = new THREE.Vector3());
+        north.crossVectors(upWorld, east).normalize();
+
+        // THREE: объект «смотрит» по −Z, поэтому ось Z базиса = −север.
+        const south = (this as any)._enuSouth || ((this as any)._enuSouth = new THREE.Vector3());
+        south.copy(north).negate();
+
+        const m = (this as any)._enuMatrix || ((this as any)._enuMatrix = new THREE.Matrix4());
+        m.makeBasis(east, upWorld, south);
+        this._group.quaternion.setFromRotationMatrix(m);
     }
 
     /** Мировая точка эллипсоида над [lon, lat] на высоте `h` (без сдвига origin). */

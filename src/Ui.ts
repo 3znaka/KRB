@@ -148,6 +148,9 @@ let rulerDx = 0;
 let rulerDy = 0;
 let grabOffsetX = 0;   
 let grabOffsetY = 0;   
+// Последняя позиция курсора во время drag — от неё считаем линейку.
+let cursorX = 0;
+let cursorY = 0;
 
 const syncRulerFlag = (v: boolean) => {
     rulerDragging = v;
@@ -161,6 +164,8 @@ const onRulerPointerDown = (e: PointerEvent) => {
     // Точка захвата относительно левого верхнего угла линейки
     grabOffsetX = e.clientX - rulerStartRect.left;
     grabOffsetY = e.clientY - rulerStartRect.top;
+    cursorX = e.clientX;
+    cursorY = e.clientY;
     rulerDx = 0;
     rulerDy = 0;
     syncRulerFlag(true);
@@ -170,6 +175,8 @@ const onRulerPointerDown = (e: PointerEvent) => {
 
 const onRulerPointerMove = (e: PointerEvent) => {
     if (!rulerDragging || !rulerStartRect) return;
+    cursorX = e.clientX;
+    cursorY = e.clientY;
     // Новая позиция левого верхнего угла линейки
     const newLeft = e.clientX - grabOffsetX;
     const newTop  = e.clientY - grabOffsetY;
@@ -383,7 +390,6 @@ if (dragRulerEnabled) {
     const _raycaster: any = new THREE.Raycaster();
     const _ndc: any = new THREE.Vector2();
     const _hit1: any = new THREE.Vector3();
-    const _hit2: any = new THREE.Vector3();
     const _dirVec: any = new THREE.Vector3();
     const _plane: any = map.groundPlane || new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -429,6 +435,37 @@ if (dragRulerEnabled) {
         else if (frac <= 6) nice = 5;
         else nice = 10;
         return nice * pow;
+    }
+
+    /**
+     * Наименьшее «красивое» значение (1/2/5·10^n), которое НЕ меньше заданного.
+     * Нужно, чтобы полоса линейки не сжималась ниже опорной длины.
+     */
+    function niceDistanceAtLeast(value: number): number {
+        if (!(value > 0)) return 1;
+        const pow = Math.pow(10, Math.floor(Math.log10(value)));
+        const frac = value / pow;
+        let nice: number;
+        if (frac <= 1) nice = 1;
+        else if (frac <= 2) nice = 2;
+        else if (frac <= 5) nice = 5;
+        else nice = 10;
+        return nice * pow;
+    }
+
+    /**
+     * Выбор «красивого» значения с гистерезисом.
+     * Держимся текущего значения, пока цель лежит в его допустимом диапазоне
+     * [value·(1−h), value·(1+h)]. Иначе берём ближайшее большее «красивое»
+     * значение от цели — так полоса не сжимается в точку.
+     */
+    function pickNiceWithHysteresis(target: number, current: number): number {
+        if (current > 0) {
+            const lo = current * (1 - SCALE_HYSTERESIS);
+            const hi = current * (1 + SCALE_HYSTERESIS);
+            if (target >= lo && target <= hi) return current;
+        }
+        return niceDistanceAtLeast(target);
     }
 
     /**
@@ -480,7 +517,14 @@ if (dragRulerEnabled) {
             if (!surf) return null;
             return surf.raycast(_raycaster, out, map.worldGroup) ?? null;
         }
-        return _raycaster.ray.intersectPlane(_plane, out) ? out : null;
+        // Плоская карта: пересекаем луч с горизонтальной плоскостью y = 0.
+        // groundPlane карты переставляется при панорамировании (constant =
+        // -intersection.y), поэтому берём свежий и фиксируем на нуле:
+        // поверхность мира плоская.
+        const plane = map.groundPlane || _plane;
+        plane.normal.set(0, 1, 0);
+        plane.constant = 0;
+        return _raycaster.ray.intersectPlane(plane, out) ? out : null;
     }
 
     /**
@@ -505,78 +549,72 @@ if (dragRulerEnabled) {
         return v && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? v : null;
     }
 
+/** Опорная длина полосы линейки, px. */
 const BAR_LENGTH_PX = 100;
+/** Полуширина базы измерения: точки берём в ±SCALE_HALF_PX от центра. */
+const SCALE_HALF_PX = 10;
+/** Расстояние между точками измерения, px. */
+const SCALE_SPAN_PX = SCALE_HALF_PX * 2;
+/** Ширина зоны гистерезиса вокруг текущего «красивого» значения. */
+const SCALE_HYSTERESIS = 0.3;
+
+/** Текущее «красивое» значение линейки (для гистерезиса). */
+let lastNice = 0;
 
 /**
- * Пересчитывает ширину и подпись масштабной линейки
- * для точки экрана (screenX, screenY).
- * Возвращает true при успехе.
+ * Пересчитывает ширину и подпись масштабной линейки.
+ *
+ * Берём две точки на экране: центр ± SCALE_HALF_PX по горизонтали,
+ * проецируем их на поверхность, получаем географические координаты
+ * и считаем геодезическое расстояние по эллипсоиду (haversine).
+ * Дальше — известная логика: округляем до «красивого» числа и
+ * растягиваем полосу пропорционально.
  */
-function computeScaleAt(screenX: number, screenY: number): boolean {
+function computeScaleAt(centerX: number, centerY: number): boolean {
     if (!map.worldGroup || !map.controls || !map.renderer) return false;
-    const rect = map.renderer.domElement.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
 
-    // Точка 1: под якорем
-    if (!pickSurfaceAt(screenX, screenY, _hit1)) return false;
+    // 1) Две экранные точки: центр ± SCALE_HALF_PX по горизонтали.
+    // 2) Каждую проецируем в географические координаты (lon/lat).
+    const ll1 = screenToLonLat(centerX - SCALE_HALF_PX, centerY);
+    const ll2 = screenToLonLat(centerX + SCALE_HALF_PX, centerY);
+    if (!ll1 || !ll2) return false;
 
-    const h1 = lonLatFromWorld(_hit1);
-    if (!h1) { scaleLabel.textContent = ''; return false; }
-    const [lon1, lat1] = h1;
-
+    // 3) Геодезическое расстояние между ними (эллипсоид / сфера R).
     const R = (Number.isFinite(map.R) && map.R! > 0) ? map.R! : 6371008.8;
+    const distance = haversineDistance(ll1[0], ll1[1], ll2[0], ll2[1], R);
+    if (!(distance > 0) || !Number.isFinite(distance)) return false;
 
-    // Точка 2: на BAR_LENGTH_PX правее по экрану (горизонтальный масштаб)
-    if (!pickSurfaceAt(screenX + BAR_LENGTH_PX, screenY, _hit2)) return false;
-    const h2 = lonLatFromWorld(_hit2);
-    if (!h2) { scaleLabel.textContent = ''; return false; }
-    const [lon2, lat2] = h2;
+    // 4) Метры на пиксель и «красивое» значение.
+    const metersPerPx = distance / SCALE_SPAN_PX;
+    const nice = pickNiceWithHysteresis(metersPerPx * BAR_LENGTH_PX, lastNice);
+    const width = nice / metersPerPx;
 
-    const distance = haversineDistance(lon1, lat1, lon2, lat2, R);
-    if (!(distance > 0)) {
-        return false;
-    }
-
-    const nice  = niceDistance(distance);
-    const ratio = nice / distance;
-    const newWidth = BAR_LENGTH_PX * ratio;
-    const newText  = formatDistance(nice);
-
-    // Защита от резких скачков по РАССТОЯНИЮ до округления (>50% за кадр —
-    // артефакт проекции). По ширине после округления нельзя: переход между
-    // ступенями (500 м → 1 км) даёт скачок 100% и залипает линейку.
-    if (lastGoodDistance > 0) {
-        const jump = Math.abs(distance - lastGoodDistance) / lastGoodDistance;
-        if (jump > 0.5) return false;
-    }
-    lastGoodDistance = distance;
-
-    scaleBar.style.width = newWidth + 'px';
-    scaleLabel.textContent = newText;
-    lastGoodWidth = newWidth;
-    lastGoodText  = newText;
+    scaleBar.style.width = width.toFixed(2) + 'px';
+    scaleLabel.textContent = formatDistance(nice);
+    lastNice = nice;
     return true;
 }
 
-let lastGoodWidth = 0;
-let lastGoodDistance = 0;
-let lastGoodText  = '';
+/** Экранная точка → географические lon/lat (null — луч мимо поверхности). */
+function screenToLonLat(sx: number, sy: number): [number, number] | null {
+    if (!pickSurfaceAt(sx, sy, _hit1)) return null;
+    return lonLatFromWorld(_hit1);
+}
 
 function updateScaleBar(): void {
     if (!map.worldGroup || !map.controls || !map.renderer) return;
 
-    // ── Якорь: центр линейки при drag, центр экрана иначе ──
-    let anchorX: number, anchorY: number;
-if (map._rulerDragging && rulerStartRect) {
-    // Якорь = точка захвата в экранных координатах
-    anchorX = rulerStartRect.left + grabOffsetX + rulerDx;
-    anchorY = rulerStartRect.top  + grabOffsetY + rulerDy;
-} else {
-    const r = map.renderer.domElement.getBoundingClientRect();
-    anchorX = r.left + r.width / 2;
-    anchorY = r.top  + r.height / 2;
-}
-    computeScaleAt(anchorX, anchorY);
+    // Без drag — центр экрана, в drag — центр курсора.
+    let centerX: number, centerY: number;
+    if (map._rulerDragging) {
+        centerX = cursorX;
+        centerY = cursorY;
+    } else {
+        const r = map.renderer.domElement.getBoundingClientRect();
+        centerX = r.left + r.width / 2;
+        centerY = r.top + r.height / 2;
+    }
+    computeScaleAt(centerX, centerY);
 
     // ── Координаты / pitch / bearing (для debug) — всегда для центра карты ──
     // В режиме глобуса берём значения из карты: у неё это центр обзора

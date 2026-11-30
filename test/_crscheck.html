@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>CRS check</title></head>
+<body><pre id="out">running...</pre>
+<script type="module">
+const out = document.getElementById('out');
+const log = (...a) => { out.textContent += '\n' + a.join(' '); };
+try {
+    const KRB = await import('../js/KRB.js');
+    await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001');
+    log('has(MATVEEV:0001)=', KRB.crs.has('MATVEEV:0001'));
+    const p = KRB.crs.get('MATVEEV:0001');
+    log('instance=', p?.constructor?.name, 'code=', p?.code);
+    const ll = p.fromLonLat([10, 20]);
+    log('fromLonLat(10,20)=', JSON.stringify(ll));
+    log('worldHalfX=', p.halfExtentX, 'worldHalfY=', p.halfExtentY);
+    log('RESULT=OK');
+} catch (e) {
+    log('RESULT=FAIL', e && (e.stack || e.message || e));
+}
+document.title = out.textContent.includes('RESULT=OK') ? 'CHECK-OK' : 'CHECK-FAIL';
+</script>
+</body></html>

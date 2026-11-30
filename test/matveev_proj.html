@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Polynomial CRS</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map {
+        position: absolute;
+        left: 0; right: 0; top: 0; bottom: 0;
+        width: 100%; height: 100dvh; overflow: hidden;
+    }
+    #download-panel {
+        position: absolute; top: 10px; right: 10px; z-index: 1000;
+        display: flex; flex-direction: column; gap: 6px;
+        background: rgba(255, 255, 255, 0.92); padding: 8px 10px;
+        border-radius: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        font-size: 13px;
+    }
+    #download-panel button {
+        padding: 6px 10px; cursor: pointer; border: 1px solid #888;
+        border-radius: 4px; background: #fff;
+    }
+    #download-panel button:disabled { opacity: 0.5; cursor: default; }
+    #download-status { color: #555; min-height: 1em; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="download-panel">
+    <button id="btn-download-graticule">Скачать сетку</button>
+    <button id="btn-download-world">Скачать полигоны мира</button>
+    <div id="download-status"></div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001');
+
+const graticule = new KRB.Graticule({
+    crs: 'EPSG:4326',
+    step: { lat: 5, lon: 5 },
+    color: '#888',
+    width: 1,
+    opacity: 0.6,
+    showLabels: true,
+});
+
+ const map = new KRB.Map({
+        target: 'map',
+debug: true,
+        crs: 'MATVEEV:0001',
+        layers: [],
+        dragRuler: true,
+        graticule: graticule,
+        view: new KRB.View({
+            centerLonLat: [10, 20],
+            zoom: 1,
+            minZoom: 0,
+            maxZoom: 15,
+        }),
+    });
+
+
+  // Для отладки из консоли: window.map — та же карта.
+  window.map = map;
+
+  const world = new KRB.GeoJSONLayer({
+        url: 'world.geojson',
+        extendAntarctica: true,
+        defaultFillColor:   '#aa0101',
+      
+        defaultStrokeColor: '#000000',
+        defaultStrokeWidth: 0.3,
+    }).addTo(map);
+
+// await world.download(); 
+//await graticule.download({ trueScale: true });
+
+// ── Кнопки скачивания ──
+const statusEl = document.getElementById('download-status');
+const btnGraticule = document.getElementById('btn-download-graticule');
+const btnWorld = document.getElementById('btn-download-world');
+
+async function runDownload(button, label, fn) {
+    button.disabled = true;
+    statusEl.textContent = `${label}…`;
+    try {
+        await fn();
+        statusEl.textContent = `${label}: готово`;
+    } catch (err) {
+        console.error(`[${label}]`, err);
+        statusEl.textContent = `${label}: ошибка — ${err?.message ?? err}`;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+btnGraticule.addEventListener('click', () =>
+    runDownload(btnGraticule, 'Сетка', () => graticule.download({ trueScale: true })));
+
+btnWorld.addEventListener('click', () =>
+    runDownload(btnWorld, 'Полигоны', () => world.download()));
+
+
+</script>
+</body>
+</html>

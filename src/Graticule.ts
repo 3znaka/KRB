@@ -1149,8 +1149,15 @@ private _createMaterial(): void {
         const crs = this._crsRaw;
         const isGeo = !!crs.isGeographic;
         const hasLobes = this._getLobes() !== null;
-        // Итерация по долготе/широте, если CRS geographic ИЛИ есть разрывы
-        const useGeoIter = isGeo || hasLobes;
+        // Формульные проекции (addUrl / registerFormula) принимают (lat, lon) и умеют
+        // обратное преобразование toLonLat. Для них параллели и меридианы должны быть
+        // линиями постоянной широты/долготы, а не разверткой по x при фиксированном y
+        // (иначе экватор и близкие параллели растягиваются). Поэтому сэмплируем в lon/lat.
+        const isFormula = typeof (crs as any).toLonLat === 'function'
+            && typeof (crs as any).fromLonLat === 'function'
+            && (crs as any).projName === 'formula';
+        // Итерация по долготе/широте, если CRS geographic, есть разрывы или формульная проекция
+        const useGeoIter = isGeo || hasLobes || isFormula;
 
         let genMinX: number, genMaxX: number, genMinY: number, genMaxY: number;
 

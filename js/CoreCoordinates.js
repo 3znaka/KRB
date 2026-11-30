@@ -114,10 +114,12 @@ export const CoreCoordinatesMixin = {
     },
     unprojectToLonLatSafe(x, z) {
         const coord = [x, -z];
-        const raw = this.projection?._raw ?? this.projection; // на случай ScaledProjection без делегата
-        const out = typeof raw?.toLonLatSafe === 'function'
-            ? raw.toLonLatSafe(coord)
-            : raw?.toLonLat(coord);
+        // Через саму projection (ScaledProjection сам делит на worldScale);
+        // обход через _raw ломал координаты при worldScale ≠ 1.
+        const proj = this.projection;
+        const out = typeof proj?.toLonLatSafe === 'function'
+            ? proj.toLonLatSafe(coord)
+            : proj?.toLonLat(coord);
         if (!out || !Number.isFinite(out[0]) || !Number.isFinite(out[1]))
             return null;
         if (Math.abs(out[0]) > 180.0001 || Math.abs(out[1]) > 90.0001)

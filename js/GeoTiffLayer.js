@@ -133,6 +133,8 @@ export class GeoTiffLayer extends SpatialObject {
         this._centroidWorld = new THREE.Vector3();
         this._boundingSphereRadius = 0;
         this._tempVec3 = new THREE.Vector3();
+        /** Временный вектор для проверки видимости растра на глобусе. */
+        this._tempVec4 = new THREE.Vector3();
         this._loaded = false;
         this._loading = false;
         this._loadPromise = null;
@@ -911,22 +913,58 @@ export class GeoTiffLayer extends SpatialObject {
     _dotsOnly() {
         return this._mode.includes('dots') && !this._mode.includes('color') && !this._mode.includes('elevation');
     }
-    /** Глобус: видна ли хотя бы одна точка растра (углы, середины сторон, центр). */
+    /** Глобус: есть ли хоть одна видимая точка растра. */
     _anyPointVisibleOnGlobe(map) {
         const wg = map.worldGroup.position;
-        // _worldPositions — точки эллипсоида в координатах worldGroup
-        // (до вычитания центроида), поэтому сдвиг группы НЕ добавляем.
+        // Растр на глобусе — участок ЭЛЛИПСОИДА, а не плоскость: проверять только
+        // углы/середины/центр нельзя. У растра, покрывающего почти весь мир, все
+        // углы лежат у полюсов и за горизонтом, центр — на противоположном
+        // меридиане; видимая же полоса может быть между ними. Отсюда пропадание
+        // изображения при взгляде на экватор. Берём регулярную сетку по ВСЕМУ
+        // экстенту растра (в lon/lat) и ищем в ней видимую точку.
+        const tmp = this._tempVec3;
+        const corners = this._cornersCrs;
+        if (corners && corners.length === 4 && typeof map.projectSurfacePoint === 'function') {
+            const crs = this._crs ?? map.inputCRS;
+            const toLL = (x, y) => {
+                const ll = crs && crs.toLonLat ? crs.toLonLat([x, y]) : [x, y];
+                return (ll && Number.isFinite(ll[0]) && Number.isFinite(ll[1])) ? ll : null;
+            };
+            const ll0 = toLL(corners[0][0], corners[0][1]);
+            const ll1 = toLL(corners[3][0], corners[3][1]);
+            if (ll0 && ll1) {
+                const lonA = Math.min(ll0[0], ll1[0]);
+                const lonB = Math.max(ll0[0], ll1[0]);
+                const latA = Math.max(-85.05112878, Math.min(ll0[1], ll1[1]));
+                const latB = Math.min(85.05112878, Math.max(ll0[1], ll1[1]));
+                const v = this._tempVec4 || (this._tempVec4 = new THREE.Vector3());
+                // Шаг сетки ~15°: край видимости не теряется, а вызовов немного.
+                const NLON = Math.max(1, Math.min(48, Math.ceil((lonB - lonA) / 15)));
+                const NLAT = Math.max(1, Math.min(24, Math.ceil((latB - latA) / 15)));
+                for (let j = 0; j <= NLAT; j++) {
+                    const lat = latA + (latB - latA) * (j / NLAT);
+                    for (let i = 0; i <= NLON; i++) {
+                        const lon = lonA + (lonB - lonA) * (i / NLON);
+                        const p = map.projectSurfacePoint([lon, lat], 'EPSG:4326', this._altitude || 0, v, null);
+                        if (!p)
+                            continue;
+                        if (!map.isWorldPointOccluded(p))
+                            return true;
+                    }
+                }
+                return false;
+            }
+        }
+        // Запасной путь: прежние опорные точки растра.
         const samples = [];
         const w = this._worldPositions;
         if (w && w.length >= 4) {
             const cornerIdx = [0, 1, 3, 2];
             for (const k of cornerIdx)
                 samples.push(w[k]);
-            // Середины сторон — ловят видимый край между углами.
             samples.push(w[0].clone().lerp(w[1], 0.5), w[1].clone().lerp(w[3], 0.5), w[3].clone().lerp(w[2], 0.5), w[2].clone().lerp(w[0], 0.5));
         }
         samples.push(this._centroidWorld.clone()); // центр растра
-        const tmp = this._tempVec3;
         for (const s of samples) {
             tmp.copy(s).add(wg);
             if (!map.isWorldPointOccluded(tmp))

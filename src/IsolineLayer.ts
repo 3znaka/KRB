@@ -41,6 +41,14 @@ export interface IsolineParams {
     opacity?: number;
     /** Минимальная длина линии в градусах (отсев мусора). По умолчанию 0. */
     minLength?: number;
+    /**
+     * Точность построения, 0..1.
+     * 1 — исходная сетка растра; 0 — изолинии не строятся;
+     * промежуточные значения — степень уменьшения сетки (блочное усреднение).
+     * Минимальная строимая сетка — 2×2 узла, ниже строить нечего.
+     * По умолчанию 1.
+     */
+    precision?: number;
     /** Отсечение выбросов при автодиапазоне (квантиль). По умолчанию 0.995. */
     quantile?: number;
     /** Явный диапазон; иначе — по данным растра. */
@@ -74,7 +82,46 @@ const DEFAULTS = {
     opacity: 0.9,
     minLength: 0,
     quantile: 0.995,
+    precision: 1,
 };
+
+/** Минимальная сторона сетки, по которой ещё можно построить изолинии. */
+const MIN_GRID_SIDE = 2;
+
+/**
+ * Уменьшает сетку блочным усреднением по коэффициенту `factor` (≥ 1).
+ * nodata (null/NaN) исключается из среднего; блок без данных даёт null.
+ */
+function downsampleGrid(g, factor) {
+    if (factor <= 1) return g;
+    const W = Math.max(MIN_GRID_SIDE, Math.floor(g.width / factor));
+    const H = Math.max(MIN_GRID_SIDE, Math.floor(g.height / factor));
+    const fx = g.width / W, fy = g.height / H;
+    const values = new Array(W * H);
+    for (let by = 0; by < H; by++) {
+        const y0 = Math.floor(by * fy), y1 = Math.min(g.height, Math.floor((by + 1) * fy));
+        for (let bx = 0; bx < W; bx++) {
+            const x0 = Math.floor(bx * fx), x1 = Math.min(g.width, Math.floor((bx + 1) * fx));
+            let s = 0, n = 0;
+            for (let y = y0; y < y1; y++) {
+                for (let x = x0; x < x1; x++) {
+                    const v = g.values[y * g.width + x];
+                    if (v === null || v === undefined || Number.isNaN(v)) continue;
+                    s += v; n++;
+                }
+            }
+            values[by * W + bx] = n ? s / n : null;
+        }
+    }
+    // Шаг узлов растёт пропорционально: узлы новой сетки покрывают тот же extent.
+    return {
+        width: W,
+        height: H,
+        values,
+        origin: g.origin,
+        resolution: [g.resolution[0] * fx, g.resolution[1] * fy],
+    };
+}
 
 export class IsolineLayer extends SpatialObject {
     constructor(options: IsolineLayerOptions) {
@@ -172,7 +219,11 @@ export class IsolineLayer extends SpatialObject {
         this._materials.major = this._makeMaterial(p.majorColor, p.majorWidth, p.opacity);
 
         // 3. Изолинии в CRS растра → lon/lat → геометрия.
-        const gridLike = this._asGridLike();
+        // precision: 0 — ничего не строим; 1 — исходная сетка; между — уменьшение.
+        const precision = Math.max(0, Math.min(1, Number.isFinite(p.precision) ? p.precision : 1));
+        if (precision <= 0) return;
+        const factor = 1 / precision;
+        const gridLike = this._asGridLike(downsampleGrid(this._grid, factor));
         const src = this._crs;
         const minLen = p.minLength ?? 0;
 
@@ -193,8 +244,7 @@ export class IsolineLayer extends SpatialObject {
     }
 
     /** Адаптер: сетка растра → GridLike в координатах CRS. */
-    private _asGridLike() {
-        const g = this._grid;
+    private _asGridLike(g = this._grid) {
         return {
             width: g.width,
             height: g.height,

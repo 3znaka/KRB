@@ -4,12 +4,15 @@ import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
 import { douglasPeuckerIndices, simplifyRingIndices } from './Simplify.js';
 import { applyGapMaskToMaterial } from './PolygonUtils.js';
+import { pathLength } from './Geodesy.js';
 const REBUILD_DEBOUNCE_MS = 60;
 export class Polyline extends SpatialObject {
     // ── Данные ──
     _positions;
     _crsCode;
     _crs;
+    /** Кэш геодезической длины, м; сбрасывается при смене позиций. */
+    _lengthCache = null;
     // ── Оформление ──
     _color;
     _opacity;
@@ -469,7 +472,7 @@ export class Polyline extends SpatialObject {
             },
             onHover: this._onHover || null,
             onClick: this._onClick || null,
-            getTooltip: this._tooltipText ? () => this._tooltipText : null,
+            getTooltip: this._tooltipText ? () => this._renderTemplate(this._tooltipText, this.getMetricProperties()) : null,
             isVisible: () => this._line?.visible ?? false,
         });
     }
@@ -638,6 +641,7 @@ export class Polyline extends SpatialObject {
         if (!positions || positions.length < 2)
             return this;
         this._positions = positions;
+        this._lengthCache = null;
         this._screenData.valid = false;
         this._labelPrefixSums = null;
         this._projectedCache = null;
@@ -667,6 +671,30 @@ export class Polyline extends SpatialObject {
     }
     getPositions() {
         return this._positions.map(p => [...p]);
+    }
+    // =================================================================
+    // Геодезическая длина (м) — считается по исходным позициям WGS-84
+    // =================================================================
+    /** Длина полилинии, м (по большим кругам между соседними точками). */
+    length() {
+        if (this._lengthCache !== null)
+            return this._lengthCache;
+        const src = this._crs ?? (this._crsCode ? Projections.get(this._crsCode) : null);
+        const pts = [];
+        for (const p of this._positions) {
+            const ll = this._toWgs84(p, src);
+            if (ll)
+                pts.push(ll);
+        }
+        this._lengthCache = pathLength(pts, false);
+        return this._lengthCache;
+    }
+    /**
+     * Вычисляемые метрики под префиксом `calc*` — для тултипов (`'{calcLength}'`)
+     * и картограмм. Не конфликтует с исходными полями GeoJSON.
+     */
+    getMetricProperties() {
+        return { calcLength: this.length() };
     }
     getCenter() {
         const b = this.getBounds('EPSG:4326');

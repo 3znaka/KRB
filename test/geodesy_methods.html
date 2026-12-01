@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Геодезические методы: area / perimeter / length</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; font-family: system-ui, sans-serif; font-size: 14px; }
+    #map { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+    #report {
+        position: absolute; top: 8px; left: 8px; z-index: 10;
+        background: rgba(255,255,255,.95); padding: 10px 12px; border-radius: 6px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.25); max-width: 760px;
+    }
+    #report table { border-collapse: collapse; }
+    #report td, #report th { padding: 3px 8px; border-bottom: 1px solid #ddd; text-align: right; }
+    #report td:first-child, #report th:first-child { text-align: left; }
+    .ok { color: #0a7a2f; font-weight: 600; }
+    .bad { color: #b00020; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="report">Загрузка…</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+/*
+ * Эталоны — эллипсоид WGS-84 (те же, что в test/geodesy.test.mjs).
+ *  - площадь: аналитическая трапеция эллипсоида;
+ *  - длины: Винсенти.
+ * Допуски: модель сферы, см. комментарии в geodesy.test.mjs.
+ */
+const A = 6378137, F = 1 / 298.257223563, E2 = 2 * F - F * F, E = Math.sqrt(E2), D = Math.PI / 180;
+const B = A * (1 - F);
+const q = (p) => { const s = Math.sin(p); return (1 - E2) * (s / (1 - E2 * s * s) - (1 / (2 * E)) * Math.log((1 - E * s) / (1 + E * s))); };
+const ellRectArea = (l1, l2, p1, p2) => A * A * Math.abs(l2 - l1) * D * (q(p2 * D) - q(p1 * D)) / 2;
+
+function vincenty(lon1, lat1, lon2, lat2) {
+    const L = (lon2 - lon1) * D;
+    const U1 = Math.atan((1 - F) * Math.tan(lat1 * D)), U2 = Math.atan((1 - F) * Math.tan(lat2 * D));
+    const sU1 = Math.sin(U1), cU1 = Math.cos(U1), sU2 = Math.sin(U2), cU2 = Math.cos(U2);
+    let lam = L, lamP, it = 0, sig, sinSig, cosSig, cosSqA, cos2SigM, C;
+    do {
+        const sl = Math.sin(lam), cl = Math.cos(lam);
+        sinSig = Math.sqrt((cU2 * sl) ** 2 + (cU1 * sU2 - sU1 * cU2 * cl) ** 2);
+        cosSig = sU1 * sU2 + cU1 * cU2 * cl; sig = Math.atan2(sinSig, cosSig);
+        const sinA = cU1 * cU2 * sl / sinSig; cosSqA = 1 - sinA * sinA;
+        cos2SigM = cosSqA !== 0 ? cosSig - 2 * sU1 * sU2 / cosSqA : 0;
+        C = F / 16 * cosSqA * (4 + F * (4 - 3 * cosSqA)); lamP = lam;
+        lam = L + (1 - C) * F * sinA * (sig + C * sinSig * (cos2SigM + C * cosSig * (-1 + 2 * cos2SigM * cos2SigM)));
+    } while (Math.abs(lam - lamP) > 1e-12 && ++it < 200);
+    const uSq = cosSqA * (A * A - B * B) / (B * B);
+    const AA = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+    const BB = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+    const dSig = BB * sinSig * (cos2SigM + BB / 4 * (cosSig * (-1 + 2 * cos2SigM * cos2SigM) - BB / 6 * cos2SigM * (-3 + 4 * sinSig * sinSig) * (-3 + 4 * cos2SigM * cos2SigM)));
+    return B * AA * (sig - dSig);
+}
+
+const rows = [];
+function check(name, got, ref, unit, tol) {
+    const err = (got - ref) / ref;
+    rows.push({ name, got, ref, unit, err, ok: Math.abs(err) <= tol, tol });
+}
+
+// ── Карта ─────────────────────────────────────────────────────────────
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:4326',
+    layers: [],
+    view: new KRB.View({ centerLonLat: [0, 20], zoom: 3, minZoom: 0, maxZoom: 15 }),
+});
+
+// ── Новый синтаксис: полигоны ─────────────────────────────────────────
+// Квадрат 1°×1° на экваторе — площадь и периметр методами объекта.
+const square = new KRB.Polygon({
+    rings: [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+    crs: 'EPSG:4326',
+    fill: '#3388ff', fillOpacity: 0.4,
+});
+square.addTo(map);
+
+check('полигон 1°×1° (экватор): area(), м²',
+    square.area(), ellRectArea(0, 1, 0, 1), 'м²', 0.005);
+check('полигон 1°×1° (экватор): perimeter(), м',
+    square.perimeter(), 2 * vincenty(0, 0, 1, 0) + 2 * vincenty(0, 0, 0, 1), 'м', 0.006);
+
+// Полигон на широте 60° — проверка деградации.
+const north = new KRB.Polygon({
+    rings: [[[0, 60], [1, 60], [1, 61], [0, 61]]],
+    crs: 'EPSG:4326',
+});
+north.addTo(map);
+check('полигон 1°×1° (60°N): area(), м²',
+    north.area(), ellRectArea(0, 1, 60, 61), 'м²', 0.006);
+
+// Полигон с дырой: площадь = внешний − дыра.
+const holed = new KRB.Polygon({
+    rings: [
+        [[10, 10], [12, 10], [12, 12], [10, 12]],
+        [[10.5, 10.5], [11.5, 10.5], [11.5, 11.5], [10.5, 11.5]],
+    ],
+    crs: 'EPSG:4326',
+});
+holed.addTo(map);
+check('полигон с дырой: area(), м²',
+    holed.area(),
+    ellRectArea(10, 12, 10, 12) - ellRectArea(10.5, 11.5, 10.5, 11.5), 'м²', 0.006);
+
+// ── Новый синтаксис: полилиния ────────────────────────────────────────
+// Длина методом length(): два отрезка по экватору и меридиану.
+const line = new KRB.Polyline({
+    positions: [[0, 0], [1, 0], [1, 1]],
+    crs: 'EPSG:4326',
+});
+line.addTo(map);
+check('полилиния 2 отрезка: length(), м',
+    line.length(), vincenty(0, 0, 1, 0) + vincenty(1, 0, 1, 1), 'м', 0.006);
+
+// Москва → Париж — реальный маршрут.
+const route = new KRB.Polyline({
+    positions: [[37.6173, 55.7558], [2.3522, 48.8566]],
+    crs: 'EPSG:4326',
+});
+route.addTo(map);
+check('полилиния Москва→Париж: length(), м',
+    route.length(), vincenty(37.6173, 55.7558, 2.3522, 48.8566), 'м', 0.006);
+
+// ── Вывод таблицы ─────────────────────────────────────────────────────
+const fmt = (x) => Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : String(x);
+const pct = (x) => (x * 100).toFixed(3) + ' %';
+const failed = rows.filter(r => !r.ok).length;
+const html = `
+<b>Геодезические методы — точность относительно эллипсоида WGS-84</b><br>
+<small>Сравнение с эталоном: проверка нового синтаксиса <code>obj.area()</code> / <code>perimeter()</code> / <code>length()</code></small>
+<table>
+<tr><th>Проверка</th><th>Получено</th><th>Эталон</th><th>Ошибка</th><th>Допуск</th></tr>
+${rows.map(r => `<tr>
+  <td>${r.name}</td>
+  <td>${fmt(r.got)} ${r.unit}</td>
+  <td>${fmt(r.ref)} ${r.unit}</td>
+  <td class="${r.ok ? 'ok' : 'bad'}">${pct(r.err)}</td>
+  <td>±${(r.tol * 100).toFixed(1)} %</td>
+</tr>`).join('')}
+</table>
+<div style="margin-top:6px" class="${failed ? 'bad' : 'ok'}">
+${failed ? `Провалено проверок: ${failed} из ${rows.length}` : `Все проверки пройдены (${rows.length})`}
+</div>`;
+document.getElementById('report').innerHTML = html;
+console.table(rows);
+</script>
+</body>
+</html>

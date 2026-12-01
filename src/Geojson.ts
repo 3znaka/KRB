@@ -16,6 +16,8 @@ import {
     type MapLegend, type LegendOptions, type LegendContext,
 } from './Legend.js';
 import { Projections } from './Projections.js';
+import { SpatialObject } from './SpatialObject.js';
+import { geometryMetrics } from './Geodesy.js';
 
 import {
     type GeoJSONFeature, type GeoJSONInput, type GeoJSONGeometry, type GeoJSONFeatureCollection,
@@ -313,6 +315,8 @@ reload(): void {
         options: { matchField?: string } = {},
     ): boolean {
         const matchField = options.matchField ?? 'name';
+        // Метрики calc* — тем же путём, что и при первой загрузке.
+        data = this._withGeoMetrics(data);
         this.data = data;
         // _loaded не проверяем: он сбрасывается в reload() и становится true только
         // после асинхронной сборки. При быстрых переключениях updateData приходит
@@ -446,9 +450,9 @@ reload(): void {
     console.warn(`GeoJSONLayer.addData: CRS ${this.crs} не загружена. ` +
                  `Вызовите await KRB.crs.add('${this.crs}') перед addData().`);
 }
-        const finalData = this.extendAntarctica 
-            ? this._extendAntarcticaGeoJSON(data) 
-            : data;
+        const finalData = this._withGeoMetrics(this.extendAntarctica
+            ? this._extendAntarcticaGeoJSON(data)
+            : data);
         this._parse(finalData); 
         return this; 
     }
@@ -511,6 +515,8 @@ if (this.crs) await Projections.ensure(this.crs);
                     : fetched;
             }
             if (!geojson) { console.warn('GeoJSONLayer: no data or URL'); return; }
+            // Метрики calc* — до картограммы, чтобы choropleth.value видел площадь.
+            geojson = this._withGeoMetrics(geojson);
 
 
             if (this.choropleth) {
@@ -860,6 +866,37 @@ if (this.crs) await Projections.ensure(this.crs);
         };
     }
 
+
+    /**
+     * Возвращает копию GeoJSON, где в `properties` каждой фичи добавлены
+     * вычисляемые метрики `calcArea` / `calcPerimeter` / `calcLength` из геометрии.
+     * Исходные поля (например, `area` из данных) не перезаписываются: если поле
+     * уже есть, оно сохраняется. Так картограмма (`choropleth.value: 'calcArea'`),
+     * шаблоны тултипов и подписей видят площадь без отдельных настроек.
+     */
+    private _withGeoMetrics(geojson: GeoJSONInput): GeoJSONInput {
+        if (!geojson) return geojson;
+        const src = this.crs ? Projections.get(this.crs) : Projections.get('EPSG:4326');
+        const toWgs84 = (pt: number[]): [number, number] | null => {
+            const nn = SpatialObject.normalizePosition(pt, src);
+            if (nn.lonLat) return [nn.lonLat[0], nn.lonLat[1]];
+            const ll = (src as any)?.toLonLat?.(nn.coord);
+            return ll && Number.isFinite(ll[0]) && Number.isFinite(ll[1]) ? [ll[0], ll[1]] : null;
+        };
+        const enrich = (f: GeoJSONFeature): GeoJSONFeature => {
+            if (!f?.geometry) return f;
+            const m = geometryMetrics(f.geometry as any, toWgs84);
+            if (!Object.keys(m).length) return f;
+            const props = { ...(f.properties ?? {}) };
+            for (const k of Object.keys(m)) if (props[k] === undefined) props[k] = m[k];
+            return { ...f, properties: props };
+        };
+        if (geojson.type === 'FeatureCollection') {
+            return { ...geojson, features: geojson.features.map(enrich) };
+        }
+        if (geojson.type === 'Feature') return enrich(geojson);
+        return geojson;
+    }
 
     /** Растягивает Антарктиду до -90°, если данные обрезаны по -84°; клонирует данные. */
     private _extendAntarcticaGeoJSON(geojson: GeoJSONInput): GeoJSONInput {

@@ -14,6 +14,8 @@ import {
     DEFAULT_FILL_PATTERN_SCALE,
 } from './PolygonUtils.js';
 
+import { polygonArea, polygonPerimeter, type LonLat as GeoLonLat } from './Geodesy.js';
+
 import { PolygonLODMixin, type PolygonLOD } from './PolygonLOD.js';
 import { PolygonGeometryMixin, type PolygonGeometry } from './PolygonGeometry.js';
 import { PolygonUpdateMixin, type PolygonUpdate } from './PolygonUpdate.js';
@@ -85,6 +87,8 @@ export class Polygon extends SpatialObject implements GeoJSONExportable {
 
     _centroidFromOriginal: { x: number; z: number } | null = null;
     _visualCenterCache: LonLat | null = null;
+    /** Кэш геодезических метрик (м², м); сбрасывается при смене колец. */
+    _metricsCache: { area: number; perimeter: number } | null = null;
 
     // ── Экструзия ──
     _extruded: boolean;
@@ -699,7 +703,7 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
             isVisible: () => this._isRaycastVisible(),
         };
         if (this._onHover) callbacks.onHover = (h: boolean) => this._onHover!(h);
-        else if (wantTooltip) callbacks.getTooltip = () => this._tooltipText;
+        else if (wantTooltip) callbacks.getTooltip = () => this._renderTooltip();
         if (this._onClick) callbacks.onClick = (e: MouseEvent) => this._onClick!(e, this);
 
         this._unregisterInteraction = map.interaction.register(this, callbacks);
@@ -820,6 +824,7 @@ _normalizeCoord(pt: PolygonCoord, crs: any | null): NormalizedPosition {
         (this as any)._antimeridianWrapCache = undefined;
         this._boundsCache.clear();
         this._visualCenterCache = null;
+        this._metricsCache = null;
         this._centroidFromOriginal = null;
         this._simplifyCache.clear();
         this._subdivCache.clear();
@@ -838,6 +843,54 @@ _normalizeCoord(pt: PolygonCoord, crs: any | null): NormalizedPosition {
 
     getRings(): PolygonRing[] {
         return this._rings.map(ring => ring.map(pt => [...pt] as PolygonCoord));
+    }
+
+    // =================================================================
+    // Геодезические метрики (м², м) — считаются по исходным кольцам WGS-84
+    // =================================================================
+
+    /** Площадь полигона, м² (с учётом дыр). */
+    area(): number {
+        return this._getMetrics().area;
+    }
+
+    /** Периметр полигона, м (сумма всех колец). */
+    perimeter(): number {
+        return this._getMetrics().perimeter;
+    }
+
+    /**
+     * Вычисляемые метрики под префиксом `calc*` — для шаблонов тултипов
+     * (`'{calcArea}'`) и данных картограмм. Не смешивается с `getProperties()`,
+     * поэтому не конфликтует с исходными полями GeoJSON (например, `area`).
+     */
+    getMetricProperties(): Record<string, number> {
+        const m = this._getMetrics();
+        return { calcArea: m.area, calcPerimeter: m.perimeter };
+    }
+
+    /** Текст тултипа с подставленными `{calcArea}`, `{calcPerimeter}` и полями properties. */
+    _renderTooltip(): string {
+        return this._renderTemplate(this._tooltipText, this.getMetricProperties());
+    }
+
+    /** Лениво считаемые и кэшируемые метрики; без карты — только по данным. */
+    private _getMetrics(): { area: number; perimeter: number } {
+        if (this._metricsCache) return this._metricsCache;
+        const src = this._crs ?? (this._crsCode ? Projections.get(this._crsCode) : null);
+        const lonLatRings: GeoLonLat[][] = this._rings.map(ring => {
+            const out: GeoLonLat[] = [];
+            for (const pt of ring) {
+                const ll = this._toWgs84(pt, src);
+                if (ll) out.push(ll);
+            }
+            return out;
+        });
+        this._metricsCache = {
+            area: polygonArea(lonLatRings),
+            perimeter: polygonPerimeter(lonLatRings),
+        };
+        return this._metricsCache;
     }
 
     /** CRS, в которой заданы кольца (null — CRS карты). */

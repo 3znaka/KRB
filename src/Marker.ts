@@ -235,6 +235,8 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         const el = this._textLabel?.element as HTMLElement | undefined;
         if (el) {
             el.removeEventListener('wheel', this._onLabelWheel);
+            el.removeEventListener('mousedown', this._onLabelMouseDown);
+            el.removeEventListener('touchstart', this._onLabelTouchStart);
             _elementToMarker.delete(el);
             const iconEl = el.querySelector('.krb-icon') as HTMLElement | null;
             if (iconEl) _elementToMarker.delete(iconEl);
@@ -550,6 +552,47 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         }));
     };
 
+    /**
+     * Панорамирование с маркера: mousedown/touchstart на подписи или иконке
+     * переотправляем на canvas, чтобы начался drag карты. Событие НЕ останавливаем
+     * (stopPropagation не вызываем), поэтому click по маркеру работает как прежде.
+     */
+    private _onLabelMouseDown = (e: MouseEvent): void => {
+        if (e.button !== 0) return;
+        const canvas = this._map?.renderer?.domElement as HTMLElement | null;
+        if (!canvas) return;
+        canvas.dispatchEvent(new MouseEvent('mousedown', {
+            clientX: e.clientX,
+            clientY: e.clientY,
+            screenX: e.screenX,
+            screenY: e.screenY,
+            button: e.button,
+            buttons: e.buttons,
+            ctrlKey: e.ctrlKey,
+            shiftKey: e.shiftKey,
+            altKey: e.altKey,
+            metaKey: e.metaKey,
+            bubbles: true,
+            cancelable: true,
+        }));
+    };
+
+    private _onLabelTouchStart = (e: TouchEvent): void => {
+        const canvas = this._map?.renderer?.domElement as HTMLElement | null;
+        if (!canvas) return;
+        canvas.dispatchEvent(new TouchEvent('touchstart', {
+            touches: Array.from(e.touches) as any,
+            targetTouches: Array.from(e.targetTouches) as any,
+            changedTouches: Array.from(e.changedTouches) as any,
+            ctrlKey: e.ctrlKey,
+            shiftKey: e.shiftKey,
+            altKey: e.altKey,
+            metaKey: e.metaKey,
+            bubbles: true,
+            cancelable: true,
+        }));
+    };
+
     private _bindLabelDomEvents(): void {
         if (!this._textLabel) return;
         const labelEl = this._textLabel.element as HTMLElement | null;
@@ -557,18 +600,43 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
 
         _elementToMarker.set(labelEl, this);
         labelEl.addEventListener('wheel', this._onLabelWheel, { passive: false });
+        labelEl.addEventListener('mousedown', this._onLabelMouseDown);
+        labelEl.addEventListener('touchstart', this._onLabelTouchStart, { passive: true });
 
         const iconEl = labelEl.querySelector('.krb-icon') as HTMLElement | null;
         if (iconEl) {
+            // mousedown/touchstart иконки всплывают до labelEl — отдельный слушатель не нужен
+            // (иначе canvas получит событие дважды).
             _elementToMarker.set(iconEl, this);
             this._attachPointerHandlers(iconEl);
         }
     }
 
     private _attachPointerHandlers(target: HTMLElement): void {
+        // Клик — только статичный: если между нажатием и отпусканием указатель сместился
+        // (панорамирование карты с маркера), click не должен запускать onClick.
+        const CLICK_MAX_MOVE_PX = 5;
+        const CLICK_MAX_DURATION_MS = 500;
+        let downX = 0, downY = 0, downT = 0, downValid = false;
+
+        target.addEventListener('mousedown', (e: MouseEvent) => {
+            downX = e.clientX; downY = e.clientY; downT = performance.now(); downValid = true;
+        });
+        target.addEventListener('touchstart', (e: TouchEvent) => {
+            const t = e.touches[0];
+            if (!t) return;
+            downX = t.clientX; downY = t.clientY; downT = performance.now(); downValid = true;
+        }, { passive: true });
+
         target.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (this._onClick) this._onClick(e as MouseEvent, this);
+            const me = e as MouseEvent;
+            const moved = Math.hypot(me.clientX - downX, me.clientY - downY);
+            const dt = performance.now() - downT;
+            const isStatic = downValid && moved <= CLICK_MAX_MOVE_PX && dt <= CLICK_MAX_DURATION_MS;
+            downValid = false;
+            if (!isStatic) return;
+            if (this._onClick) this._onClick(me, this);
             else this._defaultClickAction();
         });
 

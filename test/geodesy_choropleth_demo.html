@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Пример: картограмма по площади (встроенная)</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; font-family: system-ui, sans-serif; }
+    #map { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+    #panel {
+        position: absolute; top: 10px; left: 10px; z-index: 10; width: 300px;
+        background: #fff; padding: 12px 14px; border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,.25); line-height: 1.45;
+    }
+    #panel h3 { margin: 0 0 6px; font-size: 16px; }
+    #panel code { background: #f3f3f3; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+    #panel pre {
+        background: #f6f8fa; padding: 8px; border-radius: 6px; font-size: 12px;
+        overflow: auto; margin: 8px 0;
+    }
+    .legend-card h3 { margin: 0 0 4px; font-size: 14px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+    .legend-swatch { width: 18px; height: 14px; border-radius: 3px; border: 1px solid #999; display: inline-block; }
+    small { color: #666; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Картограмма по площади</h3>
+    <div>Значение картограммы — <code>calcArea</code>: площадь, посчитанная из геометрии (м²).</div>
+
+<pre>new KRB.GeoJSONLayer({
+    data: geojson,
+    choropleth: { value: 'calcArea', ... },
+})</pre>
+
+    <div id="legend-choropleth" class="legend-card" style="margin-top:8px"></div>
+    <small>Клик по полигону — тултип с <code>{calcArea}</code> и <code>{calcPerimeter}</code>.</small>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:4326',
+    layers: [],
+    view: new KRB.View({ centerLonLat: [30, 45], zoom: 3, minZoom: 0, maxZoom: 15 }),
+});
+
+// Данные: прямоугольные «регионы» разной площади (GeoJSON, как из файла).
+const geojson = {
+    type: 'FeatureCollection',
+    features: [
+        { type: 'Feature', properties: { name: 'Малый' },
+          geometry: { type: 'Polygon', coordinates: [[[0, 40], [1, 40], [1, 41], [0, 41], [0, 40]]] } },
+        { type: 'Feature', properties: { name: 'Средний' },
+          geometry: { type: 'Polygon', coordinates: [[[2, 40], [4, 40], [4, 42], [2, 42], [2, 40]]] } },
+        { type: 'Feature', properties: { name: 'Большой' },
+          geometry: { type: 'Polygon', coordinates: [[[6, 40], [10, 40], [10, 44], [6, 44], [6, 40]]] } },
+        { type: 'Feature', properties: { name: 'Очень большой' },
+          geometry: { type: 'Polygon', coordinates: [[[12, 38], [18, 38], [18, 44], [12, 44], [12, 38]]] } },
+        { type: 'Feature', properties: { name: 'Север' },
+          geometry: { type: 'Polygon', coordinates: [[[20, 55], [24, 55], [24, 58], [20, 58], [20, 55]]] } },
+        { type: 'Feature', properties: { name: 'Юг' },
+          geometry: { type: 'Polygon', coordinates: [[[20, 35], [26, 35], [26, 39], [20, 39], [20, 35]]] } },
+        { type: 'Feature', properties: { name: 'С дырой' },
+          geometry: { type: 'Polygon', coordinates: [
+              [[28, 45], [34, 45], [34, 50], [28, 50], [28, 45]],
+              [[30, 46], [32, 46], [32, 48], [30, 48], [30, 46]],   // дыра вычитается
+          ]}},
+    ],
+};
+
+// Декларативно: значение картограммы — calcArea (м²), классы, цвета и легенда
+// описаны опциями; слой строит их сам. Императивного кода нет.
+new KRB.GeoJSONLayer({
+    data: geojson,
+    tooltipOnHover: true,
+    tooltip: '<b>{name}</b><br>Площадь: {calcArea} м²<br>Периметр: {calcPerimeter} м',
+    choropleth: {
+        value: 'calcArea',
+        classification: 'jenks',
+        classes: 5,
+        colorRamp: 'viridis',
+        noDataColor: '#cccccc',
+        legend: {
+            target: 'legend-choropleth',
+            title: 'Площадь, м²',
+            template: `
+                <h3>{{title}}</h3>
+                {{#each-reverse classes}}
+                    <div class="legend-row">
+                        <span class="legend-swatch" style="background:{{color}}"></span>
+                        <span>{{label}}</span>
+                    </div>
+                {{/each-reverse}}
+            `,
+        },
+    },
+}).addTo(map);
+</script>
+</body>
+</html>

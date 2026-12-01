@@ -333,7 +333,12 @@ export class SpatialObject {
     // ================================================================
     /** Дефолтные GeoJSON-свойства; подкласс может дополнить их. */
     getGeoJSONProperties() {
-        const props = { ...this._properties };
+        // calc* — вычисляемые из геометрии: при экспорте не дублируем, пересчитаются при импорте.
+        const props = {};
+        for (const k of Object.keys(this._properties)) {
+            if (!/^calc(Area|Perimeter|Length)$/.test(k))
+                props[k] = this._properties[k];
+        }
         if (this._title)
             props.title = this._title;
         if (this._tooltipText)
@@ -394,6 +399,38 @@ export class SpatialObject {
     }
     _normalizePosition(position, crs) {
         return SpatialObject.normalizePosition(position, crs);
+    }
+    /**
+     * Подставляет `{key}` в шаблон тултипа/подписи значениями из properties и
+     * вычисляемых метрик (calc*). Без `{` возвращает строку как есть.
+     */
+    _renderTemplate(tpl, metrics) {
+        if (!tpl || !tpl.includes('{'))
+            return tpl;
+        const scope = { ...this._properties, ...metrics };
+        return tpl.replace(/\{([\w.]+)\}/g, (_m, key) => {
+            const v = key.includes('.')
+                ? key.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope)
+                : scope[key];
+            return v == null ? '' : String(v);
+        });
+    }
+    /**
+     * Геодезическая точка WGS-84 [lon, lat] для исходной координаты объекта.
+     * Не зависит от карты: использует CRS, в которой заданы данные (или EPSG:4326).
+     * Возвращает null, если точку не удалось перевести.
+     */
+    _toWgs84(position, crs) {
+        const nn = this._normalizePosition(position, crs);
+        if (nn.lonLat)
+            return [nn.lonLat[0], nn.lonLat[1]];
+        const src = crs ?? Projections.get('EPSG:4326');
+        if (!src || typeof src.toLonLat !== 'function')
+            return null;
+        const ll = src.toLonLat(nn.coord);
+        if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1]))
+            return null;
+        return [ll[0], ll[1]];
     }
     /** Пересобрать геометрию под текущую проекцию карты (требует корректных _teardown/_attach). */
     reproject() {

@@ -66,7 +66,49 @@ function makeGraticule() {
         width: 1,
         opacity: 0.7,
         showLabels: true,
+        debug: true, // логи [Graticule] mode=... stepLat=... в консоль
     });
+}
+
+/** Диагностика: extent проекции, вьюпорт и шаги сетки — в консоль и в панель. */
+function dumpDiagnostics(map, graticule) {
+    const out = {};
+    try {
+        const raw = KRB.Projections?.getRaw?.(state.proj) ?? map.projection;
+        out.code = state.proj;
+        out.projName = raw?.projName;
+        out.isGeographic = raw?.isGeographic;
+        out.lon0 = raw?.lon0;
+        out.maxLatDeg = raw?.maxLatDeg;
+        out.maxAbsCoord = raw?.maxAbsCoord;
+        out.halfExtentX = raw?.halfExtentX;
+        out.halfExtentY = raw?.halfExtentY;
+        out.lobes = raw?.lobes ?? raw?.options?.lobes ?? null;
+        out.projFromLonLat_pole = raw?.fromLonLatSafe?.([0, -90]) ?? null;
+        out.projFromLonLat_eq180 = raw?.fromLonLatSafe?.([180, 0]) ?? null;
+        out.projFromLonLat_center = raw?.fromLonLatSafe?.([10, 20]) ?? null;
+    } catch (e) {
+        out.rawError = String(e?.message ?? e);
+    }
+    try {
+        const b = map.getBounds?.();
+        out.viewBoundsLonLat = b ?? null;
+    } catch (e) { out.boundsError = String(e?.message ?? e); }
+    try {
+        out.continuousZoom = map.continuousZoom;
+        out.steps = graticule.getSteps?.() ?? null;
+        out.adaptive = graticule.isAdaptiveStep?.() ?? null;
+        out.linesCount = graticule._lineInfos?.length ?? null;
+        out.genMode = graticule._genMode ?? null;
+    } catch (e) { out.gratError = String(e?.message ?? e); }
+
+    console.groupCollapsed(`[epsg_graticule] ${state.proj}`);
+    console.log(JSON.stringify(out, null, 2));
+    console.groupEnd();
+    window.KRB_DIAG = out;
+    statusEl.textContent += ` | halfX=${out.halfExtentX?.toFixed?.(0)} halfY=${out.halfExtentY?.toFixed?.(0)} ` +
+        `steps=${JSON.stringify(out.steps)} lines=${out.linesCount}`;
+    return out;
 }
 
 async function recreate() {
@@ -98,6 +140,8 @@ async function recreate() {
     current = { map, world, graticule };
     window.KRB_DEBUG_MAP = map;
     statusEl.textContent = `${proj?.label ?? state.proj}, сетка: ${state.grid ? 'вкл' : 'выкл'}`;
+    // Даём сетке отрисоваться (_postUpdate), затем снимаем диагностику.
+    setTimeout(() => dumpDiagnostics(map, graticule), 800);
 }
 
 /** Переключение сетки: пересоздаём карту с graticule или без него (сетка задаётся при создании). */

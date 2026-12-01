@@ -308,6 +308,36 @@ export class Projection {
     get radiusInDomain() {
         return this.isGeographic ? 180 / Math.PI : this._ellipsoid.a;
     }
+    /**
+     * Максимум |x| и |y| по сетке точек домена. Одна точка (например [180, 0]) для
+     * полярной стереографии может лежать на оси и давать 0 — поэтому берём максимум
+     * по широтам/долготам. Возвращает null, если ни одна точка не спроецировалась.
+     * @private
+     */
+    _sampleDomainExtent() {
+        let maxX = 0, maxY = 0, any = false;
+        for (let lat = -90; lat <= 90; lat += 5) {
+            for (let lon = -180; lon <= 180; lon += 5) {
+                const p = this.fromLonLatSafe([lon, lat]);
+                if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+                    continue;
+                // Точки за пределами домена проекции (противоположный полюс стереографии)
+                // дают конечные, но неверные значения: проверяем обратным преобразованием.
+                // Если toLonLat не возвращает исходную точку — точка вне домена, пропускаем.
+                const back = this.toLonLatSafe(p);
+                if (!back || Math.abs(back[1] - lat) > 1e-3)
+                    continue;
+                if (Math.abs(p[0]) > this.maxAbsCoord || Math.abs(p[1]) > this.maxAbsCoord)
+                    continue;
+                any = true;
+                if (Math.abs(p[0]) > maxX)
+                    maxX = Math.abs(p[0]);
+                if (Math.abs(p[1]) > maxY)
+                    maxY = Math.abs(p[1]);
+            }
+        }
+        return any ? { x: maxX, y: maxY } : null;
+    }
     /** Полу-ширина домена в координатах проекции. */
     get halfExtentX() {
         if (this._halfExtentX !== undefined)
@@ -316,8 +346,8 @@ export class Projection {
             return (this._halfExtentX = Math.PI * this._ellipsoid.a);
         if (this.isGeographic)
             return (this._halfExtentX = 180);
-        const p = this.fromLonLatSafe([180, 0]);
-        return (this._halfExtentX = p ? Math.abs(p[0]) : Math.PI * this._ellipsoid.a);
+        const s = this._sampleDomainExtent();
+        return (this._halfExtentX = s && s.x > 0 ? s.x : Math.PI * this._ellipsoid.a);
     }
     /** Полу-высота домена (для Mercator — точная формула; для сферы π·a). */
     get halfExtentY() {
@@ -336,9 +366,8 @@ export class Projection {
                 Math.pow((1 - e * s) / (1 + e * s), e / 2));
             return (this._halfExtentY = Math.abs(y));
         }
-        const lat = this.maxLatDeg ?? 85.05112878;
-        const p = this.fromLonLatSafe([0, lat]) || this.fromLonLatSafe([0, 90]);
-        return (this._halfExtentY = p ? Math.abs(p[1]) : Math.PI * ell.a);
+        const s = this._sampleDomainExtent();
+        return (this._halfExtentY = s && s.y > 0 ? s.y : Math.PI * ell.a);
     }
     /** @private */
     _parseLon0(def) {

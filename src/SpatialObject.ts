@@ -402,7 +402,11 @@ isVisible(): boolean {
 
 /** Дефолтные GeoJSON-свойства; подкласс может дополнить их. */
 getGeoJSONProperties(): Record<string, any> {
-    const props: Record<string, any> = { ...this._properties };
+    // calc* — вычисляемые из геометрии: при экспорте не дублируем, пересчитаются при импорте.
+    const props: Record<string, any> = {};
+    for (const k of Object.keys(this._properties)) {
+        if (!/^calc(Area|Perimeter|Length)$/.test(k)) props[k] = this._properties[k];
+    }
     if (this._title) props.title = this._title;
     if (this._tooltipText) props.tooltip = this._tooltipText;
     return props;
@@ -476,6 +480,36 @@ static normalizePosition(position: number[], crs: any | null): NormalizedPositio
 
 protected _normalizePosition(position: number[], crs: any | null): NormalizedPosition {
     return SpatialObject.normalizePosition(position, crs);
+}
+
+/**
+ * Подставляет `{key}` в шаблон тултипа/подписи значениями из properties и
+ * вычисляемых метрик (calc*). Без `{` возвращает строку как есть.
+ */
+protected _renderTemplate(tpl: string, metrics: Record<string, number>): string {
+    if (!tpl || !tpl.includes('{')) return tpl;
+    const scope = { ...this._properties, ...metrics };
+    return tpl.replace(/\{([\w.]+)\}/g, (_m, key: string) => {
+        const v = key.includes('.')
+            ? key.split('.').reduce((o: any, k: string) => (o == null ? undefined : o[k]), scope)
+            : (scope as any)[key];
+        return v == null ? '' : String(v);
+    });
+}
+
+/**
+ * Геодезическая точка WGS-84 [lon, lat] для исходной координаты объекта.
+ * Не зависит от карты: использует CRS, в которой заданы данные (или EPSG:4326).
+ * Возвращает null, если точку не удалось перевести.
+ */
+protected _toWgs84(position: number[], crs: any | null): [number, number] | null {
+    const nn = this._normalizePosition(position, crs);
+    if (nn.lonLat) return [nn.lonLat[0], nn.lonLat[1]];
+    const src = crs ?? Projections.get('EPSG:4326');
+    if (!src || typeof src.toLonLat !== 'function') return null;
+    const ll = src.toLonLat(nn.coord);
+    if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return null;
+    return [ll[0], ll[1]];
 }
 
 /** Пересобрать геометрию под текущую проекцию карты (требует корректных _teardown/_attach). */

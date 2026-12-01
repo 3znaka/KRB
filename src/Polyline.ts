@@ -10,6 +10,7 @@ import type {
 } from './GeoJSONExportable.js';
 import { douglasPeuckerIndices, simplifyRingIndices } from './Simplify.js';
 import { applyGapMaskToMaterial } from './PolygonUtils.js';
+import { pathLength, type LonLat as GeoLonLat } from './Geodesy.js';
 
 export type LonLat = [number, number];
 export type PolylinePosition = SpatialPosition;
@@ -81,6 +82,8 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
     private _positions: PolylinePosition[];
     private _crsCode: string | null;
     private _crs: any | null;
+    /** Кэш геодезической длины, м; сбрасывается при смене позиций. */
+    private _lengthCache: number | null = null;
 
     // ── Оформление ──
     private _color: string | number;
@@ -587,7 +590,7 @@ private _getFullLineData(): SimplifiedLineData {
             },
             onHover: this._onHover || null,
             onClick: this._onClick || null,
-            getTooltip: this._tooltipText ? () => this._tooltipText : null,
+            getTooltip: this._tooltipText ? () => this._renderTemplate(this._tooltipText, this.getMetricProperties()) : null,
             isVisible: () => this._line?.visible ?? false,
         });
     }
@@ -767,6 +770,7 @@ private _getFullLineData(): SimplifiedLineData {
     setPositions(positions: PolylinePosition[]): this {
         if (!positions || positions.length < 2) return this;
         this._positions = positions;
+        this._lengthCache = null;
         this._screenData.valid = false;
         this._labelPrefixSums = null;
         this._projectedCache = null;
@@ -800,6 +804,31 @@ private _getFullLineData(): SimplifiedLineData {
 
     getPositions(): PolylinePosition[] {
         return this._positions.map(p => [...p] as PolylinePosition);
+    }
+
+    // =================================================================
+    // Геодезическая длина (м) — считается по исходным позициям WGS-84
+    // =================================================================
+
+    /** Длина полилинии, м (по большим кругам между соседними точками). */
+    length(): number {
+        if (this._lengthCache !== null) return this._lengthCache;
+        const src = this._crs ?? (this._crsCode ? Projections.get(this._crsCode) : null);
+        const pts: GeoLonLat[] = [];
+        for (const p of this._positions) {
+            const ll = this._toWgs84(p, src);
+            if (ll) pts.push(ll);
+        }
+        this._lengthCache = pathLength(pts, false);
+        return this._lengthCache;
+    }
+
+    /**
+     * Вычисляемые метрики под префиксом `calc*` — для тултипов (`'{calcLength}'`)
+     * и картограмм. Не конфликтует с исходными полями GeoJSON.
+     */
+    getMetricProperties(): Record<string, number> {
+        return { calcLength: this.length() };
     }
 
     getCenter(): LonLat | null {

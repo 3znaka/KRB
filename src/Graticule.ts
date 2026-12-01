@@ -293,6 +293,7 @@ export class Graticule {
     _currentStepLon: number = 0;
 
     private _maskGroup: any = null;
+    private _maskLineCount: number = -1;
 private _maskEnabled: boolean;
 
     _color: string | number;
@@ -930,6 +931,16 @@ private _maskEnabled: boolean;
             if (this._isGlobe()) this._rebuildVisibleRuns();
         }
 
+        // Маска по отрисованным линиям: пересобираем при появлении новых линий
+        // (только непрерывная проекция, см. _createStencilMask).
+        if (!this._isGlobe() && this._maskEnabled && !this._getLobes()) {
+            const sig = this._lineInfos.length;
+            if (sig !== this._maskLineCount) {
+                this._maskLineCount = sig;
+                this._createStencilMask();
+            }
+        }
+
         this._updateResolution();
         this._updateLabelPositions(viewport);
         this._updateLabelsInTextManager();
@@ -1356,11 +1367,148 @@ private _createMaterial(): void {
     // ── Сэмплирование ──
 
     /**
+     * Адаптивная выборка линии в lon/lat с дроблением сегментов.
+     *
+     * Инвариант-тест гладкости не зависит от масштаба: проекция середины lon/lat-отрезка
+     * должна лежать около середины хорды между проекциями концов. Если проецирование
+     * «прыгает» (разрыв, складка, заворот через полюс/граничную особенность) — дробим
+     * отрезок пополам. На максимальной глубине нерегулярный сегмент не выпускаем:
+     * получаем разрыв линии вместо паразитной прямой поперёк карты.
+     *
+     * Возвращает набор полилиний (в lon/lat-координатах и в мировых координатах).
+     */
+    private _adaptiveSampleLine(
+        from: [number, number],
+        to: [number, number],
+        projectLonLat: (lon: number, lat: number) => [number, number, number] | null,
+    ): SampledLine[] {
+        const MAX_DEPTH = 15;
+        const REL_DEVIATION = 0.05;
+        const MIN_PROJ_LEN = 0.5;
+
+        const memo = new Map<string, [number, number, number] | null>();
+        const proj = (lon: number, lat: number) => {
+            const key = `${lon}|${lat}`;
+            let r = memo.get(key);
+            if (r === undefined) {
+                r = projectLonLat(lon, lat);
+                memo.set(key, r);
+            }
+            return r;
+        };
+        const finite = (p: [number, number, number] | null): p is [number, number, number] =>
+            !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]);
+
+        const polylines: SampledLine[] = [];
+        let cur: SampledLine | null = null;
+        const flush = () => {
+            if (cur && cur.pts.length > 1) polylines.push(cur);
+            cur = null;
+        };
+        const emit = (ll: [number, number], w: [number, number, number]) => {
+            if (!cur) cur = { pts: [], crs: [] };
+            cur.pts.push(w);
+            cur.crs.push(ll);
+        };
+
+        // Гладкость: проекция середины лежит близко к середине хорды.
+        const isSmooth = (
+            a: [number, number], b: [number, number],
+            A: [number, number, number], B: [number, number, number],
+        ): boolean => {
+            const mLL: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const Mp = proj(mLL[0], mLL[1]);
+            if (!finite(Mp)) return false;
+            const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2];
+            const chordLen = Math.hypot(dx, dy, dz);
+            if (chordLen < MIN_PROJ_LEN) return true;
+            const cx = (A[0] + B[0]) / 2, cy = (A[1] + B[1]) / 2, cz = (A[2] + B[2]) / 2;
+            const dev = Math.hypot(Mp[0] - cx, Mp[1] - cy, Mp[2] - cz);
+            return dev <= chordLen * REL_DEVIATION;
+        };
+
+        const recurse = (
+            a: [number, number], b: [number, number],
+            depth: number, A: [number, number, number] | null, B: [number, number, number] | null,
+        ) => {
+            // Ленивая проекция концов: A/B переиспользуются из родителя.
+            const PA = A ?? proj(a[0], a[1]);
+            const PB = B ?? proj(b[0], b[1]);
+            if (!finite(PA) || !finite(PB)) { flush(); return; }
+
+            if (depth >= MAX_DEPTH) {
+                if (isSmooth(a, b, PA, PB)) {
+                    if (!cur) emit(a, PA);
+                    emit(b, PB);
+                } else {
+                    flush();
+                }
+                return;
+            }
+
+            if (isSmooth(a, b, PA, PB)) {
+                if (!cur) emit(a, PA);
+                emit(b, PB);
+                return;
+            }
+
+            const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const PM = proj(m[0], m[1]);
+            recurse(a, m, depth + 1, PA, finite(PM) ? PM : null);
+            recurse(m, b, depth + 1, finite(PM) ? PM : null, PB);
+        };
+
+        // Базовая равномерная сетка из SAMPLE_COUNT отрезков: адаптив дробит только
+        // внутри каждого, поэтому плотность не падает ниже прежней (32 точки).
+        // Это устраняет «грубые» меридианы и даёт стабильный старт для параллелей.
+        const K = SAMPLE_COUNT;
+        for (let i = 0; i < K; i++) {
+            const t0 = i / K, t1 = (i + 1) / K;
+            const a: [number, number] = [
+                from[0] + (to[0] - from[0]) * t0,
+                from[1] + (to[1] - from[1]) * t0,
+            ];
+            const b: [number, number] = [
+                from[0] + (to[0] - from[0]) * t1,
+                from[1] + (to[1] - from[1]) * t1,
+            ];
+            recurse(a, b, 0, null, null);
+        }
+        flush();
+        return polylines;
+    }
+
+    /**
+     * Адаптивная выборка в lon/lat для текущего режима (глобус / плоская карта).
+     * Глобус: точка на поверхности эллипсоида; плоскость: projectSafe в мировые координаты.
+     * `_isLat` зарезервирован под выбор оси дробления (сейчас используется общая логика).
+     */
+    private _adaptiveSampleGeo(
+        from: [number, number],
+        to: [number, number],
+        _fixedLat: number,
+        _isLat: boolean,
+    ): SampledLine[] {
+        const map = this._map;
+        const globe = this._isGlobe();
+        const v = globe ? new THREE.Vector3() : null;
+        const alt = this._altitude;
+        const projectLonLat = (lon: number, lat: number): [number, number, number] | null => {
+            if (globe) {
+                const p = map.projectSurfaceVertex([lon, lat], 'EPSG:4326', alt, null, v);
+                return p ? [p.x, p.y, p.z] : null;
+            }
+            const w = map.projectSafe([lon, lat], this._crsRaw);
+            return w ? [w[0], alt, w[1]] : null;
+        };
+        return this._adaptiveSampleLine(from, to, projectLonLat);
+    }
+
+    /**
      * Параллель. Возвращает от 1 до N сегментов: по одному на каждый лепесток,
      * в котором реально лежит lat. Проекция без разрывов → 1 сегмент.
      */
-    private _sampleParallelGeo(lat: number, N: number): SampledLine[] {
-        const map = this._map;
+    private _sampleParallelGeo(lat: number, _N: number): SampledLine[] {
         const lobes = this._getLobes();
 
         if (this._debug) {
@@ -1371,25 +1519,12 @@ private _createMaterial(): void {
         }
 
         if (!lobes) {
-            const pts: Array<[number, number, number]> = [];
-            const crs: Array<[number, number]> = [];
-            const globe = this._isGlobe();
-            const v = globe ? new THREE.Vector3() : null;
-            for (let i = 0; i <= N; i++) {
-                const lon = -180 + 360 * (i / N);
-                if (globe) {
-                    const p = map.projectSurfaceVertex([lon, lat], 'EPSG:4326', this._altitude, null, v);
-                    if (!p) continue;
-                    pts.push([p.x, p.y, p.z]);
-                    crs.push([lon, lat]);
-                    continue;
-                }
-                const world = map.projectSafe([lon, lat], this._crsRaw);
-                if (!world) continue;
-                pts.push([world[0], this._altitude, world[1]]);
-                crs.push([lon, lat]);
-            }
-            return pts.length >= 2 ? [{ pts, crs }] : [];
+            // Концы чуть внутрь диапазона: lon=±180 на шве wrap180 уходит в соседний край
+            // и даёт null/разрыв, из-за которого параллель целиком пропадала.
+            const EDGE = 1e-6;
+            return this._adaptiveSampleGeo(
+                [-180 + EDGE, lat], [180 - EDGE, lat], lat, /*isLat*/ false,
+            );
         }
 
         const eligible = this._getEligibleLobesForLat(lat, lobes);
@@ -1414,16 +1549,9 @@ private _createMaterial(): void {
             const lonEnd   = lobe.lonMax - EPS_LON;
             if (lonEnd - lonStart <= 0) continue;
 
-            const pts: Array<[number, number, number]> = [];
-            const crs: Array<[number, number]> = [];
-            for (let i = 0; i <= N; i++) {
-                const lon = lonStart + (lonEnd - lonStart) * (i / N);
-                const world = map.projectSafe([lon, lat], this._crsRaw);
-                if (!world) continue;
-                pts.push([world[0], this._altitude, world[1]]);
-                crs.push([lon, lat]);
-            }
-            if (pts.length >= 2) segments.push({ pts, crs });
+            segments.push(...this._adaptiveSampleGeo(
+                [lonStart, lat], [lonEnd, lat], lat, /*isLat*/ false,
+            ));
         }
         return segments;
     }
@@ -1431,37 +1559,19 @@ private _createMaterial(): void {
     /**
      * Меридиан. Возвращает сегменты по лепесткам, отсортированные юг → север.
      */
-    private _sampleMeridianGeo(lon: number, N: number): SampledLine[] {
-        const map = this._map;
+    private _sampleMeridianGeo(lon: number, _N: number): SampledLine[] {
         const lobes = this._getLobes();
 
         if (!lobes) {
-            const pts: Array<[number, number, number]> = [];
-            const crs: Array<[number, number]> = [];
             const latMin = -89.99, latMax = 89.99;
-            // Глобус: точка на поверхности эллипсоида (как полилиния), а не плоская проекция.
-            const globe = this._isGlobe();
-            const v = globe ? new THREE.Vector3() : null;
             // Смещённая проекция: меридиан за пределами полусферы вокруг lon0 — на обратной
             // стороне зоны, там проекция не определена; такие точки отбрасываем.
             const lon0 = Number.isFinite((this._crsRaw as any)?.lon0) ? (this._crsRaw as any).lon0 : 0;
             const offset = !this._crsRaw?.isGeographic && Math.abs(lon0) > 1e-9;
             if (offset && Math.abs(lon - lon0) > 90 + 1e-9 && Math.abs(lon - lon0) < 270 - 1e-9) return [];
-            for (let i = 0; i <= N; i++) {
-                const lat = latMin + (latMax - latMin) * (i / N);
-                if (globe) {
-                    const p = map.projectSurfaceVertex([lon, lat], 'EPSG:4326', this._altitude, null, v);
-                    if (!p) continue;
-                    pts.push([p.x, p.y, p.z]);
-                    crs.push([lon, lat]);
-                    continue;
-                }
-                const world = map.projectSafe([lon, lat], this._crsRaw);
-                if (!world) continue;
-                pts.push([world[0], this._altitude, world[1]]);
-                crs.push([lon, lat]);
-            }
-            return pts.length >= 2 ? [{ pts, crs }] : [];
+            return this._adaptiveSampleGeo(
+                [lon, latMin], [lon, latMax], lon, /*isLat*/ true,
+            );
         }
 
          const eligible = this._getEligibleLobesForLon(lon, lobes); // уже юг → север
@@ -1486,17 +1596,14 @@ private _createMaterial(): void {
         const latEnd   = Math.min( 89.99, lobe.latMax - (isLast  ? 0 : EPS_LAT));
         if (latEnd - latStart <= 0) continue;
 
-        const pts: Array<[number, number, number]> = [];
-        const crs: Array<[number, number]> = [];
-        for (let i = 0; i <= N; i++) {
-            const lat = latStart + (latEnd - latStart) * (i / N);
-            // Проецируем со сдвинутой долготой
-            const world = map.projectSafe([sampleLon, lat], this._crsRaw);
-            if (!world) continue;
-            pts.push([world[0], this._altitude, world[1]]);
-            crs.push([lon, lat]); // в метках оставляем исходную lon
+        // Адаптивная выборка по широте со сдвинутой долготой (см. sampleLon),
+        // а в метках (crs) оставляем исходную lon.
+        const sub = this._adaptiveSampleGeo(
+            [sampleLon, latStart], [sampleLon, latEnd], lon, /*isLat*/ true,
+        );
+        for (const s of sub) {
+            segments.push({ pts: s.pts, crs: s.crs.map(([, la]) => [lon, la] as [number, number]) });
         }
-        if (pts.length >= 2) segments.push({ pts, crs });
     }
     return segments;
 }
@@ -1535,6 +1642,7 @@ private _createMaterial(): void {
 
 private _createStencilMask(): void {
     this._destroyStencilMask();
+    this._maskLineCount = this._lineInfos.length;
     // Глобус: плоская маска (контур по projectSafe) не совпадает с видимым полушарием
     // и не нужна — окклюзию даёт depthTest + эллипсоидный окклюдер.
     if (this._isGlobe()) return;
@@ -1556,8 +1664,12 @@ private _createStencilMask(): void {
     group.name = 'graticule-mask';
     group.renderOrder = -1000000;
 
+    // Контур по реально отрисованным линиям — только для непрерывной проекции (один контур).
+    // Для лепестковых проекций каждый лепесток имеет свою границу, поэтому там остаётся обход.
+    const rendered = realLobes ? null : this._boundaryFromRenderedLines();
+
     for (const lobe of lobes) {
-        const boundary = this._sampleLobeBoundary(lobe);
+        const boundary = rendered ?? this._sampleLobeBoundary(lobe);
         if (boundary.length < 3) continue;
 
         const shape = new THREE.Shape();
@@ -1597,6 +1709,47 @@ private _createStencilMask(): void {
     this._map.__hasGapMaskCache = undefined; // сбрасываем кэш
 
     if (this._debug) console.log(`[Graticule] stencil mask: ${group.children.length} lobes`);
+}
+
+/**
+ * Контур маски по реально отрисованным линиям сетки: выпуклая оболочка
+ * всех мировых точек меридианов/параллелей (x, z). Возвращает null, если
+ * линий ещё нет — тогда вызывающий код использует расчётный обход.
+ */
+private _boundaryFromRenderedLines(): Array<[number, number]> | null {
+    const pts: Array<[number, number]> = [];
+    for (const info of this._lineInfos) {
+        for (const seg of info.segments) {
+            for (const p of seg.pts) {
+                if (Number.isFinite(p[0]) && Number.isFinite(p[2])) pts.push([p[0], p[2]]);
+            }
+        }
+    }
+    if (pts.length < 3) return null;
+
+    // Андрю: выпуклая оболочка (против часовой стрелки).
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower: Array<[number, number]> = [];
+    for (const p of pts) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    const upper: Array<[number, number]> = [];
+    for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    upper.pop();
+    lower.pop();
+    const hull = lower.concat(upper);
+    return hull.length >= 3 ? hull : null;
 }
 
 /** Обход границы лепестка в lon/lat, проекция каждой точки. */

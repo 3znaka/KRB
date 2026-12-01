@@ -9,6 +9,7 @@ import { compileExpressionFilter, compileObjectFilter, mapboxToJsExpr, resolveCo
 import { PointsMixin } from './GeojsonPoints.js';
 import { ShapesMixin } from './GeojsonShapes.js';
 import { VectorsMixin } from './GeojsonVectors.js';
+import { DotsMixin } from './GeojsonDotsMixin.js';
 // Реэкспорт типов/констант/хелперов — сохраняет все текущие импорты.
 export * from './GeojsonUtils.js';
 // =====================================================================
@@ -51,6 +52,9 @@ export class GeoJSONLayer extends Layer {
     diagram = null;
     diagramToOptions = null;
     onEachDiagram = null;
+    dots = null;
+    dotsToOptions = null;
+    onEachDots = null;
     defaultIconUrl = 'marker.png';
     defaultIconSize = [16, 16];
     defaultAnchor = [0.5, 1.0];
@@ -116,6 +120,9 @@ export class GeoJSONLayer extends Layer {
         this.diagram = o.diagram ?? null;
         this.diagramToOptions = o.diagramToOptions ?? null;
         this.onEachDiagram = o.onEachDiagram ?? null;
+        this.dots = o.dots ?? null;
+        this.dotsToOptions = o.dotsToOptions ?? null;
+        this.onEachDots = o.onEachDots ?? null;
         this.diagram3D = o.diagram3D ?? null;
         this.diagram3DToOptions = o.diagram3DToOptions ?? null;
         this.onEachDiagram3D = o.onEachDiagram3D ?? null;
@@ -743,7 +750,7 @@ export class GeoJSONLayer extends Layer {
                 // дописывать объекты в _objects, уже принадлежащий новой сборке.
                 if (token !== (this._buildToken ?? 0))
                     return;
-                this._addFeature(features[k]);
+                this._addFeature(features[k], k);
             }
             if (end < features.length)
                 await frame();
@@ -752,8 +759,7 @@ export class GeoJSONLayer extends Layer {
     _parse(geojson) {
         const type = geojson.type;
         if (type === 'FeatureCollection') {
-            for (const f of geojson.features)
-                this._addFeature(f);
+            geojson.features.forEach((f, i) => this._addFeature(f, i));
         }
         else if (type === 'Feature') {
             this._addFeature(geojson);
@@ -766,12 +772,16 @@ export class GeoJSONLayer extends Layer {
             console.debug(`GeoJSONLayer: type "${type}" not supported`);
         }
     }
-    _addFeature(feature) {
+    _addFeature(feature, index = 0) {
         const props = feature.properties ?? {};
         if (this.featureFilter && !this.featureFilter(feature))
             return;
         const geom = feature.geometry;
         if (!geom)
+            return;
+        // Точечный способ: если включён (dots / dotsToOptions / props.dots) — строим точки
+        // и не рисуем фичу обычным способом. Иначе — стандартная отрисовка.
+        if ((this.dots || this.dotsToOptions || props.dots) && this._addDotsFeature(feature, index))
             return;
         switch (geom.type) {
             case 'Point':
@@ -924,4 +934,4 @@ export class GeoJSONLayer extends Layer {
     _parseTriple(raw) { return parseTriple(raw); }
     _asNumber(v) { return asNumber(v); }
 }
-Object.assign(GeoJSONLayer.prototype, PointsMixin, ShapesMixin, VectorsMixin);
+Object.assign(GeoJSONLayer.prototype, PointsMixin, ShapesMixin, VectorsMixin, DotsMixin);

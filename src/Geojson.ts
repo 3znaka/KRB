@@ -6,6 +6,7 @@ import type { Area3DFit } from './Area3D.js';
 import type { ArrowSizeMode } from './Vector3D.js';
 import type { Diagram } from './Diagram.js';
 import type { Diagram3D, Diagram3DSpawnOptions } from './Diagram3D.js';
+import type { PointCloud } from './PointCloud.js';
 import { getAutoCoins, resolveDiagramUnitPx, MIN_COIN_DIAMETER_PX } from './DiagramTypes.js';
 import type { Diagram3DData } from './Diagram3DTypes.js';
 import { calculateBreaks, makeBreaksPretty, getClassIndex } from './Classification.js';
@@ -19,6 +20,7 @@ import { Projections } from './Projections.js';
 import {
     type GeoJSONFeature, type GeoJSONInput, type GeoJSONGeometry, type GeoJSONFeatureCollection,
     type Props, type ChoroplethConfig, type Diagram3DLayerConfig, type DiagramLayerConfig,
+    type DotsLayerConfig, type DotsSpawnOptions,
     type StyleConfig, type StyleRule, type StyleTypeConfig, type StyleTypeKey,
     type FeatureFilterSpec, type FeatureFilterInput, type DiagramSpawnOptions,
     type GeoJSONLayerOptions, type PointOptionsCallback, type Point3DOptionsCallback,
@@ -33,6 +35,7 @@ import {
 import { PointsMixin, type GeoJSONLayerPoints } from './GeojsonPoints.js';
 import { ShapesMixin, type GeoJSONLayerShapes } from './GeojsonShapes.js';
 import { VectorsMixin, type GeoJSONLayerVectors } from './GeojsonVectors.js';
+import { DotsMixin, type GeoJSONLayerDots } from './GeojsonDotsMixin.js';
 
 // Реэкспорт типов/констант/хелперов — сохраняет все текущие импорты.
 export * from './GeojsonUtils.js';
@@ -89,6 +92,10 @@ export class GeoJSONLayer extends Layer {
     public diagram: DiagramLayerConfig | null = null;
     public diagramToOptions: ((f: GeoJSONFeature, p: Props) => DiagramSpawnOptions | null) | null = null;
     public onEachDiagram: ((f, d) => void) | null = null;
+
+    public dots: DotsLayerConfig | null = null;
+    public dotsToOptions: ((f: GeoJSONFeature, p: Props) => DotsSpawnOptions | null) | null = null;
+    public onEachDots: ((f: GeoJSONFeature, c: PointCloud) => void) | null = null;
 
     public defaultIconUrl = 'marker.png';
     public defaultIconSize: IconSize = [16, 16];
@@ -163,6 +170,9 @@ export class GeoJSONLayer extends Layer {
         this.diagram = o.diagram ?? null;
         this.diagramToOptions = o.diagramToOptions ?? null;
         this.onEachDiagram = o.onEachDiagram ?? null;
+        this.dots = o.dots ?? null;
+        this.dotsToOptions = o.dotsToOptions ?? null;
+        this.onEachDots = o.onEachDots ?? null;
         this.diagram3D = o.diagram3D ?? null;
         this.diagram3DToOptions = o.diagram3DToOptions ?? null;
         this.onEachDiagram3D = o.onEachDiagram3D ?? null;
@@ -728,7 +738,7 @@ if (this.crs) await Projections.ensure(this.crs);
                 // Проверяем токен на каждой фиче: устаревшая сборка не должна
                 // дописывать объекты в _objects, уже принадлежащий новой сборке.
                 if (token !== (this._buildToken ?? 0)) return;
-                this._addFeature(features[k]);
+                this._addFeature(features[k], k);
             }
             if (end < features.length) await frame();
         }
@@ -738,7 +748,7 @@ if (this.crs) await Projections.ensure(this.crs);
 
         const type = (geojson as { type: string }).type;
         if (type === 'FeatureCollection') {
-            for (const f of (geojson as GeoJSONFeatureCollection).features) this._addFeature(f);
+            (geojson as GeoJSONFeatureCollection).features.forEach((f, i) => this._addFeature(f, i));
         } else if (type === 'Feature') {
             this._addFeature(geojson as GeoJSONFeature);
         } else if (
@@ -751,11 +761,14 @@ if (this.crs) await Projections.ensure(this.crs);
         }
     }
 
-    private _addFeature(feature: GeoJSONFeature): void {
+    private _addFeature(feature: GeoJSONFeature, index = 0): void {
         const props = feature.properties ?? {};
         if (this.featureFilter && !this.featureFilter(feature)) return;
         const geom = feature.geometry;
         if (!geom) return;
+        // Точечный способ: если включён (dots / dotsToOptions / props.dots) — строим точки
+        // и не рисуем фичу обычным способом. Иначе — стандартная отрисовка.
+        if ((this.dots || this.dotsToOptions || props.dots) && this._addDotsFeature(feature, index)) return;
         switch (geom.type) {
             case 'Point':
                 if (this.vectorToOptions && props.vector === true) this._addVectorFeature(feature);
@@ -905,6 +918,6 @@ if (this.crs) {
 
 // interface-merge для доступа TS к методам из миксинов
 export interface GeoJSONLayer extends
-    GeoJSONLayerPoints, GeoJSONLayerShapes, GeoJSONLayerVectors {}
+    GeoJSONLayerPoints, GeoJSONLayerShapes, GeoJSONLayerVectors, GeoJSONLayerDots {}
 
-Object.assign(GeoJSONLayer.prototype, PointsMixin, ShapesMixin, VectorsMixin);
+Object.assign(GeoJSONLayer.prototype, PointsMixin, ShapesMixin, VectorsMixin, DotsMixin);

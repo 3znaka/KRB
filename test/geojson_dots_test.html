@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GeoJSONLayer — точечный способ</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ texture: 'demo' })],
+    view: new KRB.View({ centerLonLat: [38.37, 54.62], zoom: 13 }),
+});
+
+// Маркер — обычный объект карты.
+new KRB.Marker({
+    position: [38.3700, 54.6200],
+    crs: 'EPSG:4326',
+    iconUrl: 'marker.png',
+    iconSize: [24, 24],
+    title: 'Маркер',
+}).addTo(map);
+
+// Точечный способ для точки, полилинии и полигона.
+new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    data: {
+        type: 'FeatureCollection',
+        features: [
+            {
+                type: 'Feature',
+                properties: { value: 300 },
+                geometry: { type: 'Point', coordinates: [38.3700, 54.6200] },
+            },
+            {
+                type: 'Feature',
+                properties: { value: 200 },
+                geometry: {
+                    type: 'LineString',
+                    coordinates: [
+                        [38.3300, 54.6000], [38.3420, 54.6080], [38.3550, 54.6070],
+                        [38.3650, 54.6140], [38.3780, 54.6120], [38.3900, 54.6190],
+                    ],
+                },
+            },
+            {
+                type: 'Feature',
+                properties: { value: 500 },
+                geometry: {
+                    type: 'Polygon',
+                    coordinates: [[
+                        [38.3400, 54.6250], [38.3620, 54.6280], [38.3700, 54.6330],
+                        [38.3580, 54.6370], [38.3380, 54.6350], [38.3320, 54.6290],
+                        [38.3400, 54.6250],
+                    ]],
+                },
+            },
+        ],
+    },
+    // Декларативная ветка: вес точки, шаг и режим задаются здесь.
+    dots: {
+        valueField: 'value',
+        weight: 10,
+        spacing: 150,      // шаг, м (линия, полигон, кольца точки)
+        radius: 800,       // радиус зоны точки, м
+        mode: 'auto',      // 'density' | 'radius' | 'auto'
+        color: '#e0443a',
+        size: 4,
+    },
+}).addTo(map);
+</script>
+</body>
+</html>

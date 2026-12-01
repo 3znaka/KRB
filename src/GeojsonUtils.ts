@@ -11,6 +11,36 @@ import type { SpatialObject } from './SpatialObject.js';
 import type { DiagramOrientation, LabelPosition } from './DiagramTypes.js';
 import type { LegendOptions, LegendContext } from './Legend.js';
 import type { SpatialPosition } from './SpatialObject.js';
+import type { PointCloud } from './PointCloud.js';
+
+/** Опции точечного способа для одной фичи (императивный путь: dotsToOptions). */
+export interface DotsSpawnOptions {
+    /** Вес точки (ед. явления на точку). */
+    weight?: number;
+    /** Значение/объём явления у объекта. */
+    value?: number;
+    /** Шаг между точками, единицы CRS (метры для геокоординат — см. GeojsonDotsMixin). */
+    spacing?: number;
+    /** Число точек (полигон — на весь контур; линия — на всю длину). */
+    count?: number;
+    /** Точка: 'density' | 'radius' | 'auto'. */
+    mode?: 'density' | 'radius' | 'auto';
+    /** Точка: радиус зоны, единицы CRS. */
+    radius?: number;
+    /** Сид (по умолчанию — хэш id/индекса фичи). */
+    seed?: number;
+    color?: string | number;
+    colors?: (string | number)[];
+    size?: number;
+    shape?: 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+    opacity?: number;
+    altitude?: number;
+    altitudeMode?: 'clampToGround' | 'absolute';
+    minZoom?: number;
+    maxZoom?: number;
+    tooltip?: string;
+    title?: string;
+}
 
 // =====================================================================
 // GeoJSON types
@@ -128,6 +158,34 @@ export interface DiagramLayerConfig {
     maxZoom?: number;
     coins?: number[];
     legend?: LegendOptions;
+}
+
+/** Декларативная конфигурация точечного способа (см. GeojsonDotsMixin). */
+export interface DotsLayerConfig {
+    /** Поле свойств с объёмом/значением явления. */
+    valueField?: string;
+    /** Вес одной точки (ед. явления на точку). Не задан — авто. */
+    weight?: number;
+    /** Поле с весом точки (переопределяет weight). */
+    weightField?: string;
+    /** Шаг между точками, единицы CRS (метры для геокоординат — см. unit). */
+    spacing?: number;
+    /** Число точек на объект (альтернатива spacing). */
+    count?: number;
+    /** Точки: 'density' (кольца), 'radius' (зона), 'auto' (по весу и объёму). */
+    mode?: 'density' | 'radius' | 'auto';
+    /** Точки: радиус зоны, единицы CRS. */
+    radius?: number;
+    color?: string | number;
+    size?: number;
+    shape?: 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+    opacity?: number;
+    altitude?: number;
+    altitudeMode?: 'clampToGround' | 'absolute';
+    minZoom?: number;
+    maxZoom?: number;
+    /** Какие геометрии обрабатывать; по умолчанию все три. */
+    geometries?: Array<'point' | 'line' | 'polygon'>;
 }
 
 // =====================================================================
@@ -456,6 +514,12 @@ export interface GeoJSONLayerOptions {
     diagram?: DiagramLayerConfig;
     diagramToOptions?: (feature: GeoJSONFeature, props: Props) => DiagramSpawnOptions | null;
     onEachDiagram?: (feature: GeoJSONFeature, diagram: Diagram) => void;
+
+    /** Точечный способ (декларативно): точки/полилинии/полигоны → PointCloud. */
+    dots?: DotsLayerConfig;
+    /** Точечный способ (императивно): параметры на каждую фичу. */
+    dotsToOptions?: (feature: GeoJSONFeature, props: Props) => DotsSpawnOptions | null;
+    onEachDots?: (feature: GeoJSONFeature, cloud: PointCloud) => void;
 
     defaultIconUrl?: string;
     defaultIconSize?: IconSize;

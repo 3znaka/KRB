@@ -107,6 +107,14 @@ export interface Label {
     _bbox: LabelBBox | null;
     _needsMeasure: boolean;
     _queuedForMeasure: boolean;
+    /** Кэш ключей сортировки на кадр (см. _updateVisibility). */
+    _sortKind?: number;
+    _sortText?: string;
+    /** Кэш позиции/угла линейной подписи в пределах одного прохода layout. */
+    _lineCacheT?: number | null;
+    _lineCachePass?: number;
+    _lineCachePos?: { x: number; y: number } | null;
+    _lineCacheAngle?: number | null;
     _chosenT: number | null;
     _chosenIsFlipped: boolean;
     _pendingChosenT: number | null;
@@ -1003,10 +1011,22 @@ if (!anchorOverride
         let scrX: number, scrY: number, rotation = 0;
         if (isLine) {
             const t = tOverride !== null ? tOverride : label.t;
-            const pos = src.getScreenPositionAt!(t);
-            if (!pos) return null;
-            scrX = pos.x; scrY = pos.y;
-            rotation = src.getScreenAngleAt!(t);
+            // Позиция и угол на одном и том же t в пределах одного прохода layout:
+            // значения кэшируются на подписи, чтобы перебор якорей не запрашивал их заново.
+            const cacheValid = label._lineCacheT === t && label._lineCachePass === this._layoutPassId;
+            if (cacheValid) {
+                scrX = label._lineCachePos!.x; scrY = label._lineCachePos!.y;
+                rotation = label._lineCacheAngle!;
+            } else {
+                const pos = src.getScreenPositionAt!(t);
+                if (!pos) return null;
+                scrX = pos.x; scrY = pos.y;
+                rotation = src.getScreenAngleAt!(t);
+                label._lineCacheT = t;
+                label._lineCachePass = this._layoutPassId;
+                label._lineCachePos = pos;
+                label._lineCacheAngle = rotation;
+            }
         } else {
             // Используем кэш, заполненный в _updateVisibility. Это важно
             // для variableAnchor: без кэша getScreenPosition() вызывался
@@ -1362,12 +1382,17 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
             visibleLabels.push(label);
         }
 
+        // Ключи сортировки вычисляем один раз на подпись: раньше getLabelType/getText
+        // и localeCompare вызывались на каждом сравнении (O(n log n) вызовов локали).
+        for (let i = 0; i < visibleLabels.length; i++) {
+            const lbl = visibleLabels[i];
+            lbl._sortKind = lbl.source.getLabelType() === 'point' ? 0 : 1;
+            lbl._sortText = lbl.source.getText();
+        }
         const sorted = [...visibleLabels].sort((a, b) => {
             if (a.priority !== b.priority) return b.priority - a.priority;
-            const aKind = a.source.getLabelType() === 'point' ? 0 : 1;
-            const bKind = b.source.getLabelType() === 'point' ? 0 : 1;
-            if (aKind !== bKind) return aKind - bKind;
-            return a.source.getText().localeCompare(b.source.getText());
+            if (a._sortKind !== b._sortKind) return a._sortKind - b._sortKind;
+            return a._sortText.localeCompare(b._sortText);
         });
 
         this._gridIndex.clear();

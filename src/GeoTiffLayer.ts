@@ -110,6 +110,7 @@ export class GeoTiffLayer extends SpatialObject {
         this._dotParams = options.dotParams ?? null;
         this._dotsObject = null;
         this._isolineParams = options.isolineParams ?? null;
+        this._isolineHachure = options.isolineHachure ?? null;
         this._isolinesObject = null;
         this._asElevation = options.asElevation === true || this._mode.includes('elevation');
         this._elevationHeightScale = options.heightScale ?? DEFAULT_HEIGHT_SCALE;
@@ -824,9 +825,15 @@ getWarpSegments() {
             },
             crs: this._crsCode ?? undefined,
             params: this._isolineParams ?? {},
+            hachure: this._isolineHachure ?? undefined,
             altitude: this._altitude,
         });
         if (this._map) this._isolinesObject.addTo(this._map);
+    }
+
+    /** Диагностика изолиний (см. IsolineLayer.getDebugInfo). null — слой изолиний не создан. */
+    getIsolineDebugInfo() {
+        return this._isolinesObject ? this._isolinesObject.getDebugInfo() : null;
     }
 
     protected _teardown() {

@@ -22,7 +22,7 @@ import * as KRB from '../js/KRB.js';
 
 const map = new KRB.Map({
     target: 'map',
-    globe: true,
+   // globe: true,
     layers: [
         new KRB.Tile({ texture: 'demo' })
     ],
@@ -35,11 +35,11 @@ const map = new KRB.Map({
 });
 window.map = map;
 
-new KRB.GeoTiffLayer({
+const tiff = new KRB.GeoTiffLayer({
     source: 'bratkov.tif',
     mode: ['isolines'],
     isolineParams: {
-        step: 5,
+        step: 10,
         majorStep: 50,
         width: 1,
         precision: 0.3,
@@ -47,21 +47,37 @@ new KRB.GeoTiffLayer({
         color: '#7a5a3a',
         majorColor: '#4a2f14',
         opacity: 0.9,
-
-        // Бергштрихи (в единицах CRS растра — метры для bratkov.tif)
-        hachures: true,
-        hachureSpacing: 10000000,          // шаг вдоль изолинии, м
-        hachureLengthPx: 5,
-        hachureMajorOnly: false,       // true — только на главных
-        hachureEveryNth: 2,            // 1 — каждая изолиния, 5 — каждая 5-я
-        hachureColor: '#5a4632',
-        hachureWidth: 2,
+        labels: true,
+        labelBudget: 5,                // подписей изолиний на экран
+    },
+    // Бергштрихы: бюджет на экран, выбор по тем же правилам, что подписи.
+    isolineHachure: {
+        enabled: true,
+        budget: 30,                    // бергштрихов одновременно на экра
+        lengthPx: 10,                   // длина штриха в экранных пикселях
+        majorOnly: false,              // true — только на главных
+        everyNth: 1,                   // 1 — каждая изолиния, 2 — каждая вторая
+        niceCorners: true,             // штрихи в выразительных углах (острый снаружи, тупой внутри)
+        color: '#5a4632',
+        width: 2,
     },
     onLoad: (layer) => {
         const b = layer.getBounds();
         if (b) map.fitToBounds(b, { duration: 1.0, padding: 40 });
     },
-}).addTo(map);
+});
+tiff.addTo(map);
+
+// Диагностика: shift-клик по карте печатает состояние изолиний в консоль.
+document.getElementById('map').addEventListener('click', (e) => {
+    if (!e.shiftKey) return;
+    const info = tiff.getIsolineDebugInfo();
+    const cam = map.camera ? map.camera.position : null;
+    console.group('[isolines debug] shift-клик');
+    console.log('zoom:', map.continuousZoom?.toFixed?.(2), 'camera:', cam ? [cam.x, cam.y, cam.z].map(v => Math.round(v)) : null);
+    console.table(info ?? { error: 'слой изолиний не создан' });
+    console.groupEnd();
+});
 </script>
 </body>
 </html>

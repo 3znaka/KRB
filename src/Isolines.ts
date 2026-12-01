@@ -1,4 +1,4 @@
-﻿/**
+/**
  * РЇРґСЂРѕ РёР·РѕР»РёРЅРёР№: РїРѕСЃС‚СЂРѕРµРЅРёРµ Р»РёРЅРёР№ СЂР°РІРЅРѕРіРѕ Р·РЅР°С‡РµРЅРёСЏ РїРѕ СЂРµРіСѓР»СЏСЂРЅРѕР№ СЃРµС‚РєРµ
  * РјРµС‚РѕРґРѕРј РјР°СЂС€РёСЂСѓСЋС‰РёС… РєРІР°РґСЂР°С‚РѕРІ (marching squares).
  *
@@ -436,7 +436,7 @@ export interface HachureOptions {
      * РјР°РєСЃРёРјР°Р»СЊРЅС‹Рј РїРѕРІРѕСЂРѕС‚РѕРј РєР°СЃР°С‚РµР»СЊРЅРѕР№, РѕСЃС‚Р°Р»СЊРЅС‹Рµ вЂ” СЂР°РІРЅРѕРјРµСЂРЅРѕ РїРѕ РґР»РёРЅРµ
      * РѕС‚ РЅРµС‘. РџРѕ СѓРјРѕР»С‡Р°РЅРёСЋ true.
      */
-    preferSharpCorner?: boolean;
+    niceCorners?: boolean;
 }
 
 /**
@@ -552,17 +552,27 @@ export function pointAt(pts: LonLat[], acc: number[], d: number): LonLat | null 
  *   (РµСЃР»Рё РµС‘ СѓРіРѕР» > 0), Р·Р°С‚РµРј СЂР°РІРЅРѕРјРµСЂРЅР°СЏ СЃРµС‚РєР° РѕС‚ РЅРµС‘ РІ РѕР±Рµ СЃС‚РѕСЂРѕРЅС‹;
  * - РёРЅР°С‡Рµ вЂ” СЂР°РІРЅРѕРјРµСЂРЅР°СЏ СЃРµС‚РєР° РѕС‚ РЅР°С‡Р°Р»Р° СЃ С€Р°РіРѕРј spacing / 2 СЃРјРµС‰РµРЅРёРµРј.
  */
-export function hachureDistances(pts: LonLat[], acc: number[], spacing: number, sharp: boolean): number[] {
+export function hachureDistances(
+    pts: LonLat[],
+    acc: number[],
+    spacing: number,
+    nice: boolean,
+    inward = false,
+): number[] {
     const total = acc[acc.length - 1];
     if (total <= 0) return [];
     const dists: number[] = [];
 
     let anchor = spacing / 2;
-    if (sharp) {
+    if (nice) {
         const ang = turnAngles(pts);
-        let best = -1, bestAng = 0;
+        // Внешний контур (штрихи наружу) — острый угол (максимальный поворот).
+        // Внутреннее кольцо (штрихи внутрь) — тупой угол (минимальный ненулевой поворот),
+        // потому что там острый угол визуально «торчит» в сторону, противоположную склону.
+        let best = -1, bestAng = inward ? Infinity : 0;
         for (let i = 1; i < pts.length - 1; i++) {
-            if (ang[i] > bestAng) { bestAng = ang[i]; best = i; }
+            if (ang[i] <= 0) continue;
+            if (inward ? ang[i] < bestAng : ang[i] > bestAng) { bestAng = ang[i]; best = i; }
         }
         if (best >= 0) anchor = acc[best];
     }
@@ -572,7 +582,7 @@ export function hachureDistances(pts: LonLat[], acc: number[], spacing: number, 
     for (let d = start; d <= total + 1e-9; d += spacing) {
         if (d >= 0) dists.push(d);
     }
-    if (sharp && !dists.some((d) => Math.abs(d - anchor) < 1e-9) && anchor >= 0 && anchor <= total) {
+    if (nice && !dists.some((d) => Math.abs(d - anchor) < 1e-9) && anchor >= 0 && anchor <= total) {
         dists.push(anchor);
         dists.sort((a, b) => a - b);
     }
@@ -609,18 +619,61 @@ export function sampleField(grid: GridLike, lon: number, lat: number): number | 
  * РѕС‚РєР»Р°РґС‹РІР°РµС‚СЃСЏ РїСЂРѕС‚РёРІ РіСЂР°РґРёРµРЅС‚Р°. РџР»РѕСЃРєРѕРµ РїРѕР»Рµ РёР»Рё С‚РѕС‡РєР° РІРЅРµ СЃРµС‚РєРё вЂ” С€С‚СЂРёС…
  * РїСЂРѕРїСѓСЃРєР°РµС‚СЃСЏ.
  */
+/**
+ * Смотрит ли склон внутрь замкнутого кольца: центроид кольца сравнивается с направлением
+ * «вниз по склону» (против градиента) в вершинах. Большинство votes → внутреннее кольцо.
+ */
+export function isInwardRing(
+    pts: LonLat[],
+    grid: GridLike,
+    dxStep: number,
+    dyStep: number,
+): boolean {
+    const n = pts.length;
+    if (n < 3) return false;
+    let cx = 0, cy = 0;
+    for (const [x, y] of pts) { cx += x; cy += y; }
+    cx /= n; cy /= n;
+
+    let votes = 0, total = 0;
+    const step = Math.max(1, Math.floor(n / 8));
+    for (let i = 0; i < n; i += step) {
+        const [x, y] = pts[i];
+        const g = gradient(grid, x, y, dxStep, dyStep);
+        if (!g) continue;
+        const gl = Math.hypot(g[0], g[1]);
+        if (gl === 0) continue;
+        // Вниз по склону — против градиента.
+        const dx = -g[0] / gl, dy = -g[1] / gl;
+        // Направление к центроиду.
+        const tx = cx - x, ty = cy - y;
+        const tl = Math.hypot(tx, ty);
+        if (tl === 0) continue;
+        total++;
+        if ((dx * tx + dy * ty) / tl > 0) votes++;
+    }
+    return total > 0 && votes / total > 0.5;
+}
+
 export function buildHachures(
     lines: (IsoLine & { major?: boolean })[],
     grid: GridLike,
     opts: HachureOptions = {},
 ): Segment[] {
-    const spacing = opts.spacing ?? 1000;
-    const length = opts.length ?? spacing * 0.2;
+    // Константа внутри функции: buildHachures сериализуется в воркер (Function#toString).
+    const SCREEN_CANDIDATES_PER_LINE = 6;
+    // spacing не задан — режим «равномерно на экране»: кандидаты распределяются по линии
+    // фиксированным числом точек (независимо от масштаба), а окончательный отбор по экрану
+    // делает бюджет в IsolineLayer. Шаг в метрах при этом не нужен и не создаёт нагрузки.
+    const screenMode = opts.spacing === undefined || !(opts.spacing > 0);
+    const spacing = screenMode ? 0 : opts.spacing!;
+    const length = opts.length ?? (screenMode ? 1 : spacing * 0.2);
     const majorOnly = opts.majorOnly ?? false;
     const everyNth = Math.max(1, Math.floor(opts.everyNth ?? 1));
-    const sharp = opts.preferSharpCorner ?? true;
+    const nice = opts.niceCorners ?? true;
     const out: Segment[] = [];
-    if (spacing <= 0 || length <= 0) return out;
+    // В режиме «по экрану» шаг не используется (spacing = 0 — служебное значение).
+    if ((!screenMode && spacing <= 0) || length <= 0) return out;
 
     const dxStep = Math.abs(grid.lonAt(1) - grid.lonAt(0)) || 1e-6;
     const dyStep = Math.abs(grid.latAt(1) - grid.latAt(0)) || 1e-6;
@@ -638,7 +691,18 @@ export function buildHachures(
         if (pts.length < 2) continue;
 
         const acc = cumulativeLengths(pts);
-        for (const d of hachureDistances(pts, acc, spacing, sharp)) {
+        const total = acc[acc.length - 1];
+        if (total <= 0) continue;
+        const inward = line.closed === true && isInwardRing(pts, grid, dxStep, dyStep);
+        // Режим «по экрану»: фиксированное число равномерных кандидатов на линию.
+        // Кандидаты по вершинам линии (а не по фиксированным долям длины): вершины покрывают
+        // линию равномерно, так что видимый участок на любом виде получает своих кандидатов.
+        const dists: number[] = screenMode
+            ? Array.from({ length: pts.length - 2 }, (_, k) => acc[k + 1])
+                .filter((d) => d > 0 && d < total)
+                .filter((_, k, arr) => arr.length <= SCREEN_CANDIDATES_PER_LINE * 40 || k % Math.ceil(arr.length / (SCREEN_CANDIDATES_PER_LINE * 40)) === 0)
+            : hachureDistances(pts, acc, spacing, nice, inward);
+        for (const d of dists) {
             const p = pointAt(pts, acc, d);
             if (!p) continue;
             // Р“СЂР°РґРёРµРЅС‚ РЅСѓР¶РµРЅ С‚РѕР»СЊРєРѕ РґР»СЏ Р·РЅР°РєР° РЅР°РїСЂР°РІР»РµРЅРёСЏ (Рє СѓР±С‹РІР°РЅРёСЋ Р·РЅР°С‡РµРЅРёСЏ).

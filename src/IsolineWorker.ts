@@ -29,6 +29,7 @@ import {
     hachureDistances,
     sampleField,
     gradient,
+    isInwardRing,
 } from './Isolines.js';
 
 /** Входные данные задачи. */
@@ -41,7 +42,7 @@ export interface IsolineWorkerRequest {
         quantile: number; min: number | null; max: number | null; precision: number;
         minLength: number;
         hachures: boolean; hachureSpacing: number; hachureMajorOnly: boolean;
-        hachureEveryNth: number; hachurePreferSharpCorner: boolean;
+        hachureEveryNth: number; hachureNiceCorners: boolean;
         geo: boolean; latMid: number;
     };
 }
@@ -130,14 +131,17 @@ export function runIsolineJob(req: IsolineWorkerRequest): IsolineWorkerResult {
     // Бергштрихи (в CRS): шаг в метрах → в единицы сетки для географического CRS.
     let hachCoords = new Float32Array(0);
     if (p.hachures) {
-        let spacing = p.hachureSpacing > 0 ? p.hachureSpacing : 1000;
-        if (p.geo) spacing = metersToDegrees(spacing, p.latMid).dLat;
+        // Шаг задан явно — переводим метры в единицы сетки; не задан — режим «по экрану».
+        let spacing: number | undefined = undefined;
+        if (p.hachureSpacing > 0) {
+            spacing = p.geo ? metersToDegrees(p.hachureSpacing, p.latMid).dLat : p.hachureSpacing;
+        }
         const segs = buildHachures(iso, gridLike, {
             spacing,
             length: 1,
             majorOnly: p.hachureMajorOnly,
             everyNth: p.hachureEveryNth,
-            preferSharpCorner: p.hachurePreferSharpCorner,
+            niceCorners: p.hachureNiceCorners,
         });
         hachCoords = new Float32Array(segs.length * 4);
         for (let i = 0; i < segs.length; i++) {
@@ -203,7 +207,7 @@ export function buildWorkerSource(): string {
     const fns = [
         lineLength, readNode, marchingSquares, buildLevels, fieldRange,
         metersToDegrees, cumulativeLengths, turnAngles, hachureDirection,
-        pointAt, hachureDistances, sampleField, buildHachures, gradient,
+        pointAt, hachureDistances, sampleField, buildHachures, gradient, isInwardRing,
     ].map((f) => f.toString()).join('\n');
     return `
 ${fns}

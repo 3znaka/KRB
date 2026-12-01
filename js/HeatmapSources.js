@@ -14,6 +14,7 @@
  *
  * @module HeatmapSources
  */
+import { eiryReduced, eiryHistorical, eiryAllDirections, eiryKavraisky, jordanAllDirections, jordanArea, jordanKavraiskyAllDirections, chebyshevLog, } from './DistortionCriteria.js';
 import { distortionAt } from './Distortion.js';
 /**
  * Источник поля искажений для заданной проекции.
@@ -25,28 +26,87 @@ import { distortionAt } from './Distortion.js';
  * @param opts Какая метрика искажения считается.
  * @returns Функция поля.
  */
+/**
+ * Верхние пределы по умолчанию. За ними картография уже не работает, и без предела
+ * одно значение у полюса растягивает шкалу на всю карту. Значения выше предела
+ * клампятся к нему (а не становятся пустотой).
+ */
+export const SCALE_MAX_DEFAULT = 10; // частный масштаб: до 10× растяжения
+export const ANGLE_MAX_DEFAULT = 90; // искажение углов, градусы
+/**
+ * Поле искажений с кэшем на грубой сетке. Значения считаются на сетке `coarse × coarse`
+ * по `bounds` один раз, а в произвольной точке — билинейная интерполяция.
+ * Нужна, потому что критерии по направлениям (интеграл по азимуту) дороги:
+ * считать их в каждом узле тепловой карты — минуты работы.
+ */
 export function distortionField(projection, opts = {}) {
+    const exact = distortionFieldExact(projection, opts);
+    const coarse = opts.coarse ?? 90;
+    const b = opts.bounds ?? { lonMin: -180, lonMax: 180, latMin: -89.9, latMax: 89.9 };
+    const W = Math.max(2, Math.floor(coarse * 2)), H = Math.max(2, Math.floor(coarse));
+    // Узлы грубой сетки: строки от юга к северу, как в HeatmapGrid.
+    const vals = new Float64Array(W * H);
+    const dLon = (b.lonMax - b.lonMin) / (W - 1);
+    const dLat = (b.latMax - b.latMin) / (H - 1);
+    for (let y = 0; y < H; y++) {
+        const lat = b.latMin + y * dLat;
+        for (let x = 0; x < W; x++) {
+            const v = exact(b.lonMin + x * dLon, lat);
+            vals[y * W + x] = (v === null || !Number.isFinite(v)) ? NaN : v;
+        }
+    }
+    return (lon, lat) => {
+        if (!Number.isFinite(lon) || !Number.isFinite(lat))
+            return null;
+        if (lon < b.lonMin || lon > b.lonMax || lat < b.latMin || lat > b.latMax)
+            return null;
+        const fx = (lon - b.lonMin) / dLon, fy = (lat - b.latMin) / dLat;
+        const x0 = Math.min(W - 2, Math.floor(fx)), y0 = Math.min(H - 2, Math.floor(fy));
+        const tx = fx - x0, ty = fy - y0;
+        const v00 = vals[y0 * W + x0], v10 = vals[y0 * W + x0 + 1];
+        const v01 = vals[(y0 + 1) * W + x0], v11 = vals[(y0 + 1) * W + x0 + 1];
+        if (Number.isNaN(v00) || Number.isNaN(v10) || Number.isNaN(v01) || Number.isNaN(v11))
+            return null;
+        return (1 - ty) * ((1 - tx) * v00 + tx * v10) + ty * ((1 - tx) * v01 + tx * v11);
+    };
+}
+/** Поле искажений в точке (без кэша) — для точного расчёта и проверок. */
+export function distortionFieldExact(projection, opts = {}) {
     const metric = opts.metric ?? 'total';
     const omegaRef = opts.omegaRef ?? 45;
+    const scaleMax = opts.scaleMax ?? SCALE_MAX_DEFAULT;
+    const angleMax = opts.angleMax ?? ANGLE_MAX_DEFAULT;
     const dOpts = { dLonDeg: opts.dLonDeg, dLatDeg: opts.dLatDeg };
     return (lon, lat) => {
         const r = distortionAt(projection, lon, lat, dOpts);
         if (!r)
             return null;
         switch (metric) {
-            case 'area': return Math.abs(r.p - 1);
-            case 'angles': return r.omega;
+            // Частный масштаб в точке: h = √(m·n) = √p. 1 — без искажения,
+            // меньше 1 — сжатие, больше 1 — растяжение.
+            case 'scale': return Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
+            case 'm': return Math.min(scaleMax, r.m);
+            case 'n': return Math.min(scaleMax, r.n);
+            case 'angles': return Math.min(angleMax, r.omega);
+            // Критерии оптимальности (учебник): локальные меры по главным масштабам a, b.
+            case 'eiry-reduced': return eiryReduced(r.a, r.b);
+            case 'eiry-historical': return eiryHistorical(r.a, r.b);
+            case 'eiry-all': return eiryAllDirections(r.a, r.b);
+            case 'eiry-kavraisky': return eiryKavraisky(r.a, r.b);
+            case 'jordan-all': return jordanAllDirections(r.a, r.b);
+            case 'jordan-area': return jordanArea(r.a, r.b);
+            case 'jordan-kavraisky': return jordanKavraiskyAllDirections(r.a, r.b);
+            case 'chebyshev': return chebyshevLog(r.a, r.b);
             case 'shape': return Math.abs(r.k - 1);
-            case 'scale': return r.p;
-            case 'm': return r.m;
-            case 'n': return r.n;
+            // Устаревшая эмпирическая метрика (отношение площадей −1). Оставлена для совместимости;
+            // клампится, иначе у полюсов даёт сотни тысяч и растягивает шкалу.
+            case 'area': return Math.min(scaleMax * scaleMax, Math.abs(r.p - 1));
             case 'total': {
-                // Смешиваем искажение площади и углов в единую меру.
-                // √((p−1)² + (ω/ω_ref)²): 0 — идеальная проекция,
-                // растёт и при растяжении площади, и при искривлении углов.
-                const da = r.p - 1;
-                const dw = r.omega / omegaRef;
-                return Math.sqrt(da * da + dw * dw);
+                // Смешиваем искажение масштаба и углов. Углы клампятся, масштаб — тоже.
+                const h = Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
+                const dh = h - 1;
+                const dw = Math.min(angleMax, r.omega) / omegaRef;
+                return Math.sqrt(dh * dh + dw * dw);
             }
             default: return null;
         }

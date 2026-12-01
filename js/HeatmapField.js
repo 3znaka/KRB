@@ -106,7 +106,7 @@ export class HeatmapGrid {
      * @param percentile Отсечение выбросов: 0..1 (например 0.02 — отбросить
      *        по 2% крайних значений с каждой стороны). По умолчанию 0.
      */
-    range(percentile = 0) {
+    range(percentile = 0, upperPercentile) {
         const vals = [];
         for (const v of this.values)
             if (v !== null && Number.isFinite(v))
@@ -116,8 +116,12 @@ export class HeatmapGrid {
         vals.sort((a, b) => a - b);
         const n = vals.length;
         const lo = Math.floor(percentile * (n - 1));
-        const hi = n - 1 - lo;
-        return { min: vals[lo], max: vals[hi] };
+        // Верхняя граница может задаваться отдельно (асимметричное отсечение):
+        // экстремумы у полюса не сжимают шкалу, а нижний край остаётся как есть.
+        const hi = upperPercentile !== undefined
+            ? Math.floor(upperPercentile * (n - 1))
+            : n - 1 - lo;
+        return { min: vals[lo], max: vals[Math.max(lo, hi)] };
     }
     /** Площадь (в узлах) с ненулевыми данными — для оценки покрытия. */
     filledCount() {

@@ -34,6 +34,12 @@ export { COLOR_RAMP_PRESETS, getPresetNames, resolveColorRamp, sampleColorRamp, 
 export { HeatmapLayer } from './HeatmapLayer.js';
 export { HeatmapGrid, colorizeValue, rasterizeGrid, normalize, } from './HeatmapField.js';
 export { distortionField, pointsField, polygonsField, DISTORTION_METRIC_LABELS, } from './HeatmapSources.js';
+// Изолинии: низкоуровневый слой и мост к полям искажений.
+export { IsolineLayer } from './IsolineLayer.js';
+export { DistortionIsolineLayer, sampleDistortionGrid, } from './DistortionIsolines.js';
+// Декларативный слой искажений: new KRB.Distortion({ character, kind, colorRamp, … }).addTo(map)
+// Отдельный файл — чтобы не конфликтовать с низкоуровневым API Distortion.ts (distortionAt и др.).
+export { Distortion, CHARACTER_TITLES } from './DistortionLayer.js';
 export * from './styles/index.js';
 export { Diagram } from './Diagram.js';
 export { Graticule } from './Graticule.js';

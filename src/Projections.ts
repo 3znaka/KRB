@@ -243,6 +243,12 @@ class ScaledProjection {
         const p = this._raw.fromLonLat(ll);
         return [p[0] * this.worldScale, p[1] * this.worldScale];
     }
+    /** Без клампа широты — для производных (см. Projection.fromLonLatUnclamped). */
+    fromLonLatUnclamped(ll) {
+        const raw = this._raw.fromLonLatUnclamped ? this._raw.fromLonLatUnclamped(ll) : this._raw.fromLonLat(ll);
+        if (!raw) return null;
+        return [raw[0] * this.worldScale, raw[1] * this.worldScale];
+    }
     toLonLat(xy) {
         return this._raw.toLonLat([xy[0] / this.worldScale, xy[1] / this.worldScale]);
     }
@@ -431,6 +437,21 @@ get radiusInDomain() {
 
     _getConv() {
         return this._conv ?? (this._conv = proj4(HARDCODED['EPSG:4326'], this.def));
+    }
+
+    /**
+     * Прямая проекция БЕЗ клампа широты — для производных (искажения, якобиан).
+     * Клампинг защищает отрисовку от выхода за домен, но обнуляет производную за
+     * пределом (Меркатор: за ±85.05° все точки совпадают). Здесь широта не режется,
+     * только отсекаются полюса, где формула уходит в бесконечность.
+     */
+    fromLonLatUnclamped(coord) {
+        const lon = coord[0];
+        const lat = coord[1];
+        if (this.isGeographic || !this._fastMerc) return this.fromLonLat(coord);
+        if (Math.abs(lat) >= 90) return null;
+        const a = this._a, D = Math.PI / 180;
+        return [a * lon * D, a * Math.log(Math.tan(Math.PI / 4 + lat * D / 2))];
     }
 
     fromLonLat(coord) {

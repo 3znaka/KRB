@@ -105,6 +105,11 @@ export function classifyRaster(data, opts = {}) {
         if (unique.size <= (opts.maxDiscreteValues ?? 20))
             unique.add(v);
     }
+    // Верхняя граница по перцентилю (если задана): экстремум не растягивает шкалу.
+    if (opts.upperPercentile !== undefined && sample.length > 1) {
+        const sorted = sample.slice().sort((a, b) => a - b);
+        max = sorted[Math.min(sorted.length - 1, Math.floor(opts.upperPercentile * (sorted.length - 1)))];
+    }
     const allIntegers = sample.every(v => Number.isInteger(v));
     const maxDiscrete = opts.maxDiscreteValues ?? 20;
     const looksDiscrete = allIntegers && unique.size <= maxDiscrete;

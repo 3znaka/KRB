@@ -90,6 +90,22 @@ export type {
     HeatPolygon,
     PolygonsFieldOptions,
 } from './HeatmapSources.js';
+// Изолинии: низкоуровневый слой и мост к полям искажений.
+export { IsolineLayer } from './IsolineLayer.js';
+export type { IsolineParams, IsolineLayerOptions } from './IsolineLayer.js';
+export {
+    DistortionIsolineLayer,
+    sampleDistortionGrid,
+} from './DistortionIsolines.js';
+export type {
+    DistortionIsolineOptions,
+    DistortionGridOptions,
+    DistortionGrid,
+} from './DistortionIsolines.js';
+// Декларативный слой искажений: new KRB.Distortion({ character, kind, colorRamp, … }).addTo(map)
+// Отдельный файл — чтобы не конфликтовать с низкоуровневым API Distortion.ts (distortionAt и др.).
+export { Distortion, CHARACTER_TITLES } from './DistortionLayer.js';
+export type { DistortionLayerOptions, DistortionCharacter, DistortionKind, DistortionLegendConfig } from './DistortionLayer.js';
 
 export * from './styles/index.js';
 export { Diagram } from './Diagram.js';

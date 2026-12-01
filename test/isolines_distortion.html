@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Изолинии искажений проекций</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; overflow: hidden; }
+
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 10px 12px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 13px; width: 250px;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 13px; color: #0f172a; }
+    #panel .group { margin-bottom: 10px; }
+    #panel .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    #panel button {
+        margin: 2px 2px 2px 0; padding: 4px 9px; cursor: pointer;
+        border: 1px solid #cbd5e1; border-radius: 5px; background: #fff;
+        font-size: 12px;
+    }
+    #panel button.active { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+    #panel input[type=range] { width: 100%; }
+    #panel .check { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+    #panel .check input { margin: 0; }
+    #panel .scale-row { display: flex; gap: 6px; margin-top: 6px; }
+    #panel .scale-row input {
+        width: 100%; box-sizing: border-box; padding: 3px 5px;
+        border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px;
+    }
+    #panel .scale-row input:disabled { background: #f1f5f9; color: #94a3b8; }
+    #panel .hint { font-size: 10px; color: #64748b; margin-top: 4px; line-height: 1.35; }
+    #panel .hint a { color: #2563eb; }
+    #panel .hint span.hidden { display: none; }
+    #status { margin-top: 8px; font-size: 11px; color: #475569; min-height: 2.4em; }
+
+    #legend {
+        position: absolute; bottom: 18px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; width: 250px;
+    }
+    #legend .title { font-weight: 600; margin-bottom: 4px; }
+    #legend .levels { max-height: 140px; overflow-y: auto; color: #334155; }
+    #legend .levels div { display: flex; align-items: center; gap: 6px; margin: 1px 0; }
+    #legend .levels i { display: inline-block; width: 18px; height: 2px; }
+
+    #probe {
+        position: absolute; bottom: 18px; right: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; min-width: 190px; color: #1e293b;
+    }
+    #probe b { color: #0f172a; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Изолинии искажений</h3>
+
+    <div class="group">
+        <div class="label">Проекция</div>
+        <div id="proj-buttons"></div>
+    </div>
+
+    <div class="group">
+        <div class="label">Что показывать</div>
+        <div id="metric-buttons"></div>
+    </div>
+
+    <div class="group">
+        <div class="label">Шаг уровней</div>
+        <input id="step" type="range" min="1" max="40" value="5">
+        <div class="label" style="margin-top:4px">Шаг: <span id="step-val">5</span></div>
+    </div>
+
+    <div class="group">
+        <label class="check"><input id="fixed-scale" type="checkbox"> Фиксированная шкала</label>
+        <div class="scale-row">
+            <input id="scale-min" type="number" step="any" placeholder="min">
+            <input id="scale-max" type="number" step="any" placeholder="max">
+        </div>
+        <div class="hint">Одни и те же уровни на всех проекциях — честное сравнение.
+            <a href="#" id="scale-fit">Подобрать по текущей</a>
+            <span id="scale-hint-text">(задайте min/max вручную)</span></div>
+    </div>
+
+    <div id="status">загрузка…</div>
+</div>
+
+<div id="legend">
+    <div class="title" id="legend-title">—</div>
+    <div class="levels" id="legend-levels"></div>
+</div>
+
+<div id="probe">наведите курсор на карту</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+// ── Проекции для демонстрации (как в heatmap.html) ───────────────────
+const PROJECTIONS = [
+    { code: 'EPSG:3857',    label: 'Меркатор' },
+    { code: 'EQ_RECT',      label: 'Равнопромежуточная', custom: true },
+    { code: 'ESRI:54052',   label: 'Goode (равновеликая)' },
+    { code: 'FLOWER:0000',  label: 'Цветок' },
+    { code: 'MATVEEV:0001', label: 'Матвеев', customFile: './MATVEEV_0001.js' },
+];
+
+const METRICS = [
+    { key: 'angles', label: 'Углы' },
+    { key: 'area',   label: 'Площади' },
+    { key: 'total',  label: 'Общая' },
+];
+
+const statusEl = document.getElementById('status');
+const probeEl  = document.getElementById('probe');
+const legendTitle  = document.getElementById('legend-title');
+const legendLevels = document.getElementById('legend-levels');
+const elStep       = document.getElementById('step');
+const elStepVal    = document.getElementById('step-val');
+
+let current = null;             // { map, layer: DistortionIsolineLayer }
+let currentProj = PROJECTIONS[0].code;
+let currentMetric = 'angles';
+let currentStep = 5;
+
+// Фиксированные уровни: одни на все проекции при одной метрике (честное сравнение).
+// Хранятся по метрике, потому что углы (градусы) и площади (безразмерные) — разные величины.
+let fixedScale = false;
+const fixedRanges = { angles: null, area: null, total: null };
+
+const elFixed     = document.getElementById('fixed-scale');
+const elScaleMin  = document.getElementById('scale-min');
+const elScaleMax  = document.getElementById('scale-max');
+const elScaleFit  = document.getElementById('scale-fit');
+const elScaleHint = document.getElementById('scale-hint-text');
+
+// ── Регистрация СК (как в heatmap.html) ───────────────────────────────
+KRB.crs.registry.registerFormula('EQ_RECT', [
+    (lat, lon) => lon * Math.PI / 180 * 6378137,
+    (lat, lon) => lat * Math.PI / 180 * 6378137,
+    (x, y) => y / 6378137 * 180 / Math.PI,
+    (x, y) => x / 6378137 * 180 / Math.PI,
+], {
+    halfExtentX: Math.PI * 6378137,
+    halfExtentY: Math.PI / 2 * 6378137,
+    maxAbsCoord: Math.PI * 6378137 * 1.2,
+    wrapsLongitude: true,
+});
+
+async function ensureProjections() {
+    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000']);
+    try { await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001'); } catch (e) {
+        console.warn('MATVEEV не загружен', e);
+    }
+}
+
+// ── Параметры изолиний ────────────────────────────────────────────────
+/**
+ * Параметры отрисовки. Шаг задаётся пользователем; фиксированная шкала
+ * задаёт явные уровни, иначе уровни строятся по данным с шагом currentStep.
+ */
+function isolineParams() {
+    const r = activeRange();
+    const base = {
+        step: currentStep,
+        majorStep: currentStep * 4,
+        labels: true,
+        labelMajorOnly: true,
+        color: '#2563eb',
+        majorColor: '#1e3a8a',
+    };
+    if (r) {
+        // Уровни на фиксированной шкале: от min до max с шагом currentStep.
+        const levels = [];
+        const start = Math.ceil(r.min / currentStep) * currentStep;
+        for (let v = start; v <= r.max + 1e-9; v += currentStep) levels.push(+v.toFixed(6));
+        return { ...base, levels, min: r.min, max: r.max };
+    }
+    return base;
+}
+
+// ── Фиксированная шкала ──────────────────────────────────────────────
+function activeRange() {
+    if (!fixedScale) return null;
+    const r = fixedRanges[currentMetric];
+    if (r && Number.isFinite(r.min) && Number.isFinite(r.max) && r.max > r.min) return r;
+    return null;
+}
+
+function syncScaleInputs() {
+    const r = fixedRanges[currentMetric];
+    elScaleMin.value = r ? String(+r.min.toFixed(4)) : '';
+    elScaleMax.value = r ? String(+r.max.toFixed(4)) : '';
+    elScaleMin.disabled = !fixedScale;
+    elScaleMax.disabled = !fixedScale;
+    elScaleHint?.classList.toggle('hidden', !fixedScale);
+}
+
+function readScaleInputs() {
+    const min = parseFloat(elScaleMin.value);
+    const max = parseFloat(elScaleMax.value);
+    if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
+        fixedRanges[currentMetric] = { min, max };
+        return true;
+    }
+    return false;
+}
+
+function fitScaleToCurrent() {
+    const layer = current?.layer?.layer;
+    const r = layer?.getRange();
+    if (!r) return;
+    const pad = (r.max - r.min) * 0.02 || 0;
+    fixedRanges[currentMetric] = { min: r.min - pad, max: r.max + pad };
+    syncScaleInputs();
+    applyParams();
+    if (!(r.max - r.min > 1e-6)) {
+        statusEl.textContent = 'в этой проекции значения почти не меняются — задайте min/max вручную';
+    }
+}
+
+/** Применяет текущие параметры (шаг, фиксированная шкала) к слою. */
+function applyParams() {
+    if (!current?.layer) return;
+    current.layer.setParams(isolineParams());
+    updateLegend();
+}
+
+function onFixedToggle() {
+    fixedScale = elFixed.checked;
+    if (fixedScale && !fixedRanges[currentMetric]) {
+        const r = current?.layer?.layer?.getRange();
+        if (r) {
+            const pad = (r.max - r.min) * 0.02 || 0;
+            fixedRanges[currentMetric] = { min: r.min - pad, max: r.max + pad };
+        }
+    }
+    syncScaleInputs();
+    applyParams();
+}
+
+// ── UI ────────────────────────────────────────────────────────────────
+function buildButtons() {
+    const pb = document.getElementById('proj-buttons');
+    pb.innerHTML = '';
+    for (const p of PROJECTIONS) {
+        const b = document.createElement('button');
+        b.textContent = p.label;
+        b.dataset.code = p.code;
+        if (p.code === currentProj) b.classList.add('active');
+        b.onclick = () => switchProjection(p.code);
+        pb.appendChild(b);
+    }
+
+    const mb = document.getElementById('metric-buttons');
+    mb.innerHTML = '';
+    for (const m of METRICS) {
+        const b = document.createElement('button');
+        b.textContent = m.label;
+        b.dataset.metric = m.key;
+        if (m.key === currentMetric) b.classList.add('active');
+        b.onclick = () => switchMetric(m.key);
+        mb.appendChild(b);
+    }
+}
+
+function markActive(containerId, attr, value) {
+    document.querySelectorAll(`#${containerId} button`).forEach(b => {
+        b.classList.toggle('active', b.dataset[attr] === value);
+    });
+}
+
+// ── Карта ─────────────────────────────────────────────────────────────
+async function switchProjection(code) {
+    currentProj = code;
+    markActive('proj-buttons', 'code', code);
+    await recreate();
+}
+
+function switchMetric(metric) {
+    currentMetric = metric;
+    markActive('metric-buttons', 'metric', metric);
+    if (current?.layer) {
+        // Новое поле → пересэмплирование сетки и перестроение изолиний.
+        current.layer.setField(KRB.distortionField(current.map.projection, { metric }));
+        syncScaleInputs();
+        applyParams();
+        statusEl.textContent = 'обновлено';
+    }
+}
+
+async function recreate() {
+    if (current) {
+        try { current.layer.remove(); } catch {}
+        try { current.map.dispose(); } catch {}
+        current = null;
+    }
+
+    const proj = PROJECTIONS.find(p => p.code === currentProj);
+    const label = proj?.label ?? currentProj;
+    statusEl.textContent = `создание карты: ${label}…`;
+
+    await new Promise(r => setTimeout(r, 30));
+
+    const map = new KRB.Map({
+        target: 'map',
+        crs: currentProj,
+        layers: [],
+        graticule: { crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 },
+        view: new KRB.View({ centerLonLat: [10, 20], zoom: 0.6, minZoom: 0, maxZoom: 6 }),
+    });
+
+    const field = KRB.distortionField(map.projection, { metric: currentMetric });
+
+    // Слой изолиний искажений: мост DistortionIsolineLayer сэмплирует поле и строит линии.
+    const layer = new KRB.DistortionIsolineLayer({
+        field,
+        width: 180,
+        height: 90,
+        params: isolineParams(),
+    });
+    layer.addTo(map);
+
+    current = { map, layer };
+    syncScaleInputs();
+    updateLegend();
+    statusEl.textContent = `${label} · ${METRICS.find(m => m.key === currentMetric)?.label ?? currentMetric}`;
+
+    map.renderer?.domElement?.addEventListener('pointermove', onProbe);
+    map.renderer?.domElement?.addEventListener('pointerleave', () => {
+        probeEl.textContent = 'наведите курсор на карту';
+    });
+}
+
+// ── Легенда: список уровней изолиний ──────────────────────────────────
+function updateLegend() {
+    const iso = current?.layer?.layer;
+    if (!iso) return;
+    const metric = METRICS.find(m => m.key === currentMetric);
+    legendTitle.textContent = (metric ? KRB.DISTORTION_METRIC_LABELS[currentMetric] : '—')
+        + (activeRange() ? ' · фикс. шкала' : '');
+
+    const levels = iso.getLevels();
+    legendLevels.innerHTML = levels.length
+        ? levels.map(l =>
+            `<div><i style="background:${l.major ? '#1e3a8a' : '#2563eb'}"></i>` +
+            `${fmtVal(l.value, currentMetric)}${l.major ? ' · главная' : ''}</div>`).join('')
+        : '<div>уровни не заданы</div>';
+}
+
+function fmtVal(v, metric) {
+    if (!Number.isFinite(v)) return '—';
+    if (metric === 'angles') return v.toFixed(1) + '°';
+    return v.toFixed(2);
+}
+
+// ── Подсказка под курсором ────────────────────────────────────────────
+function onProbe(e) {
+    const map = current?.map;
+    if (!map) return;
+    let lonLat = null;
+    try { lonLat = map.screenToLonLat(e.clientX, e.clientY); } catch { /* ignore */ }
+    if (!lonLat) { probeEl.textContent = '—'; return; }
+    const [lon, lat] = lonLat;
+    const r = KRB.distortionAt(map.projection, lon, lat);
+    if (!r) {
+        probeEl.textContent = `${lon.toFixed(2)}, ${lat.toFixed(2)} — нет данных`;
+        return;
+    }
+    probeEl.innerHTML =
+        `<b>${lon.toFixed(1)}°, ${lat.toFixed(1)}°</b><br>` +
+        `площадь p = ${r.p.toFixed(3)}<br>` +
+        `угол ω = ${r.omega.toFixed(2)}°<br>` +
+        `формы k = ${r.k.toFixed(3)}<br>` +
+        `m = ${r.m.toFixed(3)}, n = ${r.n.toFixed(3)}`;
+}
+
+// ── Старт ─────────────────────────────────────────────────────────────
+elStep.addEventListener('input', (e) => {
+    currentStep = Number(e.target.value);
+    elStepVal.textContent = String(currentStep);
+    applyParams();
+});
+
+elFixed.addEventListener('change', onFixedToggle);
+
+const onScaleInput = () => {
+    if (!fixedScale) return;
+    if (readScaleInputs()) applyParams();
+};
+elScaleMin.addEventListener('input', onScaleInput);
+elScaleMax.addEventListener('input', onScaleInput);
+elScaleMin.addEventListener('change', onScaleInput);
+elScaleMax.addEventListener('change', onScaleInput);
+
+elScaleFit?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!fixedScale) { fixedScale = true; elFixed.checked = true; }
+    fitScaleToCurrent();
+});
+
+(async () => {
+    try {
+        buildButtons();
+        statusEl.textContent = 'загрузка проекций…';
+        await ensureProjections();
+        await recreate();
+    } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'ошибка: ' + (err?.message ?? err);
+    }
+})();
+</script>
+</body>
+</html>

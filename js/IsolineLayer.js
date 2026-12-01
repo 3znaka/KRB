@@ -15,6 +15,7 @@
 import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
 import { Projections } from './Projections.js';
+import { applyGapMaskToMaterial } from './PolygonUtils.js';
 import { fieldRange, metersToDegrees, hachureDirection, gradient, cumulativeLengths, pointAt } from './Isolines.js';
 import { runIsolineJob, buildWorkerSource } from './IsolineWorker.js';
 /* ---------- Подпись изолинии (контракт TextManager, тип 'line') ---------- */
@@ -220,6 +221,17 @@ export class IsolineLayer extends SpatialObject {
     /** Обновить параметры визуализации и пересобрать линии. */
     setParams(patch) {
         Object.assign(this._params, patch);
+        this._linesIsoCache = null;
+        if (this._map)
+            this._rebuild(this._map);
+        return this;
+    }
+    /**
+     * Заменить сетку значений (например, при смене метрики искажений) и пересобрать линии.
+     * Уровни пересчитываются по новым данным, если они не заданы явно (params.levels).
+     */
+    setGrid(grid) {
+        this._grid = grid;
         this._linesIsoCache = null;
         if (this._map)
             this._rebuild(this._map);
@@ -1252,7 +1264,7 @@ export class IsolineLayer extends SpatialObject {
         };
     }
     _makeMaterial(color, width, opacity) {
-        return new LineMaterial({
+        const mat = new LineMaterial({
             color: color,
             linewidth: width,
             opacity: opacity,
@@ -1261,6 +1273,9 @@ export class IsolineLayer extends SpatialObject {
             depthWrite: false,
             resolution: new THREE.Vector2(this._map.renderer.domElement.width, this._map.renderer.domElement.height),
         });
+        // Обрезка stencil-маской сетки — как у остальных слоёв (сетка Graticule).
+        applyGapMaskToMaterial(mat, this._map);
+        return mat;
     }
     /** Мировая точка (относительно worldGroup) для lon/lat якоря штриха. */
     _anchorWorld(map, lonLat) {

@@ -354,6 +354,17 @@ export class IsolineLayer extends SpatialObject {
     }
 
     /**
+     * Заменить сетку значений (например, при смене метрики искажений) и пересобрать линии.
+     * Уровни пересчитываются по новым данным, если они не заданы явно (params.levels).
+     */
+    setGrid(grid: IsolineLayerOptions['grid']): this {
+        this._grid = grid;
+        this._linesIsoCache = null;
+        if (this._map) this._rebuild(this._map);
+        return this;
+    }
+
+    /**
      * Диагностика: сколько изолиний в кадре, бюджеты и фактически выведенные элементы.
      * «На экране» считается по проекции точек, а не по внутренним спискам.
      */
@@ -1278,7 +1289,7 @@ export class IsolineLayer extends SpatialObject {
     }
 
     private _makeMaterial(color, width, opacity) {
-        return new LineMaterial({
+        const mat = new LineMaterial({
             color: color,
             linewidth: width,
             opacity: opacity,
@@ -1288,6 +1299,9 @@ export class IsolineLayer extends SpatialObject {
             resolution: new THREE.Vector2(this._map.renderer.domElement.width,
                                           this._map.renderer.domElement.height),
         });
+        // Обрезка stencil-маской сетки — как у остальных слоёв (сетка Graticule).
+        applyGapMaskToMaterial(mat, this._map);
+        return mat;
     }
 
     /** Мировая точка (относительно worldGroup) для lon/lat якоря штриха. */

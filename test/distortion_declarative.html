@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KRB.Distortion — декларативный слой искажений</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; overflow: hidden; }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 10px 12px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 13px; width: 240px;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 13px; color: #0f172a; }
+    #panel .group { margin-bottom: 10px; }
+    #panel .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    #panel button {
+        margin: 2px 2px 2px 0; padding: 4px 9px; cursor: pointer;
+        border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; font-size: 12px;
+    }
+    #panel button.active { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+    #status { margin-top: 8px; font-size: 11px; color: #475569; min-height: 2.4em; }
+    #legend {
+        position: absolute; bottom: 18px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px; width: 240px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18); font-size: 12px;
+    }
+    .krb-legend-title { font-weight: 600; margin-bottom: 4px; }
+    .krb-legend-gradient { position: relative; margin: 4px 0 14px; }
+    .krb-legend-fields > div { margin: 2px 0; }
+    .krb-legend-swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: middle; }
+    #probe {
+        position: absolute; bottom: 18px; right: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; min-width: 190px; color: #1e293b;
+    }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Искажения проекции — декларативно</h3>
+    <div class="group">
+        <div class="label">Проекция</div>
+        <div id="proj-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Характер</div>
+        <div id="char-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Вид</div>
+        <div id="kind-buttons"></div>
+    </div>
+    <div id="status">загрузка…</div>
+</div>
+
+<div id="legend"></div>
+<div id="probe">наведите курсор на карту</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const PROJECTIONS = [
+    { code: 'EPSG:3857',    label: 'Меркатор' },
+    { code: 'EQ_RECT',      label: 'Равнопромежуточная' },
+    { code: 'ESRI:54052',   label: 'Goode' },
+    { code: 'FLOWER:0000',  label: 'Цветок' },
+    { code: 'MATVEEV:0001', label: 'Матвеев' },
+];
+const CHARACTERS = [
+    { key: 'angles', label: 'По углам' },
+    { key: 'scale',  label: 'Масштаб' },
+    { key: 'total',  label: 'Общая' },
+    // Критерии оптимальности (учебник): локальные меры искажения.
+    { key: 'eiry-reduced',     label: 'Эйри' },
+    { key: 'eiry-historical',  label: 'Эйри (ист.)' },
+    { key: 'eiry-all',         label: 'Эйри (все направл.)' },
+    { key: 'eiry-kavraisky',   label: 'Эйри–Каврайского' },
+    { key: 'jordan-all',       label: 'Иордан' },
+    { key: 'jordan-area',      label: 'Иордан (площади)' },
+    { key: 'jordan-kavraisky', label: 'Иордан–Каврайского' },
+    { key: 'chebyshev',        label: 'Чебышёв' },
+];
+const KINDS = [
+    { key: 'heatmap',  label: 'Тепловая карта' },
+    { key: 'isolines', label: 'Изолинии' },
+];
+
+const statusEl = document.getElementById('status');
+const probeEl  = document.getElementById('probe');
+
+let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap' };
+let current = null;   // { map, distortion }
+
+// Регистрация равнопромежуточной проекции.
+KRB.crs.registry.registerFormula('EQ_RECT', [
+    (lat, lon) => lon * Math.PI / 180 * 6378137,
+    (lat, lon) => lat * Math.PI / 180 * 6378137,
+    (x, y) => y / 6378137 * 180 / Math.PI,
+    (x, y) => x / 6378137 * 180 / Math.PI,
+], {
+    halfExtentX: Math.PI * 6378137,
+    halfExtentY: Math.PI / 2 * 6378137,
+    maxAbsCoord: Math.PI * 6378137 * 1.2,
+    wrapsLongitude: true,
+});
+
+async function ensureProjections() {
+    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000']);
+    try { await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001'); } catch (e) {
+        console.warn('MATVEEV не загружен', e);
+    }
+}
+
+/**
+ * Вся настройка слоя — здесь. Одна декларация описывает характер, вид,
+ * палитру, классы, границы и легенду. Смена характера или вида — пересоздание
+ * одного и того же объекта с другими значениями.
+ */
+function distortionOptions() {
+    return {
+        character: state.character,
+        kind: state.kind,
+
+        // Тепловая карта
+        colorRamp: 'viridis',
+        opacity: 1,
+        // Разрешение сетки: грубая сетка оставляет белую кромку по краю лепестка.
+        width: 720,
+        height: 360,
+
+        // Изолинии
+        step: 5,
+        majorStep: 20,
+        labels: true,
+
+        // Классы и легенда — общие для обоих видов
+        classification: 'equal',
+        classes: 5,
+        pretty: true,
+        legend: {
+            target: 'legend',
+            title: 'Искажение',
+        },
+
+        // Диагностика stencil-маски: в консоли выводится состояние маски тепловой карты.
+        layerOptions: { debugMask: true },
+    };
+}
+
+async function recreate() {
+    if (current) {
+        try { current.distortion.remove(); } catch {}
+        try { current.map.dispose(); } catch {}
+        current = null;
+    }
+    const proj = PROJECTIONS.find(p => p.code === state.proj);
+    statusEl.textContent = `создание карты: ${proj?.label ?? state.proj}…`;
+    await new Promise(r => setTimeout(r, 30));
+
+    // Вариант 1: слой создаётся внутри массива layers конструктора карты.
+    const distortion = new KRB.Distortion(distortionOptions());
+    const map = new KRB.Map({
+        target: 'map',
+        crs: state.proj,
+        layers: [distortion],
+       graticule: { crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 },
+        view: new KRB.View({ centerLonLat: [10, 20], zoom: 0.6, minZoom: 0, maxZoom: 6 }),
+    });
+
+    current = { map, distortion };
+    statusEl.textContent = `${proj?.label ?? state.proj}`;
+
+    // Диагностика: какие слои реально на карте (ищем Graticule для stencil-маски).
+    window.KRB_DEBUG_MAP = map;
+    const layerNames = (map._dynamicLayers ?? []).map(l => l.constructor?.name);
+    console.info('[map] dynamicLayers:', layerNames, '| hasGapMask:', KRB.hasGapMask ? KRB.hasGapMask(map) : 'n/a');
+    map.renderer?.domElement?.addEventListener('pointermove', onProbe);
+}
+
+/** Смена характера — на живом слое (setCharacter), без пересоздания. */
+function changeCharacter(c) {
+    state.character = c;
+    current?.distortion.setCharacter(c);
+    statusEl.textContent = 'обновлено';
+}
+
+/** Смена вида — отложенно внутри слоя (setKind), без пересоздания карты. */
+function changeKind(k) {
+    state.kind = k;
+    current?.distortion.setKind(k);
+    statusEl.textContent = 'обновлено';
+}
+
+function buttons(containerId, items, attr, activeValue, onClick) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = '';
+    for (const it of items) {
+        const b = document.createElement('button');
+        b.textContent = it.label;
+        b.dataset[attr] = it.key ?? it.code;
+        if ((it.key ?? it.code) === activeValue) b.classList.add('active');
+        b.onclick = () => onClick(it.key ?? it.code);
+        el.appendChild(b);
+    }
+}
+
+/** Только подсветка активной кнопки — кнопки не пересоздаются внутри своего клика. */
+function setActive(containerId, attr, value) {
+    document.querySelectorAll(`#${containerId} button`).forEach(b => {
+        b.classList.toggle('active', b.dataset[attr] === value);
+    });
+}
+
+function onProbe(e) {
+    const map = current?.map;
+    if (!map) return;
+    let lonLat = null;
+    try { lonLat = map.screenToLonLat(e.clientX, e.clientY); } catch {}
+    if (!lonLat) { probeEl.textContent = '—'; return; }
+    const [lon, lat] = lonLat;
+    const r = KRB.distortionAt(map.projection, lon, lat);
+    probeEl.innerHTML = r
+        ? `<b>${lon.toFixed(1)}°, ${lat.toFixed(1)}°</b><br>площадь p = ${r.p.toFixed(3)}<br>угол ω = ${r.omega.toFixed(2)}°`
+        : `${lon.toFixed(2)}, ${lat.toFixed(2)} — нет данных`;
+}
+
+(async () => {
+    try {
+        buttons('proj-buttons', PROJECTIONS, 'code', state.proj, async (code) => {
+            state.proj = code;
+            setActive('proj-buttons', 'code', code);
+            await recreate();
+        });
+        buttons('char-buttons', CHARACTERS, 'key', state.character, (k) => {
+            setActive('char-buttons', 'key', k);
+            changeCharacter(k);
+        });
+        buttons('kind-buttons', KINDS, 'key', state.kind, (k) => {
+            setActive('kind-buttons', 'key', k);
+            changeKind(k);
+        });
+        await ensureProjections();
+        await recreate();
+    } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'ошибка: ' + (err?.message ?? err);
+    }
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,11 @@ export interface RasterClassifyOptions {
     classes?: number;
     /** Значение «нет данных» — пропускается. */
     noData?: number | null;
+    /**
+     * Верхний перцентиль диапазона (0..1): max берётся как значение на этой доле выборки,
+     * экстремумы сверху не сжимают шкалу. Совпадает с upperPercentile тепловой карты.
+     */
+    upperPercentile?: number;
     /** Порог для auto: не больше этого числа уникальных целых значений → дискретный. */
     maxDiscreteValues?: number;
 }
@@ -132,6 +137,11 @@ export function classifyRaster(
         if (v < min) min = v;
         if (v > max) max = v;
         if (unique.size <= (opts.maxDiscreteValues ?? 20)) unique.add(v);
+    }
+    // Верхняя граница по перцентилю (если задана): экстремум не растягивает шкалу.
+    if (opts.upperPercentile !== undefined && sample.length > 1) {
+        const sorted = sample.slice().sort((a, b) => a - b);
+        max = sorted[Math.min(sorted.length - 1, Math.floor(opts.upperPercentile * (sorted.length - 1)))];
     }
     const allIntegers = sample.every(v => Number.isInteger(v));
     const maxDiscrete = opts.maxDiscreteValues ?? 20;

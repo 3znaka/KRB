@@ -354,6 +354,11 @@ export function applyGapMaskToMaterial(material: any, map: any, elevation?: numb
         return;
     }
 
+    // Кэш hasGapMask мог запомнить «нет маски», если материал создан до того,
+    // как Graticule попал на карту (порядок добавления слоёв). Поэтому при
+    // применении к материалу проверяем заново.
+    if (map) map.__hasGapMaskCache = undefined;
+
     if (hasGapMask(map)) {
         material.stencilWrite = true;
         material.stencilRef = 1;

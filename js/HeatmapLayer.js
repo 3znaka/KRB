@@ -18,6 +18,7 @@
  */
 import { THREE } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
+import { applyGapMaskToMaterial, hasGapMask } from './PolygonUtils.js';
 import { HeatmapGrid, rasterizeGrid, } from './HeatmapField.js';
 export class HeatmapLayer extends SpatialObject {
     constructor(options) {
@@ -35,7 +36,7 @@ export class HeatmapLayer extends SpatialObject {
         this._needsRebuild = true;
         this._width = options.width ?? 256;
         this._height = options.height ?? 128;
-        this._opacity = options.opacity ?? 0.85;
+        this._opacity = options.opacity ?? 1;
         this._altitude = options.altitude ?? 0;
         this._segments = options.segments ?? 64;
         this.title = options.title ?? 'Heatmap';
@@ -134,6 +135,24 @@ export class HeatmapLayer extends SpatialObject {
             map.worldGroup.add(this._group);
         this._rebuild();
         this._isVisible = true;
+        // Graticule может появиться на карте позже (порядок добавления слоёв).
+        // Тогда маска у уже созданного материала должна включиться — переприменяем
+        // на следующем кадре, когда слои карты уже собраны.
+        requestAnimationFrame(() => this._refreshGapMask());
+    }
+    /** Переприменяет stencil-маску сетки к материалу (без пересоздания меша). */
+    _refreshGapMask() {
+        if (!this._map || !this._material)
+            return;
+        applyGapMaskToMaterial(this._material, this._map);
+        this._material.needsUpdate = true;
+        if (this._opts.debugMask) {
+            console.info('[HeatmapLayer] mask (next frame)', {
+                hasGapMask: hasGapMask(this._map),
+                stencilWrite: this._material.stencilWrite,
+                dynamicLayers: (this._map._dynamicLayers ?? []).map((l) => l.constructor?.name),
+            });
+        }
     }
     /** Вызывается при отвязке от карты. */
     _teardown() {
@@ -197,7 +216,7 @@ export class HeatmapLayer extends SpatialObject {
         if (Number.isFinite(o.min) && Number.isFinite(o.max) && o.max > o.min) {
             return { min: o.min, max: o.max };
         }
-        return this._grid ? this._grid.range(o.percentile ?? 0) : null;
+        return this._grid ? this._grid.range(o.percentile ?? 0, o.upperPercentile) : null;
     }
     _colorizeOptions() {
         const o = this._opts;
@@ -315,6 +334,19 @@ export class HeatmapLayer extends SpatialObject {
             return;
         }
         const centroid = new THREE.Vector3(cx / nv, cy / nv, cz / nv);
+        // Диагностика: какие широты дают невалидные вершины (дыры в меше).
+        if (this._opts.debugMask) {
+            const bad = {};
+            for (let j = 0; j < grid; j++) {
+                let n = 0;
+                for (let i = 0; i < grid; i++)
+                    if (!verts[j * grid + i])
+                        n++;
+                if (n)
+                    bad[(b.latMin + (b.latMax - b.latMin) * (j / seg)).toFixed(1)] = n;
+            }
+            console.info('[HeatmapLayer] invalid vertices by lat:', bad, 'of', grid, 'per row');
+        }
         // 2) Локальные координаты относительно центроида.
         const valid = new Uint8Array(count);
         for (let idx = 0; idx < count; idx++) {
@@ -374,6 +406,16 @@ export class HeatmapLayer extends SpatialObject {
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
         });
+        // Обрезка stencil-маской сетки (Graticule), как у остальных слоёв.
+        applyGapMaskToMaterial(this._material, this._map);
+        if (this._opts.debugMask) {
+            console.info('[HeatmapLayer] mask', {
+                hasGapMask: hasGapMask(this._map),
+                stencilWrite: this._material.stencilWrite,
+                globe: !!this._map.globe,
+                dynamicLayers: (this._map._dynamicLayers ?? []).map((l) => l.constructor?.name),
+            });
+        }
         this._mesh = new THREE.Mesh(geometry, this._material);
         this._mesh.renderOrder = onTop ? 999 : 1;
         this._group.clear();

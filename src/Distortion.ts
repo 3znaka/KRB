@@ -202,10 +202,15 @@ export function distortionAt(
 
     // Якобиан численно, центральными разностями в градусах.
     // [x, y] в единицах проекции; d/dλ, d/dφ — на градус.
-    const pLonLo = proj.fromLonLat([lon - dLon, lat]);
-    const pLonHi = proj.fromLonLat([lon + dLon, lat]);
-    const pLatLo = proj.fromLonLat([lon, lat - dLat]);
-    const pLatHi = proj.fromLonLat([lon, lat + dLat]);
+    // Для производных берём проекцию БЕЗ клампа широты: иначе за пределом домена
+    // (Меркатор, ±85.05°) разность по широте вырождается в ноль.
+    const fwd = typeof (proj as any).fromLonLatUnclamped === 'function'
+        ? (ll: [number, number]) => (proj as any).fromLonLatUnclamped(ll)
+        : (ll: [number, number]) => proj.fromLonLat(ll);
+    const pLonLo = fwd([lon - dLon, lat]);
+    const pLonHi = fwd([lon + dLon, lat]);
+    const pLatLo = fwd([lon, lat - dLat]);
+    const pLatHi = fwd([lon, lat + dLat]);
 
     if (!pLonLo || !pLonHi || !pLatLo || !pLatHi) return null;
     for (const p of [pLonLo, pLonHi, pLatLo, pLatHi]) {

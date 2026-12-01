@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Тест легенды GeoTIFF</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font: 13px system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    .legend {
+        position: absolute; z-index: 1000; background: rgba(255,255,255,.95);
+        border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; min-width: 200px;
+    }
+    #legend-classes  { top: 12px; left: 12px; }
+    #legend-gradient { bottom: 12px; left: 12px; }
+    .krb-legend-title { font-weight: 600; margin-bottom: 6px; }
+    .krb-legend-fields > div { margin: 2px 0; }
+    .krb-legend-swatch {
+        display: inline-block; width: 12px; height: 12px; margin-right: 6px;
+        vertical-align: middle; border: 1px solid #999;
+    }
+    .krb-legend-gradient { margin: 4px 0; }
+    .krb-legend-footer { color: #666; margin-top: 6px; font-size: 12px; }
+
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legend-classes" class="legend"></div>
+<div id="legend-gradient" class="legend"></div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [40, 30], zoom: 2, minZoom: 0, maxZoom: 10 }),
+});
+
+// Непрерывный растр (температура, tempworld.tif) — два представления одной легенды.
+// 1) Окошки: группы по методу классификации, цвет каждой — из середины интервала.
+new KRB.GeoTiffLayer({
+    source: 'tempworld.tif',
+    colorRamp: 'terrain',
+    opacity: 0.8,
+    legend: {
+        classification: 'equal',
+        classes: 5,
+        title: 'Температура, °C (классы)',
+        target: 'legend-classes',
+      pretty: true,
+    },
+}).addTo(map);
+
+// 2) Непрерывная шкала с отметками. Стили: KRB.css по умолчанию;
+// класс страницы my-ticks переопределяет их через обёртку в шаблоне.
+new KRB.GeoTiffLayer({
+    source: 'tempworld.tif',
+    colorRamp: 'terrain',
+    opacity: 0,           // сам растр скрыт — показываем только легенду
+    legend: {
+        display: 'gradient',
+        classification: 'equal',
+        classes: 5,
+        pretty: true,
+        title: 'Температура, °C (шкала)',
+        target: 'legend-gradient',
+        template: `{{#if title}}<div class="krb-legend-title">{{title}}</div>{{/if}}
+<div class="my-ticks">{{gradient ticks=true}}</div>`,
+    },
+}).addTo(map);
+</script>
+</body>
+</html>

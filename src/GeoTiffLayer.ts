@@ -14,6 +14,8 @@ import { assetUrl } from './assets.js';
 import { buildDots, type DotParams } from './DotsBuilder.js';
 import { PointCloud } from './PointCloud.js';
 import { IsolineLayer, type IsolineParams } from './IsolineLayer.js';
+import { buildRasterLegend, buildRasterGradientShell, classifyRaster, prettifyBreaks, type RasterLegendOptions } from './RasterLegend.js';
+import type { MapLegend, LegendOptions } from './LegendCore.js';
 
 /** Виды отображения растра: цвет, рельеф, точечный способ, изолинии. */
 export type GeoTiffMode = 'color' | 'elevation' | 'dots' | 'isolines';
@@ -56,6 +58,7 @@ export class GeoTiffLayer extends SpatialObject {
             ? options.polygonOffset : DEFAULT_POLYGON_OFFSET;
 
         this._useWorker = options.useWorker === true;
+        this._userUseWorker = options.useWorker;   // undefined — не задано явно
         this._poolSize = options.poolSize ?? 2;
         this._workerUrl = options.workerUrl ?? defaultWorkerUrl();
         this._pool = options.pool || null;
@@ -109,6 +112,11 @@ export class GeoTiffLayer extends SpatialObject {
         this._mode = normalizeMode(options.mode);
         this._dotParams = options.dotParams ?? null;
         this._dotsObject = null;
+
+        // Легенда (та же форма, что у GeoJSONLayer): декларативно — legend, императивно — legendToOptions.
+        this._legendConfig = options.legend ?? null;
+        this._legendToOptions = options.legendToOptions ?? null;
+        this.legend = null;
         this._isolineParams = options.isolineParams ?? null;
         this._isolineHachure = options.isolineHachure ?? null;
         this._isolinesObject = null;
@@ -119,7 +127,9 @@ export class GeoTiffLayer extends SpatialObject {
         this._mergeIntoTiles = options.mergeIntoTiles !== false;
 
         // Точки dots строятся из сырых значений растра — сохраняем их в памяти.
-        if (this._asElevation || this._mode.includes('dots') || this._mode.includes('isolines')) this._keepRawData = true;
+        // Легенда тоже читает значения (классификация), поэтому держим данные при её наличии.
+        if (this._asElevation || this._mode.includes('dots') || this._mode.includes('isolines')
+            || this._legendConfig || this._legendToOptions) this._keepRawData = true;
         else if (options.keepRawData === true) this._keepRawData = true;
         else if (options.keepRawData === false) this._keepRawData = false;
         else this._keepRawData = options.colorRamp !== undefined;
@@ -831,12 +841,83 @@ getWarpSegments() {
         if (this._map) this._isolinesObject.addTo(this._map);
     }
 
+    /**
+     * Легенда растра (см. RasterLegend). Декларативно — опция `legend`
+     * ({ kind, classification, classes, title, template, colorRamp, … }),
+     * императивно — `legendToOptions(ctx)` может дополнить или отменить (null) её.
+     */
+    /**
+     * После чтения растра: для шкалы — только диапазон и отметки (канвас уже готов);
+     * для окошек — полная классификация по данным.
+     */
+    _fillLegend(data, noData) {
+        if (this.legend && this._legendConfig?.display === 'gradient') {
+            let breaks = this._legendConfig.classification
+                ? classifyRaster(data, { noData, classification: this._legendConfig.classification, classes: this._legendConfig.classes }).breaks
+                : undefined;
+            if (breaks && this._legendConfig.pretty) breaks = prettifyBreaks(breaks, this._legendConfig.prettyTolerance);
+            this.legend.setRange(this._effectiveMin, this._effectiveMax, breaks, this._legendConfig.pretty === true);
+            return;
+        }
+        this._buildLegend(data, noData);
+    }
+
+    _buildLegend(data, noData) {
+        if (this.legend) { try { this.legend.destroy(); } catch { /* swallow */ } this.legend = null; }
+        if (!this._legendConfig && !this._legendToOptions) return;
+
+        let opts = { ...(this._legendConfig ?? {}) };
+        if (this._legendToOptions) {
+            try {
+                const patch = this._legendToOptions({ layer: this, base: opts, min: this._effectiveMin, max: this._effectiveMax });
+                if (patch === null) return;
+                if (patch) opts = { ...opts, ...patch };
+            } catch (err) { console.warn('GeoTiffLayer: legendToOptions threw', err); }
+        }
+
+        try {
+            const legendOpts: RasterLegendOptions = {
+                colorRamp: this._colorRampInput ?? 'viridis',
+                noData,
+                layer: this,
+                ...opts,
+            };
+            this.legend = buildRasterLegend(data, legendOpts);
+            if (opts.target) this.legend.mount(opts.target);
+            opts.onReady?.(this.legend);
+        } catch (err) { console.warn('GeoTiffLayer: legend build failed', err); }
+    }
+
+    /**
+     * Шкала (канвас) строится из палитры ещё до чтения растра: цвета не зависят от данных.
+     * Диапазон и отметки дописываются в _buildLegend, когда растр прочитан.
+     */
+    _prepareLegendShell() {
+        if (!this._legendConfig || this._legendConfig.display !== 'gradient') return;
+        if (this.legend) return;
+        try {
+            this.legend = buildRasterGradientShell({
+                colorRamp: this._colorRampInput ?? 'viridis',
+                layer: this,
+                ...this._legendConfig,
+            });
+            if (this._legendConfig.target) this.legend.mount(this._legendConfig.target);
+        } catch (err) { console.warn('GeoTiffLayer: legend shell failed', err); }
+    }
+
+    /** Текущая легенда растра или null. */
+    getLegend() { return this.legend ?? null; }
+
     /** Диагностика изолиний (см. IsolineLayer.getDebugInfo). null — слой изолиний не создан. */
     getIsolineDebugInfo() {
         return this._isolinesObject ? this._isolinesObject.getDebugInfo() : null;
     }
 
     protected _teardown() {
+        if (this.legend) {
+            try { this.legend.destroy(); } catch { /* swallow */ }
+            this.legend = null;
+        }
         if (this._isolinesObject) {
             try { this._isolinesObject.remove(); } catch { /* swallow */ }
             this._isolinesObject = null;
@@ -1085,6 +1166,8 @@ if (this._maskEnabled && map.worldGroup) {
 
     async _performLoad() {
         try {
+            // Шкала легенды — сразу из палитры, до тяжёлого чтения растра.
+            this._prepareLegendShell();
             // Ленивая загрузка KRB.geotiff.min.js при первом использовании.
             const gt = await loadGeoTiffModule();
             this._gt = gt;
@@ -1145,7 +1228,12 @@ if (this._maskEnabled && map.worldGroup) {
 
     async _ensurePool() {
         if (this._pool) return;
-        if (!this._useWorker) return;
+        // Легенда читает тот же растр, что и отрисовка: чтобы чтение не блокировало
+        // главный поток, пул включаем автоматически, если легенда задана (если
+        // useWorker: false явно — уважаем это).
+        const wantWorker = this._useWorker || (this._legendConfig !== null && this._userUseWorker !== false);
+        // Шкала из палитры — до чтения растра (см. _prepareLegendShell).
+        if (!wantWorker) return;
         try {
             // Бандл: исходник воркера уже вшит; иначе — загрузка по URL.
             // Исходник воркера приходит из KRB.geotiff.min.js (модуль уже загружен).
@@ -1365,6 +1453,7 @@ async _openTiff() {
 
         this._rampLut32 = null;
         this._computeLonLatBounds();
+        this._fillLegend(data, noData);
 
         if (this._asElevation && this._mergeIntoTiles && this.isElevationProvider()) {
             return { texture: null, width, height };

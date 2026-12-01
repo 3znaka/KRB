@@ -1,314 +1,12 @@
 // Legend.ts
+// GeoJSON-адаптер легенды. Ядро (MapLegend, шаблоны, классы, градиент) — в LegendCore.ts;
+// здесь только построители, которые читают конфиг GeoJSONLayer (diagram, choropleth, …).
+// Публичное ядро реэкспортируется, чтобы существующие импорты не менялись.
 import { getDiagramType, resolveDiagramUnitPx, } from './DiagramTypes.js';
-import { sampleColorRamp } from './ColorRamps.js';
-const RESERVED = new Set([
-    'layer', 'kind', 'diagramType', 'title', 'fields', 'example', 'classes',
-    'unitPx', 'unitValue', 'maxCols', 'orientation', 'shape', 'coins', 'scale',
-    'breaks', 'colors', 'valueExpr',
-    'mount', 'render', 'destroy', 'update',
-    '_target', '_renderedEl', '_template',
-    '_render', '_extractBlock', '_truthy', '_resolvePath',
-]);
+import { MapLegend, renderDiagramCanvas, buildClassLegend, } from './LegendCore.js';
+export * from './LegendCore.js';
 // ─────────────────────────────────────────────────────────────────
-// Русские форматтеры по умолчанию
-// ─────────────────────────────────────────────────────────────────
-export function defaultFormatNumber(v) {
-    if (!isFinite(v))
-        return String(v);
-    const abs = Math.abs(v);
-    const sign = v < 0 ? '-' : '';
-    const fmt = (unit, suffix) => {
-        const s = abs / unit;
-        const rounded = s >= 100 ? Math.round(s) : Math.round(s * 10) / 10;
-        return sign + String(rounded).replace('.', ',') + ' ' + suffix;
-    };
-    if (abs >= 1e12)
-        return fmt(1e12, 'трлн.');
-    if (abs >= 1e9)
-        return fmt(1e9, 'млрд.');
-    if (abs >= 1e6)
-        return fmt(1e6, 'млн.');
-    if (abs >= 10000) {
-        if (Math.round(abs / 1000) >= 1000)
-            return fmt(1e6, 'млн.');
-        return fmt(1000, 'тыс.');
-    }
-    return sign + String(Math.round(abs));
-}
-export function defaultFormatRange(lo, hi, ctx, fmt) {
-    const fmtLo = lo != null ? fmt(lo) : '…';
-    const fmtHi = hi != null ? fmt(hi) : '…';
-    if (ctx.isFirst)
-        return `до ${fmtHi}`;
-    if (ctx.isLast)
-        return `${fmtLo} и более`;
-    return `от ${fmtLo} до ${fmtHi}`;
-}
-// ─────────────────────────────────────────────────────────────────
-// MapLegend
-// ─────────────────────────────────────────────────────────────────
-export class MapLegend {
-    layer;
-    kind;
-    diagramType;
-    title;
-    fields = {};
-    classes;
-    example = null;
-    unitPx;
-    unitValue;
-    maxCols;
-    orientation;
-    shape;
-    /** Готовые кружки-монетки для типа 'coin' (шаблон: {{#each coins}}{{html}}{{value}}{{/each}}). */
-    coins;
-    /** Полное описание масштаба — {{scale.text}}, {{scale.valueText}}, {{scale.unitLabel}}. */
-    scale = null;
-    breaks;
-    colors;
-    valueExpr;
-    _target = null;
-    _renderedEl = null;
-    _template;
-    constructor(init) {
-        this.layer = init.layer;
-        this.kind = init.kind;
-        this.diagramType = init.diagramType;
-        this.title = init.title ?? '';
-        this._template = init.template ?? null;
-        for (const f of init.fields ?? []) {
-            this.fields[f.key] = f;
-            if (!RESERVED.has(f.key) && !(f.key in this)) {
-                this[f.key] = { color: f.color, label: f.label };
-            }
-        }
-    }
-    // ── API ──────────────────────────────────────────────────────
-    render() {
-        return this._template ? this._interpolate(this._template) : this._defaultRender();
-    }
-    mount(target) {
-        const el = typeof target === 'string'
-            ? (document.getElementById(target)
-                ?? document.querySelector(target))
-            : target;
-        if (!el) {
-            console.warn('MapLegend.mount: target not found', target);
-            return this;
-        }
-        this._target = el;
-        el.innerHTML = this.render();
-        if (this.example) {
-            const markers = el.querySelectorAll('[data-krb-example]');
-            markers.forEach(m => m.replaceWith(this.example));
-            if (!markers.length) {
-                const c = el.querySelector('.krb-legend-example');
-                if (c)
-                    c.appendChild(this.example);
-            }
-        }
-        this._renderedEl = el;
-        return this;
-    }
-    destroy() {
-        if (this._renderedEl)
-            this._renderedEl.innerHTML = '';
-        this._target = null;
-        this._renderedEl = null;
-    }
-    // ── template engine ─────────────────────────────────────────
-    _interpolate(tpl) {
-        return this._render(tpl, this);
-    }
-    _render(tpl, scope) {
-        let out = '';
-        let i = 0;
-        while (i < tpl.length) {
-            const open = tpl.indexOf('{{', i);
-            if (open < 0) {
-                out += tpl.slice(i);
-                break;
-            }
-            out += tpl.slice(i, open);
-            const close = tpl.indexOf('}}', open);
-            if (close < 0) {
-                out += tpl.slice(open);
-                break;
-            }
-            const tag = tpl.slice(open + 2, close).trim();
-            const afterOpen = close + 2;
-            if (tag.startsWith('#each ')) {
-                const path = tag.slice(6).trim();
-                const block = this._extractBlock(tpl, afterOpen, 'each');
-                if (!block) {
-                    out += tpl.slice(open, afterOpen);
-                    i = afterOpen;
-                    continue;
-                }
-                const arr = this._resolvePath(path, scope);
-                if (Array.isArray(arr)) {
-                    out += arr.map((item, idx) => {
-                        const itemScope = (item && typeof item === 'object')
-                            ? Object.assign(Object.create(null), item, { this: item })
-                            : { this: item };
-                        itemScope['@index'] = idx;
-                        itemScope['@number'] = idx + 1;
-                        itemScope['@first'] = idx === 0;
-                        itemScope['@last'] = idx === arr.length - 1;
-                        return this._render(block.body, itemScope);
-                    }).join('');
-                }
-                i = block.endIdx;
-                continue;
-            }
-            if (tag.startsWith('#each-reverse ')) {
-                const path = tag.slice(14).trim();
-                const block = this._extractBlock(tpl, afterOpen, 'each-reverse');
-                if (!block) {
-                    out += tpl.slice(open, afterOpen);
-                    i = afterOpen;
-                    continue;
-                }
-                const arr = this._resolvePath(path, scope);
-                if (Array.isArray(arr)) {
-                    const reversed = arr.slice().reverse();
-                    out += reversed.map((item, idx) => {
-                        const itemScope = (item && typeof item === 'object')
-                            ? Object.assign(Object.create(null), item, { this: item })
-                            : { this: item };
-                        itemScope['@index'] = idx;
-                        itemScope['@number'] = idx + 1;
-                        itemScope['@first'] = idx === 0;
-                        itemScope['@last'] = idx === reversed.length - 1;
-                        return this._render(block.body, itemScope);
-                    }).join('');
-                }
-                i = block.endIdx;
-                continue;
-            }
-            if (tag.startsWith('#if ')) {
-                const path = tag.slice(4).trim();
-                const block = this._extractBlock(tpl, afterOpen, 'if');
-                if (!block) {
-                    out += tpl.slice(open, afterOpen);
-                    i = afterOpen;
-                    continue;
-                }
-                if (this._truthy(this._resolvePath(path, scope))) {
-                    out += this._render(block.body, scope);
-                }
-                i = block.endIdx;
-                continue;
-            }
-            if (tag.startsWith('#unless ')) {
-                const path = tag.slice(8).trim();
-                const block = this._extractBlock(tpl, afterOpen, 'unless');
-                if (!block) {
-                    out += tpl.slice(open, afterOpen);
-                    i = afterOpen;
-                    continue;
-                }
-                if (!this._truthy(this._resolvePath(path, scope))) {
-                    out += this._render(block.body, scope);
-                }
-                i = block.endIdx;
-                continue;
-            }
-            if (tag.startsWith('/')) {
-                out += tpl.slice(open, afterOpen);
-                i = afterOpen;
-                continue;
-            }
-            const v = this._resolvePath(tag, scope);
-            if (v instanceof HTMLCanvasElement)
-                out += `<span data-krb-example></span>`;
-            else if (v == null)
-                out += '';
-            else if (typeof v === 'object')
-                out += JSON.stringify(v);
-            else
-                out += String(v);
-            i = afterOpen;
-        }
-        return out;
-    }
-    _extractBlock(tpl, start, kind) {
-        const openTag = `{{#${kind} `;
-        const closeTag = `{{/${kind}}}`;
-        let depth = 1;
-        let i = start;
-        while (i < tpl.length) {
-            const nextOpen = tpl.indexOf(openTag, i);
-            const nextClose = tpl.indexOf(closeTag, i);
-            if (nextClose < 0)
-                return null;
-            if (nextOpen >= 0 && nextOpen < nextClose) {
-                depth++;
-                i = nextOpen + openTag.length;
-            }
-            else {
-                depth--;
-                if (depth === 0) {
-                    return {
-                        body: tpl.slice(start, nextClose),
-                        endIdx: nextClose + closeTag.length,
-                    };
-                }
-                i = nextClose + closeTag.length;
-            }
-        }
-        return null;
-    }
-    _truthy(v) {
-        if (Array.isArray(v))
-            return v.length > 0;
-        return !!v;
-    }
-    _resolvePath(path, scope) {
-        const parts = path.split('.');
-        let cur = scope;
-        for (const p of parts) {
-            if (cur == null)
-                return undefined;
-            if (typeof cur === 'object' && p in cur) {
-                cur = cur[p];
-            }
-            else if (cur !== this && p in this) {
-                cur = this[p]; // fallback: {{unitValue}} внутри #each
-            }
-            else {
-                return undefined;
-            }
-        }
-        return cur;
-    }
-    _defaultRender() {
-        const p = [];
-        if (this.title)
-            p.push(`<div class="krb-legend-title">${this.title}</div>`);
-        if (this.example)
-            p.push(`<div class="krb-legend-example"></div>`);
-        const items = Object.values(this.fields)
-            .map(f => `<div><span class="krb-legend-swatch" style="background:${f.color}"></span>${f.label}</div>`);
-        if (items.length)
-            p.push(`<div class="krb-legend-fields">${items.join('')}</div>`);
-        const footer = [];
-        if (this.scale?.text) {
-            footer.push(this.scale.text);
-        }
-        else {
-            if (this.unitValue != null)
-                footer.push(`1 символ = ${this.unitValue}`);
-            if (this.unitPx != null)
-                footer.push(`1 ед. = ${this.unitPx}px`);
-        }
-        if (footer.length)
-            p.push(`<div class="krb-legend-footer">${footer.join(' · ')}</div>`);
-        return p.join('');
-    }
-}
-// ─────────────────────────────────────────────────────────────────
-// Builders — helpers
+// GeoJSON-хелперы
 // ─────────────────────────────────────────────────────────────────
 function featuresOf(input) {
     if (input.type === 'FeatureCollection')
@@ -360,24 +58,6 @@ function pickAverageFeature(features, fields) {
         }
     }
     return features[best];
-}
-function renderDiagramCanvas(typeName, data, opts, dpr) {
-    const def = getDiagramType(typeName);
-    const params = { data, width: 0, height: 0, dpr, unitPx: 1, ...opts };
-    const size = def.computeSize(params);
-    params.width = size.width;
-    params.height = size.height;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(size.width * dpr));
-    canvas.height = Math.max(1, Math.round(size.height * dpr));
-    canvas.style.width = `${size.width}px`;
-    canvas.style.height = `${size.height}px`;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(dpr, dpr);
-    def.render(ctx, params);
-    return canvas;
 }
 // ─────────────────────────────────────────────────────────────────
 // buildDiagramLegend
@@ -476,66 +156,40 @@ export function buildDiagramLegend(layer, geojson, cfg, opts) {
     return legend;
 }
 // ─────────────────────────────────────────────────────────────────
-// buildChoroplethLegend
+// buildChoroplethLegend — классы картограммы через общий buildClassLegend
 // ─────────────────────────────────────────────────────────────────
 export function buildChoroplethLegend(layer, _geojson, cfg, opts) {
-    const legend = new MapLegend({
-        layer,
-        kind: 'choropleth',
-        diagramType: 'choropleth',
-        title: opts.title,
-        template: opts.template,
-        fields: [],
-    });
-    legend.breaks = layer._choroplethBreaks ?? [];
-    legend.valueExpr = typeof cfg.value === 'string' ? cfg.value : '(fn)';
+    const breaks = layer._choroplethBreaks ?? [];
     const ramp = layer._choroplethRamp;
     if (!ramp) {
         console.warn('Legend: choropleth ramp is null');
-        return legend;
+        const empty = buildClassLegend({ breaks: [], layer, title: opts.title, template: opts.template });
+        empty.valueExpr = typeof cfg.value === 'string' ? cfg.value : '(fn)';
+        return empty;
     }
-    if (!Array.isArray(legend.breaks) || legend.breaks.length < 2) {
-        const fb = {
-            key: 'class0',
-            label: 'Нет данных',
-            color: cfg.noDataColor ?? '#ccc',
-            index: 0,
-        };
+    if (breaks.length < 2) {
+        // Нет данных — один класс «Нет данных» цветом noDataColor.
+        const fbColor = cfg.noDataColor ?? '#ccc';
+        const legend = buildClassLegend({
+            breaks: [], layer, title: opts.title, template: opts.template,
+        });
+        const fb = { key: 'class0', label: 'Нет данных', color: fbColor, index: 0 };
         legend.colors = [];
         legend.classes = [fb];
         legend.fields['class0'] = { key: fb.key, label: fb.label, color: fb.color };
         legend.class0 = { color: fb.color, label: fb.label };
+        legend.valueExpr = typeof cfg.value === 'string' ? cfg.value : '(fn)';
         return legend;
     }
-    const n = legend.breaks.length - 1;
-    const colors = [];
-    for (let i = 0; i < n; i++) {
-        const t = n > 1 ? i / (n - 1) : 0.5;
-        const rgba = sampleColorRamp(ramp, t);
-        colors.push(`#${((1 << 24) + (rgba[0] << 16) + (rgba[1] << 8) + rgba[2]).toString(16).slice(1)}`);
-    }
-    legend.colors = colors;
-    const fmtNumber = opts.format?.number ?? defaultFormatNumber;
-    const fmtRange = opts.format?.range;
-    const classes = [];
-    for (let i = 0; i < colors.length; i++) {
-        const key = `class${i}`;
-        const lo = legend.breaks[i];
-        const hi = legend.breaks[i + 1];
-        const ctx = {
-            isFirst: i === 0,
-            isLast: i === colors.length - 1,
-            index: i,
-            total: colors.length,
-        };
-        const label = fmtRange
-            ? fmtRange(lo, hi, ctx)
-            : defaultFormatRange(lo, hi, ctx, fmtNumber);
-        classes.push({ key, label, color: colors[i], index: i, lo, hi });
-        legend.fields[key] = { key, label, color: colors[i] };
-        legend[key] = { color: colors[i], label };
-    }
-    legend.classes = classes;
+    const legend = buildClassLegend({
+        breaks,
+        ramp,
+        format: opts.format,
+        layer,
+        title: opts.title,
+        template: opts.template,
+    });
+    legend.valueExpr = typeof cfg.value === 'string' ? cfg.value : '(fn)';
     return legend;
 }
 // ─────────────────────────────────────────────────────────────────

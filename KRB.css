@@ -237,3 +237,36 @@
     background: rgba(255, 255, 255, 0.92);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }
+
+/* ── Легенда: непрерывная шкала с отметками ({{gradient ticks=true}}) ── */
+/* Контейнер шкалы: канвас и отметки в одном блоке. Отметки — поверх канваса. */
+.krb-legend-gradient {
+    position: relative;
+}
+/* Ряд отметок накладывается на канвас (inset: 0 — на всю высоту шкалы). */
+.krb-legend-ticks {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    font-family: sans-serif;
+    pointer-events: none;
+}
+/* Линия отметки: серая, 1 px, на всю высоту шкалы. */
+.krb-legend-tick {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: #888;
+    transform: translateX(-50%);
+}
+/* Подпись: под шкалой (top: 100% + отступ), тёмно-серая. */
+.krb-legend-tick-label {
+    position: absolute;
+    top: calc(100% + 2px);
+    transform: translateX(-50%);
+    font-family: sans-serif;
+    font-size: 11px;
+    color: #333;
+    white-space: nowrap;
+}

@@ -39,7 +39,7 @@ new KRB.GeoTiffLayer({
     source: 'bratkov.tif',
     mode: ['isolines'],
     isolineParams: {
-        step: 10,
+        step: 5,
         majorStep: 50,
         width: 1,
         precision: 0.3,
@@ -47,6 +47,15 @@ new KRB.GeoTiffLayer({
         color: '#7a5a3a',
         majorColor: '#4a2f14',
         opacity: 0.9,
+
+        // Бергштрихи (в единицах CRS растра — метры для bratkov.tif)
+        hachures: true,
+        hachureSpacing: 10000000,          // шаг вдоль изолинии, м
+        hachureLengthPx: 5,
+        hachureMajorOnly: false,       // true — только на главных
+        hachureEveryNth: 2,            // 1 — каждая изолиния, 5 — каждая 5-я
+        hachureColor: '#5a4632',
+        hachureWidth: 2,
     },
     onLoad: (layer) => {
         const b = layer.getBounds();

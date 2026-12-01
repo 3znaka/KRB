@@ -15,7 +15,47 @@
 import { THREE, Line2, LineMaterial, LineGeometry } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
 import { Projections } from './Projections.js';
-import { marchingSquares, buildLevels, fieldRange, lineLength } from './Isolines.js';
+import { marchingSquares, buildLevels, fieldRange, lineLength, buildHachures, metersToDegrees } from './Isolines.js';
+import { runIsolineJob, buildWorkerSource } from './IsolineWorker.js';
+let _workerClient = undefined;
+/**
+ * Клиент воркера. null — Worker недоступен (тогда используется синхронный fallback).
+ * Воркер поднимается из Blob (как VectorTileWorker/GeoTiffLayer), один на приложение.
+ */
+function getIsolineWorker() {
+    if (_workerClient !== undefined)
+        return _workerClient;
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined') {
+        _workerClient = null;
+        return null;
+    }
+    try {
+        const blobUrl = URL.createObjectURL(new Blob([buildWorkerSource()], { type: 'text/javascript' }));
+        const worker = new Worker(blobUrl);
+        const pending = new Map();
+        worker.onmessage = (e) => {
+            const cb = pending.get(e.data.id);
+            if (cb) {
+                pending.delete(e.data.id);
+                cb(e.data);
+            }
+        };
+        worker.onerror = (err) => console.error('IsolineWorker: ошибка', err);
+        _workerClient = {
+            run(req) {
+                return new Promise((resolve) => {
+                    pending.set(req.id, resolve);
+                    worker.postMessage(req);
+                });
+            },
+        };
+    }
+    catch (err) {
+        console.warn('IsolineLayer: воркер недоступен, используется синхронный режим', err);
+        _workerClient = null;
+    }
+    return _workerClient;
+}
 const DEFAULTS = {
     width: 1,
     majorWidth: 2.2,
@@ -25,6 +65,14 @@ const DEFAULTS = {
     minLength: 0,
     quantile: 0.995,
     precision: 1,
+    hachures: false,
+    hachureSpacing: 1000,
+    hachureLengthPx: 14,
+    hachureMajorOnly: false,
+    hachureEveryNth: 1,
+    hachurePreferSharpCorner: true,
+    hachureColor: '#5a4632',
+    hachureWidth: 1,
 };
 /** Минимальная сторона сетки, по которой ещё можно построить изолинии. */
 const MIN_GRID_SIDE = 2;
@@ -84,6 +132,8 @@ export class IsolineLayer extends SpatialObject {
         this._range = null;
         this._linesIsoCache = null; // изолинии в CRS, пересобираются при смене params/grid
         this._scratchVec = new THREE.Vector3(); // out для projectSurfacePoint
+        this._hachures = []; // { line, anchor, dir } — для пересчёта длины на кадре
+        this._generation = 0; // поколение задачи: отсекает устаревшие ответы
     }
     /* ---------- публичный API ---------- */
     /** Обновить параметры визуализации и пересобрать линии. */
@@ -108,6 +158,8 @@ export class IsolineLayer extends SpatialObject {
         this._isVisible = false;
     }
     _teardown() {
+        // Инвалидируем всё, что ещё едет из воркера или порций через rAF.
+        this._generation = (this._generation || 0) + 1;
         this._disposeLines();
         if (this._materials.normal) {
             this._materials.normal.dispose();
@@ -116,6 +168,10 @@ export class IsolineLayer extends SpatialObject {
         if (this._materials.major) {
             this._materials.major.dispose();
             this._materials.major = null;
+        }
+        if (this._materials.hachure) {
+            this._materials.hachure.dispose();
+            this._materials.hachure = null;
         }
         if (this._group.parent)
             this._group.parent.remove(this._group);
@@ -129,6 +185,12 @@ export class IsolineLayer extends SpatialObject {
     /* reproject() из SpatialObject вызывает _teardown + _attach → _onAttached. */
     /* ---------- построение ---------- */
     _rebuild(map) {
+        if (!map)
+            return;
+        this._rebuildAsync(map);
+    }
+    /** Старый синхронный путь (оставлен для справки; основной — _rebuildAsync). */
+    _rebuildSync(map) {
         if (!map)
             return;
         this._disposeLines();
@@ -163,22 +225,226 @@ export class IsolineLayer extends SpatialObject {
         const gridLike = this._asGridLike(downsampleGrid(this._grid, factor));
         const src = this._crs;
         const minLen = p.minLength ?? 0;
+        // Все изолинии в CRS (нужны и для геометрии, и для бергштрихов).
+        const isoCrs = [];
         for (const lvl of this._levels) {
             const lines = marchingSquares(gridLike, lvl.value, { nodata: 'skip', minLength: 0 });
             for (const line of lines) {
-                // Перевод узлов CRS → lon/lat (единая точка истины для карты и глобуса).
-                const ll = [];
-                for (const [x, y] of line.points) {
-                    const q = src && typeof src.toLonLat === 'function' ? src.toLonLat([x, y]) : null;
-                    if (q && Number.isFinite(q[0]) && Number.isFinite(q[1]))
-                        ll.push([q[0], q[1]]);
-                }
+                isoCrs.push({ value: lvl.value, major: lvl.major, points: line.points, closed: line.closed });
+            }
+        }
+        for (const line of isoCrs) {
+            // Перевод узлов CRS → lon/lat (единая точка истины для карты и глобуса).
+            const ll = this._toLonLat(line.points, src);
+            if (ll.length < 2)
+                continue;
+            if (minLen > 0 && lineLength(ll) < minLen)
+                continue;
+            this._addLine(map, ll, line.major, line.closed);
+        }
+        // Бергштрихи: считаются в CRS (метры), затем переводятся в lon/lat.
+        if (p.hachures)
+            this._buildHachureSegments(map, gridLike, isoCrs, src);
+    }
+    /* ---------- асинхронная сборка (воркер + порции) ---------- */
+    /**
+     * Асинхронный путь: тяжёлая математика — в воркере, результат применяется
+     * порционно через requestAnimationFrame. Номер поколения отсекает устаревшие ответы.
+     */
+    _rebuildAsync(map) {
+        this._generation = (this._generation || 0) + 1;
+        const gen = this._generation;
+        const p = this._params;
+        const range = (Number.isFinite(p.min) && Number.isFinite(p.max))
+            ? { min: p.min, max: p.max } : fieldRange(this._grid.values, p.quantile);
+        this._range = range ? { min: range.min, max: range.max } : null;
+        if (!range)
+            return;
+        this._materials.normal = this._makeMaterial(p.color, p.width, p.opacity);
+        this._materials.major = this._makeMaterial(p.majorColor, p.majorWidth, p.opacity);
+        const geo = !!this._crs?.isGeographic;
+        // Средняя широта сетки (в CRS = lat, если CRS географический) — для перевода метров.
+        const latMid = this._grid.origin[1] + this._grid.resolution[1] * this._grid.height / 2;
+        const req = {
+            id: gen,
+            grid: {
+                width: this._grid.width, height: this._grid.height, values: this._grid.values,
+                origin: this._grid.origin, resolution: this._grid.resolution,
+            },
+            params: {
+                step: p.step, levels: p.levels ?? null, majorStep: p.majorStep,
+                majorLevels: p.majorLevels ?? null, quantile: p.quantile,
+                min: Number.isFinite(p.min) ? p.min : null,
+                max: Number.isFinite(p.max) ? p.max : null,
+                precision: p.precision, minLength: p.minLength ?? 0,
+                hachures: p.hachures === true, hachureSpacing: p.hachureSpacing,
+                hachureMajorOnly: p.hachureMajorOnly === true,
+                hachureEveryNth: p.hachureEveryNth ?? 1,
+                hachurePreferSharpCorner: p.hachurePreferSharpCorner !== false,
+                geo, latMid,
+            },
+        };
+        const worker = getIsolineWorker();
+        if (!worker) {
+            // Fallback: та же математика синхронно (без воркера).
+            const res = runIsolineJob(req);
+            this._applyResult(map, res, gen);
+            return;
+        }
+        worker.run(req).then((res) => this._applyResult(map, res, gen))
+            .catch((err) => console.error('IsolineLayer: воркер упал', err));
+    }
+    /** Применяет результат воркера порционно: по нескольку линий за кадр. */
+    _applyResult(map, res, gen) {
+        if (gen !== this._generation || !this._map)
+            return; // устарело или слой отвязан
+        this._disposeLines();
+        this._levels = res.levels;
+        const src = this._crs;
+        const N = res.lineOffsets.length - 1;
+        const perFrame = 40;
+        let i = 0;
+        const step = () => {
+            if (gen !== this._generation || !this._map)
+                return;
+            const end = Math.min(N, i + perFrame);
+            for (; i < end; i++) {
+                const a = res.lineOffsets[i], b = res.lineOffsets[i + 1];
+                const crs = [];
+                for (let k = a; k < b; k++)
+                    crs.push([res.lineCoords[k * 2], res.lineCoords[k * 2 + 1]]);
+                const ll = this._toLonLat(crs, src);
                 if (ll.length < 2)
                     continue;
-                if (minLen > 0 && lineLength(ll) < minLen)
-                    continue;
-                this._addLine(map, ll, lvl.major, line.closed);
+                const major = res.lineMeta[i * 3 + 1] === 1;
+                const closed = res.lineMeta[i * 3 + 2] === 1;
+                this._addLine(map, ll, major, closed);
             }
+            if (i < N)
+                requestAnimationFrame(step);
+            else
+                this._applyHachuresAsync(map, res, gen);
+        };
+        requestAnimationFrame(step);
+    }
+    /** Бергштрихи из воркера: отрезки в CRS → lon/lat, порционно. */
+    _applyHachuresAsync(map, res, gen) {
+        const H = res.hachCoords.length / 4;
+        if (!H)
+            return;
+        const src = this._crs;
+        this._hachures = [];
+        if (this._materials.hachure)
+            this._materials.hachure.dispose();
+        this._materials.hachure = this._makeMaterial(this._params.hachureColor, this._params.hachureWidth, this._params.opacity);
+        let i = 0;
+        const perFrame = 80;
+        const step = () => {
+            if (gen !== this._generation || !this._map)
+                return;
+            const end = Math.min(H, i + perFrame);
+            for (; i < end; i++) {
+                const a = [res.hachCoords[i * 4], res.hachCoords[i * 4 + 1]];
+                const b = [res.hachCoords[i * 4 + 2], res.hachCoords[i * 4 + 3]];
+                const ll = this._toLonLat([a, b], src);
+                if (ll.length !== 2)
+                    continue;
+                const line = this._addLine(map, ll, false, false, this._materials.hachure);
+                if (line) {
+                    // Направление/якорь сохраняем для экранного пересчёта длины.
+                    const dir = [ll[1][0] - ll[0][0], ll[1][1] - ll[0][1]];
+                    const dl = Math.hypot(dir[0], dir[1]) || 1;
+                    this._hachures.push({ line, anchor: ll[0], dir: [dir[0] / dl, dir[1] / dl] });
+                }
+            }
+            if (i < H)
+                requestAnimationFrame(step);
+            else
+                this._updateHachureLengths(map);
+        };
+        requestAnimationFrame(step);
+    }
+    /** CRS-точки → lon/lat (пропуская невалидные). */
+    _toLonLat(pts, src) {
+        const out = [];
+        for (const [x, y] of pts) {
+            const q = src && typeof src.toLonLat === 'function' ? src.toLonLat([x, y]) : null;
+            if (q && Number.isFinite(q[0]) && Number.isFinite(q[1]))
+                out.push([q[0], q[1]]);
+        }
+        return out;
+    }
+    /** Бергштрихи: отрезки в CRS → lon/lat → Line2 (одна группа, один материал). */
+    _buildHachureSegments(map, gridLike, isoCrs, src) {
+        const p = this._params;
+        const metersStep = p.hachureSpacing > 0 ? p.hachureSpacing : 1000;
+        // Шаг в единицах сетки. Для географического CRS метры переводим в градусы
+        // (грубо, по средней широте сетки); для проекционного — метры напрямую.
+        const geo = !!this._crs?.isGeographic;
+        let spacing = metersStep;
+        if (geo) {
+            const latMid = (gridLike.latAt(0) + gridLike.latAt(gridLike.height - 1)) / 2;
+            spacing = metersToDegrees(metersStep, latMid).dLat;
+        }
+        // Длина: штрихи строим единичной длины (только направление). Реальная длина в
+        // пикселях задаётся на кадре в _updateHachureLengths.
+        const segs = buildHachures(isoCrs, gridLike, {
+            spacing,
+            length: 1,
+            majorOnly: p.hachureMajorOnly === true,
+            everyNth: p.hachureEveryNth ?? 1,
+            preferSharpCorner: p.hachurePreferSharpCorner !== false,
+        });
+        if (!segs.length)
+            return;
+        if (this._materials.hachure)
+            this._materials.hachure.dispose();
+        this._materials.hachure = this._makeMaterial(p.hachureColor, p.hachureWidth, p.opacity);
+        this._hachures = [];
+        for (const [a, b] of segs) {
+            const ll = this._toLonLat([a, b], src);
+            if (ll.length !== 2)
+                continue;
+            const anchor = ll[0];
+            // Единичное направление в ИСХОДНОЙ (lon/lat) системе: сохраняем для пересчёта на кадре.
+            const dir = [ll[1][0] - ll[0][0], ll[1][1] - ll[0][1]];
+            const dl = Math.hypot(dir[0], dir[1]) || 1;
+            const line = this._addLine(map, [anchor, [anchor[0] + dir[0] / dl * 1e-9, anchor[1] + dir[1] / dl * 1e-9]], false, false, this._materials.hachure);
+            if (line)
+                this._hachures.push({ line, anchor, dir: [dir[0] / dl, dir[1] / dl] });
+        }
+        this._updateHachureLengths(map);
+    }
+    /**
+     * Длина бергштрихов в экранных пикселях. Пересчитывает конец каждого штриха
+     * на текущем масштабе карты (тот же принцип, что у Vector3D._applyConeScale):
+     * мировая длина пикселя = 2·dist·tan(fov/2) / высота_canvas.
+     * Вызывается из _update на каждом кадре; геометрия пересобирается только
+     * при изменении масштаба.
+     */
+    _updateHachureLengths(map) {
+        if (!this._hachures || !this._hachures.length || !map)
+            return;
+        const lenPx = this._params.hachureLengthPx > 0 ? this._params.hachureLengthPx : 14;
+        const canvas = map.renderer.domElement;
+        const hPixels = Math.max(1, canvas.clientHeight);
+        const fovRad = map.camera.fov * Math.PI / 180;
+        const wgPos = map.worldGroup.position;
+        const camPos = map.camera.position;
+        const v = this._scratchVec;
+        for (const h of this._hachures) {
+            // Мировая точка якоря → расстояние до камеры → масштаб пикселя.
+            const wp = this._anchorWorld(map, h.anchor);
+            if (!wp)
+                continue;
+            const dist = camPos.distanceTo(v.set(wp.x + wgPos.x, wp.y + wgPos.y, wp.z + wgPos.z));
+            const worldPerPixel = (2 * dist * Math.tan(fovRad / 2)) / hPixels;
+            const lenWorld = lenPx * worldPerPixel;
+            // Конец штриха в мире: якорь + направление * длина (в плоской карте — в XZ).
+            const endLonLat = this._offsetLonLat(map, h.anchor, h.dir, lenWorld);
+            if (!endLonLat)
+                continue;
+            this._setLineEnds(h.line, h.anchor, endLonLat, map);
         }
     }
     /** Адаптер: сетка растра → GridLike в координатах CRS. */
@@ -202,8 +468,46 @@ export class IsolineLayer extends SpatialObject {
             resolution: new THREE.Vector2(this._map.renderer.domElement.width, this._map.renderer.domElement.height),
         });
     }
-    /** Размещает одну полилинию (lon/lat) на карте или глобусе. */
-    _addLine(map, lonLatPts, major, closed) {
+    /** Мировая точка (относительно worldGroup) для lon/lat якоря штриха. */
+    _anchorWorld(map, lonLat) {
+        const globe = map.globe === true && !!map.surface;
+        if (globe) {
+            const p = map.projectSurfacePoint(lonLat, 'EPSG:4326', this._altitude, this._scratchVec, null);
+            return p ? { x: p.x, y: p.y, z: p.z } : null;
+        }
+        const p = map.project(lonLat, 'EPSG:4326');
+        if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+            return null;
+        return { x: p[0], y: this._altitude, z: p[1] };
+    }
+    /**
+     * Конец штриха в lon/lat: сдвиг якоря на `lenWorld` метров в направлении dir.
+     * Направление задано в lon/lat-пространстве, поэтому переводим метры в градусы
+     * по широте якоря (та же грубая формула, что и в metersToDegrees).
+     */
+    _offsetLonLat(map, anchor, dir, lenWorld) {
+        const lat = anchor[1];
+        // lenWorld — в мировых единицах карты. Для плоской карты оценка через масштаб
+        // дала бы метры; на глобусе — через сферу. Используем метры на местности:
+        // map.WORLD_SIZE соответствует окружности Земли, значит 1 мир-м ≈ 1 м местности
+        // в EPSG:3857-подобной карте. Для глобуса геометрия в метрах эллипсоида тоже ≈ 1:1.
+        const { dLon, dLat } = metersToDegrees(lenWorld, lat);
+        return [anchor[0] + dir[0] * dLon, anchor[1] + dir[1] * dLat];
+    }
+    /** Переставляет концы Line2-штриха в мировые точки, посчитанные через ту же проекцию. */
+    _setLineEnds(line, a, b, map) {
+        const pa = this._anchorWorld(map, a);
+        const pb = this._anchorWorld(map, b);
+        if (!pa || !pb)
+            return;
+        const cx = (pa.x + pb.x) / 2, cy = (pa.y + pb.y) / 2, cz = (pa.z + pb.z) / 2;
+        const arr = new Float32Array([pa.x - cx, pa.y - cy, pa.z - cz, pb.x - cx, pb.y - cy, pb.z - cz]);
+        line.geometry.setPositions(arr);
+        line.position.set(cx, cy, cz);
+        line.computeLineDistances();
+    }
+    /** Размещает одну полилинию (lon/lat) на карте или глобусе. Возвращает Line2. */
+    _addLine(map, lonLatPts, major, closed, materialOverride = null) {
         const globe = map.globe === true && !!map.surface;
         const pts = [];
         for (const [lon, lat] of lonLatPts) {
@@ -243,12 +547,14 @@ export class IsolineLayer extends SpatialObject {
         }
         const geom = new LineGeometry();
         geom.setPositions(arr);
-        const line = new Line2(geom, major ? this._materials.major : this._materials.normal);
+        const mat = materialOverride ?? (major ? this._materials.major : this._materials.normal);
+        const line = new Line2(geom, mat);
         line.computeLineDistances();
         line.position.set(cx, cy, cz);
         line.renderOrder = 998;
         this._group.add(line);
         this._lines.push(line);
+        return line;
     }
     _disposeLines() {
         for (const l of this._lines) {
@@ -258,6 +564,7 @@ export class IsolineLayer extends SpatialObject {
                 l.geometry.dispose();
         }
         this._lines = [];
+        this._hachures = [];
         this._group.clear();
     }
     /** Обновление разрешения материалов при изменении canvas (как у Polyline._update). */
@@ -273,6 +580,8 @@ export class IsolineLayer extends SpatialObject {
         if (this._isWithinView()) {
             this._group.visible = true;
             this._isVisible = true;
+            // Бергштрихи держат постоянный экранный размер: пересчёт на каждом кадре.
+            this._updateHachureLengths(map);
         }
         else {
             this._group.visible = false;

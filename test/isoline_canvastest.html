@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Isolines — canvas test (bratkov.tif)</title>
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #111; color: #ddd; }
+    #wrap { display: flex; height: 100%; }
+    canvas { background: #1b1b1b; flex: 1; }
+    #panel { width: 260px; padding: 12px; box-sizing: border-box; font-size: 13px; overflow: auto; }
+    #panel label { display: block; margin-top: 8px; }
+    #panel input { width: 100%; }
+    #panel button { margin-top: 12px; width: 100%; padding: 6px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+    <canvas id="c"></canvas>
+    <div id="panel">
+        <div><b>Isolines · GeoTIFF</b></div>
+        <label>источник: test/bratkov.tif</label>
+        <label>макс. сторона сетки (даунсэмпл) <input id="res" type="number" value="128"></label>
+        <label>step (пусто = авто, 1/20 диапазона) <input id="step" type="number" placeholder="авто"></label>
+        <label>majorStep (кратно step, пусто = каждый 5-й) <input id="major" type="number" placeholder="авто"></label>
+        <label>hachures <input id="hach" type="checkbox"></label>
+        <label>labels <input id="labels" type="checkbox" checked></label>
+        <button id="go">перегенерировать</button>
+        <div id="info" style="margin-top:12px;white-space:pre-wrap"></div>
+    </div>
+</div>
+
+<script type="module">
+import {
+    marchingSquares,
+    buildLevels,
+    fieldRange,
+    buildHachures,
+    placeLabels,
+} from '../js/Isolines.js';
+import { fromArrayBuffer } from '../js/js_TP/geotiff.bundle.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+
+/* Кэш растра: читаем tif один раз. */
+let rasterCache = null;
+
+/**
+ * Читает bratkov.tif и понижает разрешение блочным усреднением до `maxSide`
+ * по большей стороне. Возвращает GridLike с координатами геопривязки
+ * (в единицах CRS файла, без перепроецирования).
+ */
+async function loadGrid(maxSide) {
+    if (!rasterCache) {
+        const buf = await (await fetch('./bratkov.tif')).arrayBuffer();
+        const tiff = await fromArrayBuffer(buf);
+        const image = await tiff.getImage();
+        const W0 = image.getWidth(), H0 = image.getHeight();
+        const [rd] = await image.readRasters({ samples: [0] });
+        const origin = image.getOrigin();       // [x0, y0]
+        const res = image.getResolution();      // [dx, dy], dy обычно < 0
+        let noData = null;
+        try {
+            const nd = image.getGDALNoData?.();
+            if (nd != null) noData = nd;
+        } catch { /* ignore */ }
+        rasterCache = { data: rd, W0, H0, origin, res, noData };
+    }
+    const { data, W0, H0, origin, res, noData } = rasterCache;
+
+    // Фактор понижения.
+    const f = Math.max(1, Math.ceil(Math.max(W0, H0) / maxSide));
+    const W = Math.floor(W0 / f), H = Math.floor(H0 / f);
+
+    // Блочное среднее по f×f, nodata исключаем из среднего.
+    const values = new Array(W * H);
+    for (let by = 0; by < H; by++) {
+        for (let bx = 0; bx < W; bx++) {
+            let s = 0, n = 0;
+            for (let dy = 0; dy < f; dy++) {
+                for (let dx = 0; dx < f; dx++) {
+                    const v = data[(by * f + dy) * W0 + (bx * f + dx)];
+                    if (!Number.isFinite(v)) continue;
+                    if (noData !== null && v === noData) continue;
+                    s += v; n++;
+                }
+            }
+            values[by * W + bx] = n ? s / n : null;
+        }
+    }
+
+    // Координаты узлов: центры блоков, в единицах CRS файла.
+    const dxStep = res[0] * f, dyStep = res[1] * f;
+    const x0 = origin[0] + (res[0] * f) / 2;
+    const y0 = origin[1] + (res[1] * f) / 2;
+
+    return {
+        width: W,
+        height: H,
+        values,
+        lonAt: (x) => x0 + x * dxStep,
+        latAt: (y) => y0 + y * dyStep,
+        _factor: f,
+        _srcSize: [W0, H0],
+    };
+}
+
+/* Перевод (lon, lat) в пиксели канваса. */
+function makeProj(grid, w, h, pad) {
+    const lon0 = grid.lonAt(0), lon1 = grid.lonAt(grid.width - 1);
+    const lat0 = grid.latAt(0), lat1 = grid.latAt(grid.height - 1);
+    const sx = (w - 2 * pad) / (lon1 - lon0);
+    const sy = (h - 2 * pad) / (lat1 - lat0);
+    const s = Math.min(sx, sy);
+    const ox = (w - s * (lon1 - lon0)) / 2;
+    const oy = (h - s * (lat1 - lat0)) / 2;
+    return ([lon, lat]) => [ox + (lon - lon0) * s, h - (oy + (lat - lat0) * s)];
+}
+
+async function draw() {
+    const res = Math.max(8, +document.getElementById('res').value);
+    const step = +document.getElementById('step').value;
+    const majorStep = +document.getElementById('major').value;
+    const wantHach = document.getElementById('hach').checked;
+    const wantLabels = document.getElementById('labels').checked;
+
+    // Размер канваса под окно.
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const t0 = performance.now();
+    const grid = await loadGrid(res);
+    const range = fieldRange(grid.values, 0.995);
+    if (!range) { info.textContent = 'нет валидных значений'; return; }
+    const span = range.max - range.min;
+    const autoStep = span / 20 || 1;
+    const useStep = step > 0 ? step : autoStep;
+    const useMajor = majorStep > 0 ? majorStep : useStep * 5;
+    const levels = buildLevels({
+        min: range.min,
+        max: range.max,
+        step: useStep,
+        majorStep: useMajor,
+        inset: 0,
+    });
+    const proj = makeProj(grid, w, h, 20);
+
+    // Фон: цвет по значению (для визуальной проверки).
+    for (let y = 0; y < grid.height - 1; y++) {
+        for (let x = 0; x < grid.width - 1; x++) {
+            const v = grid.values[y * grid.width + x];
+            const t = Math.max(0, Math.min(1, (v - range.min) / (range.max - range.min)));
+            const p0 = proj([grid.lonAt(x), grid.latAt(y)]);
+            const p1 = proj([grid.lonAt(x + 1), grid.latAt(y + 1)]);
+            ctx.fillStyle = `hsl(${240 - 240 * t}, 45%, ${18 + 22 * t}%)`;
+            ctx.fillRect(p0[0], p1[1], p1[0] - p0[0] + 0.5, p0[1] - p1[1] + 0.5);
+        }
+    }
+
+    // Изолинии.
+    let lineCount = 0, pointCount = 0;
+    const allLines = [];
+    for (const L of levels) {
+        const lines = marchingSquares(grid, L.value, { nodata: 'skip', minLength: 0 });
+        for (const line of lines) {
+            line.major = L.major;
+            allLines.push(line);
+            lineCount++;
+            pointCount += line.points.length;
+            ctx.beginPath();
+            line.points.forEach(([lon, lat], i) => {
+                const [px, py] = proj([lon, lat]);
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            if (line.closed) ctx.closePath();
+            ctx.strokeStyle = L.major ? '#ffd27a' : '#c9d6e8';
+            ctx.lineWidth = L.major ? 1.6 : 0.8;
+            ctx.stroke();
+        }
+    }
+
+    // Бергштрихи.
+    if (wantHach) {
+        const segs = buildHachures(allLines, grid, { spacing: 0.8, length: 0.25, majorOnly: false });
+        ctx.strokeStyle = '#ff8a8a';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (const [a, b] of segs) {
+            const [ax, ay] = proj(a);
+            const [bx, by] = proj(b);
+            ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+    }
+
+    // Подписи.
+    if (wantLabels) {
+        const labels = placeLabels(allLines, { alongSpacing: 3, startOffset: 1, majorOnly: true });
+        ctx.font = '11px system-ui';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const lb of labels) {
+            const [px, py] = proj(lb.point);
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(-lb.angle * Math.PI / 180);
+            ctx.fillText(String(Math.round(lb.value)), 0, 0);
+            ctx.restore();
+        }
+    }
+
+    const dt = (performance.now() - t0).toFixed(1);
+    info.textContent =
+        `узлов: ${grid.width}×${grid.height}\n` +
+        `диапазон: ${range.min.toFixed(0)} … ${range.max.toFixed(0)} (maxRaw ${range.maxRaw.toFixed(0)})\n` +
+        `уровней: ${levels.length}\n` +
+        `линий: ${lineCount}, точек: ${pointCount}\n` +
+        `время: ${dt} мс`;
+}
+
+const safeDraw = () => draw().catch((e) => {
+    console.error(e);
+    info.textContent = 'ошибка: ' + (e?.message || e);
+});
+document.getElementById('go').addEventListener('click', safeDraw);
+window.addEventListener('resize', safeDraw);
+safeDraw();
+</script>
+</body>
+</html>

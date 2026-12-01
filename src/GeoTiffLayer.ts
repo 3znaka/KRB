@@ -13,15 +13,16 @@ import { applyGapMaskToMaterial } from './PolygonUtils.js';
 import { assetUrl } from './assets.js';
 import { buildDots, type DotParams } from './DotsBuilder.js';
 import { PointCloud } from './PointCloud.js';
+import { IsolineLayer, type IsolineParams } from './IsolineLayer.js';
 
-/** Виды отображения растра: цвет, рельеф, точечный способ. */
-export type GeoTiffMode = 'color' | 'elevation' | 'dots';
+/** Виды отображения растра: цвет, рельеф, точечный способ, изолинии. */
+export type GeoTiffMode = 'color' | 'elevation' | 'dots' | 'isolines';
 
 /** Нормализует опцию mode в массив видов. По умолчанию — цвет (как раньше, без mode). */
 function normalizeMode(mode: GeoTiffMode | GeoTiffMode[] | undefined): GeoTiffMode[] {
     if (mode === undefined) return [];
     const list = Array.isArray(mode) ? mode : [mode];
-    const allowed: GeoTiffMode[] = ['color', 'elevation', 'dots'];
+    const allowed: GeoTiffMode[] = ['color', 'elevation', 'dots', 'isolines'];
     for (const m of list) {
         if (!allowed.includes(m)) throw new Error(`GeoTiffLayer: неизвестный mode "${m}"`);
     }
@@ -108,6 +109,8 @@ export class GeoTiffLayer extends SpatialObject {
         this._mode = normalizeMode(options.mode);
         this._dotParams = options.dotParams ?? null;
         this._dotsObject = null;
+        this._isolineParams = options.isolineParams ?? null;
+        this._isolinesObject = null;
         this._asElevation = options.asElevation === true || this._mode.includes('elevation');
         this._elevationHeightScale = options.heightScale ?? DEFAULT_HEIGHT_SCALE;
 
@@ -115,7 +118,7 @@ export class GeoTiffLayer extends SpatialObject {
         this._mergeIntoTiles = options.mergeIntoTiles !== false;
 
         // Точки dots строятся из сырых значений растра — сохраняем их в памяти.
-        if (this._asElevation || this._mode.includes('dots')) this._keepRawData = true;
+        if (this._asElevation || this._mode.includes('dots') || this._mode.includes('isolines')) this._keepRawData = true;
         else if (options.keepRawData === true) this._keepRawData = true;
         else if (options.keepRawData === false) this._keepRawData = false;
         else this._keepRawData = options.colorRamp !== undefined;
@@ -800,7 +803,37 @@ getWarpSegments() {
         if (this._map) this._dotsObject.addTo(this._map);
     }
 
+    /** Изолинии: IsolineLayer по сырому растру (см. IsolineLayer.ts). */
+    _buildIsolines(data, width, height, noData) {
+        if (!this._geoOrigin || !this._geoResolution) {
+            console.warn('GeoTiffLayer: mode "isolines" — нет геопривязки растра');
+            return;
+        }
+        // Значения растра с учётом nodata → null.
+        const values = new Array(width * height);
+        for (let i = 0; i < data.length; i++) {
+            const v = data[i];
+            values[i] = (!Number.isFinite(v) || (noData !== null && v === noData)) ? null : v;
+        }
+        if (this._isolinesObject) this._isolinesObject.remove();
+        this._isolinesObject = new IsolineLayer({
+            grid: {
+                width, height, values,
+                origin: [this._geoOrigin[0], this._geoOrigin[1]],
+                resolution: [this._geoResolution[0], this._geoResolution[1]],
+            },
+            crs: this._crsCode ?? undefined,
+            params: this._isolineParams ?? {},
+            altitude: this._altitude,
+        });
+        if (this._map) this._isolinesObject.addTo(this._map);
+    }
+
     protected _teardown() {
+        if (this._isolinesObject) {
+            try { this._isolinesObject.remove(); } catch { /* swallow */ }
+            this._isolinesObject = null;
+        }
         if (this._dotsObject) {
             try { this._dotsObject.remove(); } catch { /* swallow */ }
             this._dotsObject = null;
@@ -931,14 +964,20 @@ if (this._maskEnabled && map.worldGroup) {
             }
         }
 
-        // Режим dots-only: подложка растра не показывается, видны только точки.
-        this._group.visible = !this._dotsOnly();
+        // Подложка растра рисуется только при явном виде 'color' или 'elevation'.
+        // Точечный режим и изолинии выводят только свои объекты.
+        this._group.visible = this._substrateVisible();
         this._isVisible = true;
     }
 
-    /** true, если растр показывает только точки (без цвета и рельефа). */
-    _dotsOnly() {
-        return this._mode.includes('dots') && !this._mode.includes('color') && !this._mode.includes('elevation');
+    /**
+     * true, если нужно рисовать подложку растра.
+     * Явный `mode` без 'color'/'elevation' скрывает подложку. Без `mode`
+     * (старый API: colorRamp / asElevation) подложка рисуется как раньше.
+     */
+    _substrateVisible() {
+        if (this._mode.length === 0) return true;
+        return this._mode.includes('color') || this._mode.includes('elevation');
     }
 
     /** Глобус: есть ли хоть одна видимая точка растра. */
@@ -1291,6 +1330,9 @@ async _openTiff() {
         // Точечный способ: точки по значениям растра (нужны сырые данные и геопривязка).
         if (this._mode.includes('dots')) {
             this._buildDotsCloud(data, width, height, noData);
+        }
+        if (this._mode.includes('isolines')) {
+            this._buildIsolines(data, width, height, noData);
         }
 
         let minV = this._minValue;

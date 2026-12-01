@@ -28,6 +28,10 @@ export interface RasterClassifyOptions {
      * экстремумы сверху не сжимают шкалу. Совпадает с upperPercentile тепловой карты.
      */
     upperPercentile?: number;
+    /** Предел клампинга поля: насыщенные значения не задают верх шкалы (см. HeatmapField.range). */
+    saturateAt?: number;
+    /** Готовый верх шкалы (по покрытию площади). Задаёт max, если он указан. */
+    ceiling?: number | null;
     /** Порог для auto: не больше этого числа уникальных целых значений → дискретный. */
     maxDiscreteValues?: number;
 }
@@ -141,7 +145,12 @@ export function classifyRaster(
     // Верхняя граница по перцентилю (если задана): экстремум не растягивает шкалу.
     if (opts.upperPercentile !== undefined && sample.length > 1) {
         const sorted = sample.slice().sort((a, b) => a - b);
-        max = sorted[Math.min(sorted.length - 1, Math.floor(opts.upperPercentile * (sorted.length - 1)))];
+        let hi = Math.min(sorted.length - 1, Math.floor(opts.upperPercentile * (sorted.length - 1)));
+        // Насыщенные клампом значения не задают верх шкалы — та же логика, что в HeatmapField.range.
+        if (opts.saturateAt !== undefined) {
+            while (hi > 0 && sorted[hi] >= opts.saturateAt) hi--;
+        }
+        max = sorted[hi];
     }
     const allIntegers = sample.every(v => Number.isInteger(v));
     const maxDiscrete = opts.maxDiscreteValues ?? 20;
@@ -157,7 +166,19 @@ export function classifyRaster(
         return { kind, breaks: [], categories, min, max };
     }
 
-    const breaks = calculateBreaks(sample, opts.classification ?? 'jenks', opts.classes ?? 5);
+    // Классы строим по «телу» данных: значения выше верха шкалы (вылеты) не растягивают интервалы.
+    // Верх шкалы — по покрытию площади (ceiling), он совпадает с тепловой картой.
+    if (opts.ceiling !== undefined && opts.ceiling !== null && Number.isFinite(opts.ceiling)) {
+        max = opts.ceiling;
+    }
+    let classSample = sample;
+    if (max < Infinity) {
+        const body = sample.filter(v => v <= max);
+        if (body.length >= 2) classSample = body;
+    }
+    const breaks = calculateBreaks(classSample, opts.classification ?? 'jenks', opts.classes ?? 5);
+    // Верхняя граница последнего класса — отсечённый max, а не выброс.
+    if (breaks.length >= 2) breaks[breaks.length - 1] = max;
     return { kind, breaks, categories: [], min, max };
 }
 

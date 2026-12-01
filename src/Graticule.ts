@@ -1157,14 +1157,22 @@ private _createMaterial(): void {
             && typeof (crs as any).fromLonLat === 'function'
             && (crs as any).projName === 'formula';
         // Итерация по долготе/широте, если CRS geographic, есть разрывы или формульная проекция
-        const useGeoIter = isGeo || hasLobes || isFormula;
+        // Проекции с центральным меридианом ≠ 0 (UTM, LAEA, Альберс и т.п.): сетка
+        // должна строиться в lon/lat вокруг lon0, а не в проекционных координатах
+        // вокруг нуля — иначе меридианы и параллели сдвигаются и обрезаются.
+        const lon0 = Number.isFinite((crs as any).lon0) ? (crs as any).lon0 : 0;
+        const isOffsetProj = !isGeo && !hasLobes && !isFormula && Math.abs(lon0) > 1e-9;
+        const useGeoIter = isGeo || hasLobes || isFormula || isOffsetProj;
 
         let genMinX: number, genMaxX: number, genMinY: number, genMaxY: number;
 
         if (mode === 'full-world') {
             if (useGeoIter) {
-                genMinX = -180; genMaxX = 180;
-                genMinY = -90;  genMaxY = 90;
+                // Смещённая проекция: сетка только в полосе своей зоны (±90° от lon0),
+                // за её пределами проекция не определена (UTM — ±3°, см. Projection._domainExtent).
+                const half = isOffsetProj ? 90 : 180;
+                genMinX = lon0 - half; genMaxX = lon0 + half;
+                genMinY = -90;         genMaxY = 90;
             } else {
                 genMinX = -crs.halfExtentX; genMaxX = crs.halfExtentX;
                 genMinY = -crs.halfExtentY; genMaxY = crs.halfExtentY;
@@ -1434,6 +1442,11 @@ private _createMaterial(): void {
             // Глобус: точка на поверхности эллипсоида (как полилиния), а не плоская проекция.
             const globe = this._isGlobe();
             const v = globe ? new THREE.Vector3() : null;
+            // Смещённая проекция: меридиан за пределами полусферы вокруг lon0 — на обратной
+            // стороне зоны, там проекция не определена; такие точки отбрасываем.
+            const lon0 = Number.isFinite((this._crsRaw as any)?.lon0) ? (this._crsRaw as any).lon0 : 0;
+            const offset = !this._crsRaw?.isGeographic && Math.abs(lon0) > 1e-9;
+            if (offset && Math.abs(lon - lon0) > 90 + 1e-9 && Math.abs(lon - lon0) < 270 - 1e-9) return [];
             for (let i = 0; i <= N; i++) {
                 const lat = latMin + (latMax - latMin) * (i / N);
                 if (globe) {
@@ -1528,9 +1541,16 @@ private _createStencilMask(): void {
     if (!this._maskEnabled || !this._map || !this._crsRaw) return;
 
     const realLobes = this._getLobes();
-    // Если лепестков нет (непрерывная проекция), создаем один искусственный,
-    // покрывающий весь мир.
-    const lobes = realLobes ?? [{ latMin: -90, latMax: 90, lonMin: -180, lonMax: 180 }];
+    // Если лепестков нет (непрерывная проекция), создаем один искусственный.
+    // Для смещённых проекций (UTM, LAEA…) мир дальше полусферы от lon0 не однозначен:
+    // контур на весь мир самопересекается и режет карту — берём только полосу зоны.
+    let lobes = realLobes;
+    if (!lobes) {
+        const lon0 = Number.isFinite((this._crsRaw as any)?.lon0) ? (this._crsRaw as any).lon0 : 0;
+        const offset = !this._crsRaw?.isGeographic && Math.abs(lon0) > 1e-9;
+        const half = offset ? 90 : 180;
+        lobes = [{ latMin: -90, latMax: 90, lonMin: lon0 - half, lonMax: lon0 + half }];
+    }
 
     const group = new THREE.Group();
     group.name = 'graticule-mask';

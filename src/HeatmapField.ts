@@ -159,18 +159,39 @@ export class HeatmapGrid {
      * @param percentile Отсечение выбросов: 0..1 (например 0.02 — отбросить
      *        по 2% крайних значений с каждой стороны). По умолчанию 0.
      */
-    range(percentile = 0, upperPercentile?: number): { min: number; max: number } | null {
+    /**
+     * Верхняя граница по ПЛОЩАДИ: наименьшее значение v, при котором узлы со значением ≤ v
+     * покрывают долю `areaShare` территории. Каждый узел весится косинусом широты
+     * (площадь ячейки на сфере), иначе полярные полосы переоценены. Значения выше — «вылеты».
+     */
+    areaUpperBound(areaShare = 0.95): number | null {
+        return areaUpperBoundOf(this.values, this.width, this.height, this.latMin, this.latMax, areaShare);
+    }
+
+    range(percentile = 0, upperPercentile?: number, saturateAt?: number): { min: number; max: number } | null {
         const vals = [];
         for (const v of this.values) if (v !== null && Number.isFinite(v)) vals.push(v);
         if (vals.length === 0) return null;
         vals.sort((a, b) => a - b);
         const n = vals.length;
         const lo = Math.floor(percentile * (n - 1));
-        // Верхняя граница может задаваться отдельно (асимметричное отсечение):
-        // экстремумы у полюса не сжимают шкалу, а нижний край остаётся как есть.
-        const hi = upperPercentile !== undefined
-            ? Math.floor(upperPercentile * (n - 1))
-            : n - 1 - lo;
+        // Верх шкалы — по покрытию площади (см. areaUpperBound): вылеты сверху отсекаются,
+        // а классы заполняют территорию. Если площадь не посчиталась — запасной путь.
+        const areaTop = upperPercentile !== undefined ? this.areaUpperBound(upperPercentile) : null;
+        let hi = areaTop !== null
+            ? vals.findIndex(v => v >= areaTop)
+            : upperPercentile !== undefined
+                ? Math.floor(upperPercentile * (n - 1))
+                : n - 1 - lo;
+        if (hi < 0) hi = n - 1;
+        // Значения, упёршиеся в предел клампинга (saturateAt), — это не «тело» карты,
+        // а насыщенные полюсные ячейки. Если перцентиль попал в них, верх шкалы берём
+        // по последнему ненасыщенному значению: тогда тело карты занимает ramp целиком.
+        if (saturateAt !== undefined && vals[hi] >= saturateAt) {
+            let k = hi;
+            while (k > lo && vals[k] >= saturateAt) k--;
+            hi = k;
+        }
         return { min: vals[lo], max: vals[Math.max(lo, hi)] };
     }
 
@@ -180,6 +201,42 @@ export class HeatmapGrid {
         for (const v of this.values) if (v !== null && Number.isFinite(v)) n++;
         return n;
     }
+}
+
+/**
+ * Верхняя граница по ПЛОЩАДИ для регулярной сетки (строки от latMin к latMax).
+ * Наименьшее значение v, при котором узлы ≤ v покрывают долю `areaShare` территории.
+ * Вес узла — cos(широты): площадь ячейки на сфере. Значения выше — «вылеты».
+ */
+export function areaUpperBoundOf(
+    values: FieldValue[],
+    width: number,
+    height: number,
+    latMin: number,
+    latMax: number,
+    areaShare = 0.95,
+): number | null {
+    const pts: [number, number][] = [];
+    let total = 0;
+    for (let y = 0; y < height; y++) {
+        const lat = latMin + (latMax - latMin) * (y / (height - 1));
+        const w = Math.max(0, Math.cos(lat * Math.PI / 180));
+        for (let x = 0; x < width; x++) {
+            const v = values[y * width + x];
+            if (v === null || !Number.isFinite(v)) continue;
+            pts.push([v, w]);
+            total += w;
+        }
+    }
+    if (pts.length === 0 || !(total > 0)) return null;
+    pts.sort((a, b) => a[0] - b[0]);
+    const target = areaShare * total;
+    let acc = 0;
+    for (const [v, w] of pts) {
+        acc += w;
+        if (acc >= target) return v;
+    }
+    return pts[pts.length - 1][0];
 }
 
 /**

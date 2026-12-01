@@ -72,6 +72,15 @@ const PROJECTIONS = [
     { code: 'ESRI:54052',   label: 'Goode' },
     { code: 'FLOWER:0000',  label: 'Цветок' },
     { code: 'MATVEEV:0001', label: 'Матвеев' },
+    // EPSG из реестра (src/epsg_defs.json) — для проверки критериев на разных классах проекций.
+    { code: 'EPSG:3395',  label: 'Меркатор (WGS84, 3395)' },
+    { code: 'EPSG:4087',  label: 'Равнопромежуточная (4087)' },
+    { code: 'EPSG:6933',  label: 'Равновеликая цилиндр. (6933)' },
+    { code: 'EPSG:3577',  label: 'Альберс (3577)' },
+    { code: 'EPSG:3035',  label: 'LAEA Европа (3035)' },
+    { code: 'EPSG:3408',  label: 'LAEA Север (3408)' },
+    { code: 'EPSG:3031',  label: 'Полярная стереогр. Ю (3031)' },
+    { code: 'EPSG:32637', label: 'UTM 37N (32637)' },
 ];
 const CHARACTERS = [
     { key: 'angles', label: 'По углам' },
@@ -112,7 +121,9 @@ KRB.crs.registry.registerFormula('EQ_RECT', [
 });
 
 async function ensureProjections() {
-    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000']);
+    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000', 'ADPKP:0072']);
+    // EPSG-коды берём из реестра epsg_defs.json по коду.
+    await KRB.addCrs(PROJECTIONS.map(p => p.code).filter(c => c.startsWith('EPSG:')));
     try { await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001'); } catch (e) {
         console.warn('MATVEEV не загружен', e);
     }
@@ -170,7 +181,7 @@ async function recreate() {
         target: 'map',
         crs: state.proj,
         layers: [distortion],
-       graticule: { crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 },
+   //    graticule: { crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 },
         view: new KRB.View({ centerLonLat: [10, 20], zoom: 0.6, minZoom: 0, maxZoom: 6 }),
     });
 

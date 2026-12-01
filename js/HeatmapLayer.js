@@ -216,7 +216,7 @@ export class HeatmapLayer extends SpatialObject {
         if (Number.isFinite(o.min) && Number.isFinite(o.max) && o.max > o.min) {
             return { min: o.min, max: o.max };
         }
-        return this._grid ? this._grid.range(o.percentile ?? 0, o.upperPercentile) : null;
+        return this._grid ? this._grid.range(o.percentile ?? 0, o.upperPercentile, o.saturateAt) : null;
     }
     _colorizeOptions() {
         const o = this._opts;

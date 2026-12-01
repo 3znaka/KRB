@@ -12,7 +12,8 @@
 import { SpatialObject } from './SpatialObject.js';
 import { HeatmapLayer } from './HeatmapLayer.js';
 import { DistortionIsolineLayer, sampleDistortionGrid } from './DistortionIsolines.js';
-import { distortionField } from './HeatmapSources.js';
+import { distortionField, SCALE_MAX_DEFAULT, ANGLE_MAX_DEFAULT } from './HeatmapSources.js';
+import { areaUpperBoundOf } from './HeatmapField.js';
 import { buildRasterLegend } from './RasterLegend.js';
 /** Сетка по умолчанию — общая для изолиний и тепловой карты (одинаковая плотность). */
 const DEFAULT_WIDTH = 180;
@@ -31,8 +32,25 @@ function defaultStep(metric) {
         default: return 0.1;
     }
 }
-/** Перцентиль верхней границы шкалы: экстремумы у полюса не сжимают остальную карту. */
-const UPPER_PERCENTILE = 0.995;
+/**
+ * Доля ПЛОЩАДИ карты, которую должны покрывать классы (по её фактическому покрытию,
+ * см. HeatmapGrid.areaUpperBound). Хвост сверх неё — «вылеты» — уходит в верхний класс.
+ */
+const UPPER_PERCENTILE = 0.95;
+/**
+ * Предел клампинга метрики (см. distortionFieldExact). Значения на нём — насыщенные
+ * полюсные ячейки, а не тело карты; шкала от них не должна зависеть.
+ */
+function saturationCap(metric) {
+    switch (metric) {
+        case 'angles': return ANGLE_MAX_DEFAULT;
+        case 'scale':
+        case 'm':
+        case 'n': return SCALE_MAX_DEFAULT;
+        case 'total': return undefined; // смесь — клампится по частям, предела в одном числе нет
+        default: return undefined;
+    }
+}
 const CHARACTER_ALIASES = {
     'углы': 'angles', 'площадь': 'area', 'форма': 'shape', 'масштаб': 'scale', 'общая': 'total',
 };
@@ -163,12 +181,15 @@ export class Distortion extends SpatialObject {
         // Шаг уровней зависит от характера: масштаб безразмерен и лежит в ~[0, 10],
         // углы — в градусах. Фиксированный шаг 5 для масштаба давал бы почти нет уровней.
         const step = o.step ?? defaultStep(this._metric);
+        // Диапазон уровней — по покрытию площади (как у тепловой карты), если не задан явно:
+        // полюсные выбросы не растягивают набор изолиний на всю карту.
+        const area = o.min === undefined && o.max === undefined ? this._areaRange() : null;
         const params = {
             step,
             majorStep: o.majorStep ?? step * 4,
             levels: o.levels,
-            min: o.min,
-            max: o.max,
+            min: o.min ?? area?.min,
+            max: o.max ?? area?.max,
             labels: o.labels ?? true,
             labelMajorOnly: o.labelMajorOnly ?? true,
             color: o.color ?? '#2563eb',
@@ -208,6 +229,8 @@ export class Distortion extends SpatialObject {
             max: o.max,
             // Верх шкалы — перцентиль: экстремумы у полюса не сжимают остальную карту.
             upperPercentile: o.min === undefined && o.max === undefined ? UPPER_PERCENTILE : undefined,
+            // Насыщенные клампом полюсные ячейки не задают верх шкалы (см. HeatmapField.range).
+            saturateAt: o.min === undefined && o.max === undefined ? saturationCap(this._metric) : undefined,
             opacity: o.opacity ?? 1,
             altitude: o.altitude,
             minZoom: o.minZoom,
@@ -242,6 +265,8 @@ export class Distortion extends SpatialObject {
         const values = this._sampledValues();
         if (!values.length)
             return;
+        // Верх шкалы считается по площади (как у тепловой карты), поэтому легенда и карта совпадают.
+        const top = this._areaTop();
         const ropts = {
             colorRamp: this._opts.colorRamp ?? 'viridis',
             classification: this._opts.classification ?? 'equal',
@@ -249,6 +274,8 @@ export class Distortion extends SpatialObject {
             pretty: this._opts.pretty,
             prettyTolerance: this._opts.prettyTolerance,
             upperPercentile: this._opts.min === undefined && this._opts.max === undefined ? UPPER_PERCENTILE : undefined,
+            saturateAt: this._opts.min === undefined && this._opts.max === undefined ? saturationCap(this._metric) : undefined,
+            ceiling: this._opts.min === undefined && this._opts.max === undefined ? top : undefined,
             display: lc.display ?? (this._opts.kind === 'heatmap' ? 'gradient' : 'classes'),
             title: lc.title ?? this._opts.title ?? CHARACTER_TITLES[this._metric],
             template: lc.template,
@@ -265,6 +292,34 @@ export class Distortion extends SpatialObject {
         catch (err) {
             console.warn('Distortion: legend build failed', err);
         }
+    }
+    /**
+     * Верх шкалы по покрытию площади: значение, которое покрывает UPPER_PERCENTILE
+     * территории (с весом cos φ). Тот же расчёт, что у тепловой карты.
+     */
+    _areaTop() {
+        return this._areaRange()?.max ?? null;
+    }
+    /**
+     * Диапазон шкалы по покрытию площади: min — наименьшее значение сетки,
+     * max — значение, покрывающее UPPER_PERCENTILE территории. Общий расчёт для
+     * тепловой карты, легенды и изолиний.
+     */
+    _areaRange() {
+        if (!this._map)
+            return null;
+        const b = this._opts.bounds ?? DEFAULT_BOUNDS;
+        const width = this._opts.width ?? DEFAULT_WIDTH;
+        const height = this._opts.height ?? DEFAULT_HEIGHT;
+        const grid = sampleDistortionGrid(this._field(), { width, height, ...b });
+        const max = areaUpperBoundOf(grid.values, grid.width, grid.height, b.latMin, b.latMax, UPPER_PERCENTILE);
+        if (max === null)
+            return null;
+        let min = Infinity;
+        for (const v of grid.values)
+            if (v !== null && Number.isFinite(v) && v < min)
+                min = v;
+        return Number.isFinite(min) ? { min, max } : null;
     }
     /**
      * Значения поля на той же сетке, что и слой: основа для классов и шкалы легенды.

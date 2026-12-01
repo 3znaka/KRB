@@ -57,6 +57,8 @@ export interface HeatmapLayerOptions {
     percentile?: number;
     /** Верхний перцентиль шкалы (0..1), отдельно от нижнего; экстремумы сверху отсекаются. */
     upperPercentile?: number;
+    /** Предел клампинга поля: значения на нём считаются насыщенными и не задают верх шкалы. */
+    saturateAt?: number;
     /** Цвет для узлов без данных. */
     nodataColor?: [number, number, number, number];
 
@@ -270,7 +272,7 @@ export class HeatmapLayer extends SpatialObject {
         if (Number.isFinite(o.min) && Number.isFinite(o.max) && o.max > o.min) {
             return { min: o.min, max: o.max };
         }
-        return this._grid ? this._grid.range(o.percentile ?? 0, o.upperPercentile) : null;
+        return this._grid ? this._grid.range(o.percentile ?? 0, o.upperPercentile, o.saturateAt) : null;
     }
 
     _colorizeOptions() {

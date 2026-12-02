@@ -23,12 +23,16 @@ import { Projections } from './Projections.js';
 import { SpatialObject, ZoomInterpolation, SpatialPosition } from './SpatialObject.js';
 import { PointCloudLOD } from './PointCloudLOD.js';
 import { createPointCountWorker, type PointCountWorker } from './PointCloudWorker.js';
+import {
+    SHAPE_CODES_REGISTRY, SHAPE_CODE_DIAMOND, SHAPE_SDF_GLSL,
+    type ShapeName,
+} from './ShapeRegistry.js';
 
 // =====================================================================
 // РўРёРїС‹
 // =====================================================================
 
-export type PointShape = 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+export type PointShape = ShapeName | 'diamond' | 'cross';
 export type PointCloudAltitudeMode = 'clampToGround' | 'absolute';
 /**
  * shaped вЂ” СЂР°Р·РјРµСЂ, С„РѕСЂРјР° Рё РѕРєР°РЅС‚РѕРІРєР° РЅР° РєР°Р¶РґСѓСЋ С‚РѕС‡РєСѓ (ShaderMaterial).
@@ -101,12 +105,11 @@ export interface PointOptions extends Omit<PointCloudOptions, 'positions' | 'col
 // РљРѕРЅСЃС‚Р°РЅС‚С‹ Рё С€РµР№РґРµСЂ
 // =====================================================================
 
+/** Код формы для шейдера: канонические имена из реестра + алиас cross. */
 const SHAPE_CODE: Record<PointShape, number> = {
-    circle: 0,
-    square: 1,
-    diamond: 2,
-    triangle: 3,
-    cross: 4,
+    ...SHAPE_CODES_REGISTRY,
+    diamond: SHAPE_CODE_DIAMOND,
+    cross: SHAPE_CODES_REGISTRY.plus,
 };
 
 const POINT_RENDER_ORDER = 1000;
@@ -164,29 +167,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     varying float vShape;
     varying float vSize;
 
-    float shapeDistance(vec2 p, float shape) {
-        if (shape < 0.5) {
-            // circle
-            return length(p) - 0.5;
-        } else if (shape < 1.5) {
-            // square
-            vec2 d = abs(p) - vec2(0.5);
-            return max(d.x, d.y);
-        } else if (shape < 2.5) {
-            // diamond
-            return abs(p.x) + abs(p.y) - 0.5;
-        } else if (shape < 3.5) {
-            // triangle, РІРµСЂС€РёРЅР° РІРІРµСЂС…; РѕС‚СЃС‚СѓРї РѕС‚ С†РµРЅС‚СЂР° РїРѕРґРѕР±СЂР°РЅ РїРѕРґ РІРїРёСЃР°РЅРЅС‹Р№ РєСЂСѓРі
-            return max(abs(p.x) * 1.732 + p.y, -2.0 * p.y) * 0.5 - 0.25;
-        } else {
-            // cross: РѕР±СЉРµРґРёРЅРµРЅРёРµ РґРІСѓС… РїРѕР»РѕСЃ
-            vec2 a = abs(p);
-            float bar = 0.16;
-            float horiz = max(a.x - 0.5, a.y - bar);
-            float vert  = max(a.x - bar, a.y - 0.5);
-            return min(horiz, vert);
-        }
-    }
+    ${SHAPE_SDF_GLSL}
 
     void main() {
         #include <logdepthbuf_fragment>

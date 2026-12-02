@@ -11,9 +11,13 @@ import {
 import type { GeoJSONLayer } from './Geojson.js';
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
+import { resolveShapeName, shapeToDataUrl, toCssColor, parseDash } from './ShapeRegistry.js';
+import { asNumber } from './GeojsonUtils.js';
 
 export interface GeoJSONLayerPoints {
     _addPointFeature(feature: GeoJSONFeature): void;
+    _shapeMarkerOptions(props: Props, style: Record<string, any> | null,
+                        cb: Record<string, any> | null): { iconUrl: string; size: [number, number] } | null;
     _addPointDiagram(feature: GeoJSONFeature, props: Props, lonLat: LonLat): void;
     _addPointDiagram3D(feature: GeoJSONFeature, props: Props, lonLat: LonLat, altFromCoords?: number): void;
     _createMarker(feature: GeoJSONFeature, props: Props, position: MarkerPosition,
@@ -57,6 +61,42 @@ _addPointFeature(this: GeoJSONLayer, feature: GeoJSONFeature): void {
 
         if (is3D) this._createMarker3D(feature, props, marker3DPos, cb3D);
         else      this._createMarker(feature, props, markerPos, this.pointToOptions?.(feature, props) ?? null);
+    },
+
+    /**
+     * Векторная форма маркера. Источники (по убыванию приоритета): колбэк pointToOptions,
+     * style.point, свойства feature. Явная иконка (`icon`/iconUrl) имеет приоритет
+     * над формой: если она задана, форма не используется.
+     */
+    _shapeMarkerOptions(this: GeoJSONLayer, props: Props,
+                        style: Record<string, any> | null,
+                        cb: Record<string, any> | null): { iconUrl: string; size: [number, number] } | null {
+        const pick = (k: string) => cb?.[k] ?? style?.[k] ?? props[k];
+        // Явная иконка из любого источника — форма не нужна.
+        if (cb?.iconUrl || style?.iconUrl || props.icon) return null;
+
+        const rawShape = pick('shape');
+        const name = resolveShapeName(rawShape);
+        if (!name) return null;
+
+        const size = asNumber(pick('size')) ?? asNumber(pick('iconSize')) ?? 16;
+        const fill = toCssColor(pick('fill') ?? pick('fill-color')) ?? '#e0443a';
+        const stroke = toCssColor(pick('stroke') ?? pick('stroke-color'));
+        const strokeWidth = asNumber(pick('stroke-width') ?? pick('strokeWidth')) ?? (stroke ? 1 : 0);
+        const fillOpacity = asNumber(pick('fill-opacity') ?? pick('fillOpacity'));
+        const strokeOpacity = asNumber(pick('stroke-opacity') ?? pick('strokeOpacity'));
+        const rotation = asNumber(pick('rotation')) ?? 0;
+        const opacity = asNumber(pick('opacity'));
+        const dash = parseDash(pick('stroke-dasharray') ?? pick('dash'));
+        // Ромб legacy-формы — квадрат, повёрнутый на 45°.
+        const rot = rotation + (rawShape === 'diamond' ? 45 : 0);
+        const dataUrl = shapeToDataUrl(name, {
+            size, fill, fillOpacity, stroke, strokeWidth, strokeOpacity,
+            dash, rotation: rot, opacity,
+        });
+        // Размер холста совпадает с SVG (см. shapeToSvg: 2·R, R = s·√2/2 + sw/2).
+        const box = Math.ceil(size * Math.SQRT2 + strokeWidth);
+        return { iconUrl: dataUrl, size: [box, box] };
     },
 
     _addPointDiagram3D(this: GeoJSONLayer, feature: GeoJSONFeature, props: Props,
@@ -124,6 +164,10 @@ _addPointFeature(this: GeoJSONLayer, feature: GeoJSONFeature): void {
         const cbNorm = this._normalizeStyle<MarkerOptions>(cb, POINT_ALIASES);
         const merged: MarkerOptions = { ...defaults, ...(style ?? {}), ...(cbNorm ?? {}), position };
         if (merged.titleStyle) merged.titleStyle = this._interpolateStyle(merged.titleStyle, props);
+
+        // Векторная форма (shape): если явной иконки нет — рисуем SVG-форму как iconUrl.
+        const shaped = this._shapeMarkerOptions(props, style, cbNorm);
+        if (shaped) Object.assign(merged, shaped);
 
         const marker = new Marker(merged);
         this.add(marker);

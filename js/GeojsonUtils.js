@@ -1,3 +1,11 @@
+/** Алиасы свойств формы → канонические поля ShapeStyle. */
+export const POINT_SHAPE_ALIASES = {
+    fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke',
+    'stroke-width': 'strokeWidth', 'stroke-opacity': 'strokeOpacity',
+    'stroke-dasharray': 'dash',
+    rotation: 'rotation', opacity: 'opacity',
+};
 export const POINT_ALIASES = { icon: 'iconUrl' };
 export const MARKER3D_ALIASES = { model: 'modelUrl' };
 export const LINE_ALIASES = {

@@ -12,6 +12,10 @@ import type { DiagramOrientation, LabelPosition } from './DiagramTypes.js';
 import type { LegendOptions, LegendContext } from './Legend.js';
 import type { SpatialPosition } from './SpatialObject.js';
 import type { PointCloud } from './PointCloud.js';
+import type { ShapeName } from './ShapeRegistry.js';
+
+/** Форма точечного объекта (канонические имена + legacy diamond/cross). */
+export type DotShape = ShapeName | 'diamond' | 'cross';
 
 /** Опции точечного способа для одной фичи (императивный путь: dotsToOptions). */
 export interface DotsSpawnOptions {
@@ -32,7 +36,7 @@ export interface DotsSpawnOptions {
     color?: string | number;
     colors?: (string | number)[];
     size?: number;
-    shape?: 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+    shape?: DotShape;
     opacity?: number;
     altitude?: number;
     altitudeMode?: 'clampToGround' | 'absolute';
@@ -178,7 +182,8 @@ export interface DotsLayerConfig {
     radius?: number;
     color?: string | number;
     size?: number;
-    shape?: 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+    /** Форма точек: circle | square | triangle | star | plus (см. ShapeRegistry). */
+    shape?: DotShape;
     opacity?: number;
     altitude?: number;
     altitudeMode?: 'clampToGround' | 'absolute';
@@ -193,6 +198,31 @@ export interface DotsLayerConfig {
 // =====================================================================
 
 export interface PointStyleAliases { icon?: string; }
+
+/**
+ * Векторная форма точечного объекта (маркер). Задаётся свойствами feature
+ * (плоско: `shape`, `fill`, `stroke`, `stroke-width`, …) или через style.point.
+ */
+export interface PointShapeStyle {
+    shape?: DotShape;
+    size?: number;
+    fill?: string | number; 'fill-color'?: string | number; 'fill-opacity'?: number;
+    stroke?: string | number; 'stroke-color'?: string | number;
+    'stroke-width'?: number; 'stroke-opacity'?: number;
+    /** Паттерн штриха обводки, px: "4 2" или [4, 2]. */
+    'stroke-dasharray'?: string | number[];
+    rotation?: number;
+    opacity?: number;
+}
+
+/** Алиасы свойств формы → канонические поля ShapeStyle. */
+export const POINT_SHAPE_ALIASES: Record<string, string> = {
+    fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke',
+    'stroke-width': 'strokeWidth', 'stroke-opacity': 'strokeOpacity',
+    'stroke-dasharray': 'dash',
+    rotation: 'rotation', opacity: 'opacity',
+};
 export interface Marker3DStyleAliases { model?: string | null; }
 export interface LineStyleAliases {
     stroke?: string | number; 'stroke-color'?: string | number;

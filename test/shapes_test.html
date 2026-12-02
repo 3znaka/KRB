@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GeoJSONLayer — векторные формы точек</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ texture: 'demo' })],
+    view: new KRB.View({ centerLonLat: [38.37, 54.62], zoom: 13 }),
+});
+
+// Точка с формой-квадрат из свойств: форма, заливка, обводка, штрих, поворот.
+const pt = (lon, lat, props) => ({
+    type: 'Feature',
+    properties: props,
+    geometry: { type: 'Point', coordinates: [lon, lat] },
+});
+
+// 1) Декларативно: все параметры в свойствах feature.
+//    Пять форм из перечня + поворот + штрих.
+new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    data: {
+        type: 'FeatureCollection',
+        features: [
+            pt(38.3600, 54.6200, { shape: 'circle',   size: 28, fill: '#3498db', stroke: '#1b4f72', 'stroke-width': 3, title: 'test' }),
+            pt(38.3640, 54.6200, { shape: 'square',   size: 28, fill: '#e74c3c', stroke: '#7b241c', 'stroke-width': 3 }),
+            pt(38.3680, 54.6200, { shape: 'triangle', size: 30, fill: '#2ecc71', stroke: '#145a32', 'stroke-width': 3 }),
+            pt(38.3720, 54.6200, { shape: 'star',     size: 32, fill: '#f1c40f', stroke: '#7d6608', 'stroke-width': 2, title: 'test' }),
+            pt(38.3760, 54.6200, { shape: 'plus',     size: 30, fill: '#9b59b6', stroke: '#4a235a', 'stroke-width': 6, title: 'test' }),
+
+            // Поворот (квадрат на 45°) и штрих-обводка.
+            pt(38.3600, 54.6160, { shape: 'square', size: 28, fill: '#ffffff', stroke: '#000', 'stroke-width': 2, 'stroke-dasharray': '4 2', rotation: 45, title: 'test' }),
+            // Прозрачность заливки и общая прозрачность.
+            pt(38.3640, 54.6160, { shape: 'star', size: 32, fill: '#e67e22', 'fill-opacity': 0.4, stroke: '#a04000', 'stroke-width': 2, opacity: 0.8 }),
+            // Старое имя формы (cross → plus) и legacy-алиас.
+            pt(38.3680, 54.6160, { shape: 'cross', size: 26, fill: '#c0392b' }),
+            // Явная иконка важнее формы: должна отобразиться marker.png, а не звезда.
+            pt(38.3720, 54.6160, { shape: 'star', icon: 'img/wc.png', size: 24 }),
+            // Невалидная форма — маркер по умолчанию (без формы).
+            pt(38.3760, 54.6160, { shape: 'hexagon-unknown' }),
+        ],
+    },
+}).addTo(map);
+
+// 2) Групповой стиль по категории: style.point.cases.
+new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    style: {
+        by: 'category',
+        point: {
+            cases: {
+                school:   { shape: 'star',  fill: '#f39c12', stroke: '#7e5109', 'stroke-width': 2, size: 26 },
+                hospital: { shape: 'plus',  fill: '#e74c3c', stroke: '#ffffff', 'stroke-width': 2, size: 26 },
+                park:     { shape: 'circle', fill: '#27ae60', stroke: '#ffffff', 'stroke-width': 2, size: 22 },
+            },
+            default: { shape: 'square', fill: '#7f8c8d', size: 18 },
+        },
+    },
+    data: {
+        type: 'FeatureCollection',
+        features: [
+            pt(38.3600, 54.6100, { category: 'school',   name: 'Школа' }),
+            pt(38.3640, 54.6100, { category: 'hospital', name: 'Больница' }),
+            pt(38.3680, 54.6100, { category: 'park',     name: 'Парк' }),
+            pt(38.3720, 54.6100, { category: 'unknown',  name: 'Прочее (default)' }),
+        ],
+    },
+}).addTo(map);
+
+// 3) Императивно: колбэк pointToOptions возвращает параметры формы.
+new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    data: {
+        type: 'FeatureCollection',
+        features: [
+            pt(38.3600, 54.6040, { level: 1 }),
+            pt(38.3640, 54.6040, { level: 2 }),
+            pt(38.3680, 54.6040, { level: 3 }),
+        ],
+    },
+    pointToOptions: (feature, props) => ({
+        shape: ['circle', 'triangle', 'star'][props.level - 1],
+        size: 14 + props.level * 6,
+        fill: ['#1abc9c', '#e84393', '#6c5ce7'][props.level - 1],
+        stroke: '#222',
+        'stroke-width': 2,
+    }),
+}).addTo(map);
+
+// 4) Облако точек (dots): та же палитра форм из реестра.
+new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    data: {
+        type: 'FeatureCollection',
+        features: [
+            pt(38.3600, 54.5980, { value: 200 }),
+            pt(38.3700, 54.5980, { value: 400 }),
+        ],
+    },
+    dots: {
+        valueField: 'value',
+        weight: 1,
+        spacing: 120,
+        radius: 400,
+        mode: 'auto',
+        shape: 'star',
+        color: '#f1c40f',
+        size: 6,
+    },
+}).addTo(map);
+</script>
+</body>
+</html>

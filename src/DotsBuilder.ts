@@ -1,4 +1,5 @@
 /** DotsBuilder — расчёт точек точечного способа по значениям растра (вес точки — ед. явления). */
+import type { DotShape } from './GeojsonUtils.js';
 
 /** Детерминированный генератор (mulberry32) по сиду. */
 function makeRng(seed: number): () => number {
@@ -42,8 +43,8 @@ export interface DotParams {
     color?: string | number;
     /** Размер точки, px. */
     size?: number;
-    /** Форма точки. */
-    shape?: 'circle' | 'square' | 'diamond' | 'triangle' | 'cross';
+    /** Форма точки (см. ShapeRegistry). */
+    shape?: DotShape;
 }
 
 export interface DotGrid {

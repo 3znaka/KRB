@@ -12,7 +12,7 @@
 import { SpatialObject } from './SpatialObject.js';
 import { HeatmapLayer } from './HeatmapLayer.js';
 import { DistortionIsolineLayer, sampleDistortionGrid } from './DistortionIsolines.js';
-import { distortionField, SCALE_MAX_DEFAULT, ANGLE_MAX_DEFAULT } from './HeatmapSources.js';
+import { distortionField, distortionFieldExact, SCALE_MAX_DEFAULT, ANGLE_MAX_DEFAULT } from './HeatmapSources.js';
 import { areaUpperBoundOf } from './HeatmapField.js';
 import { buildRasterLegend } from './RasterLegend.js';
 /** Сетка по умолчанию — общая для изолиний и тепловой карты (одинаковая плотность). */
@@ -212,13 +212,27 @@ export class Distortion extends SpatialObject {
         }
     }
     /* ---- Изолинии ---- */
-    _buildIsolines(field) {
+    _buildIsolines(_field) {
         const o = this._opts;
+        // Изолинии строятся по ТОЧНОМУ полю на сетке 5° (узлы — точные значения
+        // distortionAt, без второй интерполяции). Сетка — ровные шаги по широте и долготе,
+        // как в учебной процедуре; её значения не сглаживаются билинейно.
+        // Шаг 5° ровно: по долготе 73 узла (−180…180), по широте 35 (−85…85).
+        // Широты симметричны и проходят через 0°, поэтому экватор — узел сетки.
+        // Полюса Меркатора уходят в бесконечность, поэтому сетка обрезана на ±85°.
+        const isoGridOpts = {
+            lonMin: -180, lonMax: 180, latMin: -85, latMax: 85,
+            width: 73, height: 35,
+        };
+        const field = distortionFieldExact(this._map.projection, {
+            metric: this._metric,
+            dLonDeg: 1e-4, dLatDeg: 1e-4,
+        });
         // Шаг уровней зависит от характера: масштаб безразмерен и лежит в ~[0, 10],
         // углы — в градусах. Фиксированный шаг 5 для масштаба давал бы почти нет уровней.
         // Диапазон уровней — по покрытию площади (как у тепловой карты), если не задан явно:
         // полюсные выбросы не растягивают набор изолиний на всю карту.
-        const area = o.min === undefined && o.max === undefined ? this._areaRange() : null;
+        const area = o.min === undefined && o.max === undefined ? this._isoRange(field) : null;
         const lo = o.min ?? area?.min;
         const hi = o.max ?? area?.max;
         // Адаптивный шаг: если пользователь не задал ни step, ни levels, берём «красивый»
@@ -248,9 +262,7 @@ export class Distortion extends SpatialObject {
                 delete params[k];
         const iso = new DistortionIsolineLayer({
             field,
-            width: o.width ?? DEFAULT_WIDTH,
-            height: o.height ?? DEFAULT_HEIGHT,
-            ...(o.bounds ?? DEFAULT_BOUNDS),
+            ...isoGridOpts,
             params,
             minZoom: o.minZoom,
             maxZoom: o.maxZoom,
@@ -359,6 +371,26 @@ export class Distortion extends SpatialObject {
         const height = this._opts.height ?? DEFAULT_HEIGHT;
         const grid = sampleDistortionGrid(this._field(), { width, height, ...b });
         const max = areaUpperBoundOf(grid.values, grid.width, grid.height, b.latMin, b.latMax, UPPER_PERCENTILE);
+        if (max === null)
+            return null;
+        let min = Infinity;
+        for (const v of grid.values)
+            if (v !== null && Number.isFinite(v) && v < min)
+                min = v;
+        return Number.isFinite(min) ? { min, max } : null;
+    }
+    /**
+     * Диапазон для изолиний — по ТОЙ ЖЕ точной сетке 5°, которую строит слой.
+     * Без этого уровни (например, 1.0) могли бы выпасть из диапазона, посчитанного по другой сетке.
+     */
+    _isoRange(_field) {
+        if (!this._map)
+            return null;
+        const exact = distortionFieldExact(this._map.projection, { metric: this._metric });
+        const grid = sampleDistortionGrid(exact, {
+            width: 73, height: 35, lonMin: -180, lonMax: 180, latMin: -85, latMax: 85,
+        });
+        const max = areaUpperBoundOf(grid.values, grid.width, grid.height, -85, 85, UPPER_PERCENTILE);
         if (max === null)
             return null;
         let min = Infinity;

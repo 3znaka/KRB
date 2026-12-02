@@ -65,6 +65,7 @@
 
 <script type="module">
 import * as KRB from '../js/KRB.js';
+import { marchingSquares as marchingSquaresDiag, tangentPoints as tangentPointsDiag } from '../js/Isolines.js';
 
 const PROJECTIONS = [
     { code: 'EPSG:3857',    label: 'Меркатор' },
@@ -152,7 +153,6 @@ function distortionOptions() {
 
         // Классы и легенда — общие для обоих видов
         classification: 'equal',
-        classes: 5,
         pretty: true,
         legend: {
             target: 'legend',
@@ -198,6 +198,49 @@ async function recreate() {
                 '| params.step=', il?.getParams?.()?.step,
                 '| grid=', grid ? `${grid.width}x${grid.height}` : 'n/a',
                 '| finite=', grid ? grid.values.filter(v => v !== null).length : 'n/a');
+            if (il?.getLevels && grid) {
+                // Почему нет изолинии 1: есть ли уровень, сколько отрезков даёт marching squares,
+                // сколько записей осталось в слое.
+                const levels = il.getLevels();
+                const hasOne = levels.some(l => Math.abs(l.value - 1) < 1e-6);
+                const iso = marchingSquaresDiag;
+                let segs1 = 'n/a';
+                if (iso) {
+                    const gridLike = {
+                        width: grid.width, height: grid.height, values: grid.values,
+                        lonAt: x => grid.origin[0] + x * grid.resolution[0],
+                        latAt: y => grid.origin[1] + y * grid.resolution[1],
+                    };
+                    segs1 = iso(gridLike, 1 + 1e-9, { nodata: 'skip', minLength: 0 }).length;
+                }
+                const gridLikeT = {
+                    width: grid.width, height: grid.height, values: grid.values,
+                    lonAt: x => grid.origin[0] + x * grid.resolution[0],
+                    latAt: y => grid.origin[1] + y * grid.resolution[1],
+                };
+                const touch = tangentPointsDiag(gridLikeT, 1);
+                console.info('[iso-touch] касания уровня 1:', touch.length,
+                    '| первые 5:', touch.slice(0, 5));
+                console.info('[iso-why] уровень 1 в наборе:', hasOne,
+                    '| всего уровней:', levels.length,
+                    '| отрезков marchingSquares(1+1e-9):', segs1,
+                    '| записей слоя:', il._lineRecords?.length ?? 'n/a',
+                    '| видимость:', il.isVisible?.(), '| zoom:', map.getZoom?.());
+            }
+            if (grid) {
+                // Строка широты, ближайшей к 0°: значения рядом с уровнем 1.0.
+                const row0 = Math.round((0 - grid.origin[1]) / grid.resolution[1]);
+                const slice = grid.values.slice(row0 * grid.width, row0 * grid.width + 12);
+                console.info('[iso-diag] row lat=', grid.origin[1] + row0 * grid.resolution[1],
+                    'values[0..11]=', slice);
+                // Соседние строки: +5° и −5° — здесь решается, пересекает ли уровень 1 ячейки.
+                for (const dr of [-1, 1]) {
+                    const r = row0 + dr;
+                    if (r < 0 || r >= grid.height) continue;
+                    console.info('[iso-diag] row lat=', grid.origin[1] + r * grid.resolution[1],
+                        'values[0..11]=', grid.values.slice(r * grid.width, r * grid.width + 12));
+                }
+            }
         } catch (e) { console.warn('[iso-diag] error', e); }
     }, 1500);
 

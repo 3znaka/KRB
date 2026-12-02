@@ -23,7 +23,7 @@
  * РІ СЃРїРёСЃРѕРє. Smoke-С‚РµСЃС‚ РІ IsolineWorker РїСЂРѕРІРµСЂСЏРµС‚ РїРѕР»РЅРѕС‚Сѓ (СЃРј. ISOLINE_WORKER_FUNCTIONS).
  */
 export const ISOLINE_WORKER_FUNCTIONS_NAMES = [
-    'lineLength', 'readNode', 'marchingSquares', 'buildLevels', 'fieldRange',
+    'lineLength', 'readNode', 'marchingSquares', 'tangentPoints', 'buildLevels', 'fieldRange',
     'metersToDegrees', 'cumulativeLengths', 'turnAngles', 'hachureDirection',
     'pointAt', 'hachureDistances', 'sampleField', 'buildHachures', 'gradient',
 ];
@@ -253,6 +253,61 @@ export function marchingSquares(grid, level, opts = {}) {
             lines.push(line);
     }
     return lines;
+}
+/* ================================================================
+   РќР°Р±РѕСЂ СѓСЂРѕРІРЅРµР№
+   ================================================================ */
+/**
+ * Касания уровня: узлы, где поле достигает уровня с одной стороны и не переходит его.
+ *
+ * marching squares ищет переходы через уровень, поэтому локальный минимум (или максимум),
+ * касающийся уровня, он не видит. Например, масштаб m = 1/cos φ на Меркаторе ≥ 1 везде,
+ * и m = 1 — минимум по широте. Такой узел — точка касания.
+ *
+ * Узел считается касанием, если |v − level| ≤ tol и все его соседи (4-связность)
+ * лежат строго по одну сторону от уровня (≥ level или ≤ level). Допуск tol по умолчанию —
+ * 1e-6 от диапазона значений: касание точное, но не требует совпадения до бита.
+ *
+ * Возвращает точки [lon, lat] узлов касания, сгруппированные в цепочки по соседству.
+ */
+export function tangentPoints(grid, level, opts = {}) {
+    const W = grid.width;
+    const H = grid.height;
+    if (W < 3 || H < 3)
+        return [];
+    const vals = new Float64Array(W * H);
+    let vmin = Infinity, vmax = -Infinity;
+    for (let i = 0; i < W * H; i++) {
+        const v = grid.values[i];
+        vals[i] = v === null || v === undefined || Number.isNaN(v) ? NaN : v;
+        if (!Number.isNaN(vals[i])) {
+            if (vals[i] < vmin)
+                vmin = vals[i];
+            if (vals[i] > vmax)
+                vmax = vals[i];
+        }
+    }
+    const tol = opts.tol ?? Math.max(1e-6, (vmax - vmin) * 1e-6);
+    const out = [];
+    for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+            const v = vals[y * W + x];
+            if (Number.isNaN(v) || Math.abs(v - level) > tol)
+                continue;
+            const nb = [
+                vals[y * W + x - 1], vals[y * W + x + 1],
+                vals[(y - 1) * W + x], vals[(y + 1) * W + x],
+            ];
+            if (nb.some((n) => Number.isNaN(n)))
+                continue;
+            const allAbove = nb.every((n) => n >= level - tol);
+            const allBelow = nb.every((n) => n <= level + tol);
+            if (!allAbove && !allBelow)
+                continue;
+            out.push([grid.lonAt(x), grid.latAt(y)]);
+        }
+    }
+    return out;
 }
 /**
  * РЎС‚СЂРѕРёС‚ РЅР°Р±РѕСЂ СѓСЂРѕРІРЅРµР№ (РєСЂР°С‚РЅС‹С… С€Р°РіСѓ) СЃ РїСЂРёР·РЅР°РєРѕРј В«РіР»Р°РІРЅР°СЏВ».

@@ -16,6 +16,7 @@
 
 import {
     marchingSquares,
+    tangentPoints,
     buildLevels,
     fieldRange,
     buildHachures,
@@ -65,6 +66,44 @@ export interface IsolineWorkerResult {
 }
 
 /**
+ * Соединяет точки касаний в цепочки по соседству вдоль строки (одинаковая широта).
+ * Точки одной строки, идущие подряд по долготе с шагом сетки, образуют одну полилинию.
+ * Самодостаточна: сериализуется в воркер вместе с runIsolineJob.
+ */
+export function chainTangents(
+    pts: Array<[number, number]>,
+    gridLike: { lonAt: (x: number) => number; width: number },
+): Array<Array<[number, number]>> {
+    if (pts.length === 0) return [];
+    // Шаг сетки по долготе — по первым двум столбцам.
+    const dLon = Math.abs(gridLike.lonAt(1) - gridLike.lonAt(0)) || 1;
+    // Группировка по широте (одинаковые строки).
+    const byLat = new Map<number, Array<[number, number]>>();
+    for (const p of pts) {
+        const key = p[1];
+        let arr = byLat.get(key);
+        if (!arr) { arr = []; byLat.set(key, arr); }
+        arr.push(p);
+    }
+    const chains: Array<Array<[number, number]>> = [];
+    for (const row of byLat.values()) {
+        row.sort((a, b) => a[0] - b[0]);
+        let cur: Array<[number, number]> = [row[0]];
+        for (let i = 1; i < row.length; i++) {
+            // Соседний по долготе: разрыв не больше полутора шагов сетки.
+            if (row[i][0] - row[i - 1][0] <= dLon * 1.5) {
+                cur.push(row[i]);
+            } else {
+                if (cur.length >= 2) chains.push(cur);
+                cur = [row[i]];
+            }
+        }
+        if (cur.length >= 2) chains.push(cur);
+    }
+    return chains;
+}
+
+/**
  * Тело воркера. Самодостаточно: использует только функции, переданные в строке кода.
  * Ниже функция сериализуется в строку и подставляется в Blob.
  */
@@ -108,6 +147,13 @@ export function runIsolineJob(req: IsolineWorkerRequest): IsolineWorkerResult {
     for (const lvl of levels) {
         for (const line of marchingSquares(gridLike, lvl.value, { nodata: 'skip', minLength: 0 })) {
             iso.push({ value: lvl.value, major: lvl.major, points: line.points, closed: line.closed });
+        }
+        // Касания уровня (поле касается уровня с одной стороны — например, m = 1 на Меркаторе):
+        // соединяем точки касаний в полилинии по широте-строке и кладём в тот же поток, что и линии,
+        // чтобы они получили тот же стиль и подпись уровня.
+        const touch = tangentPoints(gridLike, lvl.value);
+        for (const chain of chainTangents(touch, gridLike)) {
+            iso.push({ value: lvl.value, major: lvl.major, points: chain, closed: false });
         }
     }
 
@@ -205,7 +251,7 @@ export function buildWorkerSource(): string {
     // Полный набор функций модуля: внутренние зависимости (readNode, gradient, …)
     // должны быть в воркере, иначе вызов упадёт с ReferenceError.
     const fns = [
-        lineLength, readNode, marchingSquares, buildLevels, fieldRange,
+        lineLength, readNode, marchingSquares, tangentPoints, chainTangents, buildLevels, fieldRange,
         metersToDegrees, cumulativeLengths, turnAngles, hachureDirection,
         pointAt, hachureDistances, sampleField, buildHachures, gradient, isInwardRing,
     ].map((f) => f.toString()).join('\n');

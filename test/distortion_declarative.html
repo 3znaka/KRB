@@ -146,9 +146,8 @@ function distortionOptions() {
         width: 720,
         height: 360,
 
-        // Изолинии
-        step: 5,
-        majorStep: 20,
+        // Изолинии: step/majorStep не заданы — шаг подбирается по диапазону поля.
+        // Фиксированный step: 5 при диапазоне масштаба ~1..3 давал 0 уровней.
         labels: true,
 
         // Классы и легенда — общие для обоих видов
@@ -187,6 +186,20 @@ async function recreate() {
 
     current = { map, distortion };
     statusEl.textContent = `${proj?.label ?? state.proj}`;
+
+    // Диагностика изолиний: диапазон поля, шаг, уровни, сетка.
+    setTimeout(() => {
+        try {
+            const il = distortion._inner?.layer ?? distortion._inner;
+            const grid = distortion._inner?.grid;
+            console.info('[iso-diag]', state.proj, state.character, state.kind,
+                '| range=', il?.getRange?.(),
+                '| levels=', il?.getLevels?.()?.length,
+                '| params.step=', il?.getParams?.()?.step,
+                '| grid=', grid ? `${grid.width}x${grid.height}` : 'n/a',
+                '| finite=', grid ? grid.values.filter(v => v !== null).length : 'n/a');
+        } catch (e) { console.warn('[iso-diag] error', e); }
+    }, 1500);
 
     // Диагностика: какие слои реально на карте (ищем Graticule для stencil-маски).
     window.KRB_DEBUG_MAP = map;

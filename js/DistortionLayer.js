@@ -33,6 +33,42 @@ function defaultStep(metric) {
     }
 }
 /**
+ * «Красивый» шаг изолиний для диапазона [min, max]: из ряда 1·10ᵏ, 2·10ᵏ, 5·10ᵏ
+ * выбирается наименьший, при котором уровней будет не больше `targetCount`.
+ * Так шаг подстраивается под реальный разброс значений, а не под фиксированную
+ * константу (иначе при узком диапазоне, например масштаб 1.00…1.0035, уровней нет совсем).
+ */
+export function niceIsolineStep(min, max, targetCount = 10) {
+    const span = max - min;
+    if (!Number.isFinite(span) || span <= 0)
+        return 0;
+    const raw = span / targetCount;
+    const exp = Math.floor(Math.log10(raw));
+    const base = Math.pow(10, exp);
+    for (const m of [1, 2, 5, 10]) {
+        const step = m * base;
+        if (span / step <= targetCount)
+            return step;
+    }
+    return base * 10;
+}
+/**
+ * Уровни изолиний в явном виде: кратные «красивому» шагу внутри [min, max].
+ * Используются, когда шаг не задан явно: тогда набор уровней не зависит от
+ * фиксированного step и всегда попадает в реальный диапазон карты.
+ */
+export function niceIsolineLevels(min, max, targetCount = 10) {
+    const step = niceIsolineStep(min, max, targetCount);
+    if (!(step > 0))
+        return [];
+    const first = Math.ceil(min / step) * step;
+    const out = [];
+    for (let v = first; v <= max + 1e-12 * Math.abs(max); v += step) {
+        out.push(+v.toPrecision(12));
+    }
+    return out;
+}
+/**
  * Доля ПЛОЩАДИ карты, которую должны покрывать классы (по её фактическому покрытию,
  * см. HeatmapGrid.areaUpperBound). Хвост сверх неё — «вылеты» — уходит в верхний класс.
  */
@@ -180,16 +216,26 @@ export class Distortion extends SpatialObject {
         const o = this._opts;
         // Шаг уровней зависит от характера: масштаб безразмерен и лежит в ~[0, 10],
         // углы — в градусах. Фиксированный шаг 5 для масштаба давал бы почти нет уровней.
-        const step = o.step ?? defaultStep(this._metric);
         // Диапазон уровней — по покрытию площади (как у тепловой карты), если не задан явно:
         // полюсные выбросы не растягивают набор изолиний на всю карту.
         const area = o.min === undefined && o.max === undefined ? this._areaRange() : null;
+        const lo = o.min ?? area?.min;
+        const hi = o.max ?? area?.max;
+        // Адаптивный шаг: если пользователь не задал ни step, ни levels, берём «красивый»
+        // шаг из реального диапазона. Фиксированный шаг (5° / 0.1) при узком разбросе
+        // давал ноль уровней — например, масштаб Меркатора на экваторе ≈ 1.0035.
+        const adaptive = o.step === undefined && o.levels === undefined
+            && lo !== undefined && hi !== undefined;
+        const step = adaptive
+            ? niceIsolineStep(lo, hi)
+            : (o.step ?? defaultStep(this._metric));
+        const levels = o.levels ?? (adaptive ? niceIsolineLevels(lo, hi) : undefined);
         const params = {
             step,
-            majorStep: o.majorStep ?? step * 4,
-            levels: o.levels,
-            min: o.min ?? area?.min,
-            max: o.max ?? area?.max,
+            majorStep: o.majorStep ?? step * 5,
+            levels,
+            min: lo,
+            max: hi,
             labels: o.labels ?? true,
             labelMajorOnly: o.labelMajorOnly ?? true,
             color: o.color ?? '#2563eb',

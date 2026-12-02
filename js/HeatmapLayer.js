@@ -18,7 +18,7 @@
  */
 import { THREE } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
-import { applyGapMaskToMaterial, hasGapMask } from './PolygonUtils.js';
+import { applyGapMaskToMaterial } from './PolygonUtils.js';
 import { HeatmapGrid, rasterizeGrid, } from './HeatmapField.js';
 export class HeatmapLayer extends SpatialObject {
     constructor(options) {
@@ -29,6 +29,7 @@ export class HeatmapLayer extends SpatialObject {
         this._opts = { ...options };
         this._field = options.field;
         this._grid = null;
+        this._asyncToken = 0;
         this._range = null;
         this._texture = null;
         this._mesh = null;
@@ -52,6 +53,13 @@ export class HeatmapLayer extends SpatialObject {
         this._needsRebuild = true;
         if (this._map)
             this._rebuild();
+        return this;
+    }
+    /** Только заменить функцию поля, без синхронного заполнения сетки (для асинхронного пути). */
+    setFieldOnly(field) {
+        if (typeof field !== 'function')
+            return this;
+        this._field = field;
         return this;
     }
     /** Новые границы сетки (охват растра). Меш и текстура перестраиваются. */
@@ -168,13 +176,6 @@ export class HeatmapLayer extends SpatialObject {
             return;
         applyGapMaskToMaterial(this._material, this._map);
         this._material.needsUpdate = true;
-        if (this._opts.debugMask) {
-            console.info('[HeatmapLayer] mask (next frame)', {
-                hasGapMask: hasGapMask(this._map),
-                stencilWrite: this._material.stencilWrite,
-                dynamicLayers: (this._map._dynamicLayers ?? []).map((l) => l.constructor?.name),
-            });
-        }
     }
     /** Вызывается при отвязке от карты. */
     _teardown() {
@@ -232,6 +233,53 @@ export class HeatmapLayer extends SpatialObject {
         this._range = this._resolveRange();
         this._buildTexture();
         this._buildMesh();
+    }
+    /**
+     * Асинхронная перестройка: новая сетка заполняется порциями строк в фоне.
+     * Старый растр остаётся на экране, пока новый не готов; затем подмена одним
+     * присваиванием (атомарно для рендера). Пересчёт отменяется, если пришёл новый запрос.
+     */
+    rebuildAsync(opts = {}) {
+        const token = (this._asyncToken = (this._asyncToken ?? 0) + 1);
+        const b = opts.bounds ? normaliseBounds(opts.bounds) : this._bounds;
+        const w = Math.max(2, Math.floor(opts.width ?? this._width));
+        const h = Math.max(2, Math.floor(opts.height ?? this._height));
+        const rowsPerTick = Math.max(1, opts.rowsPerTick ?? 16);
+        const grid = new HeatmapGrid({
+            lonMin: b.lonMin, lonMax: b.lonMax,
+            latMin: b.latMin, latMax: b.latMax,
+            width: w, height: h,
+        });
+        return new Promise((resolve) => {
+            let y = 0;
+            const step = () => {
+                if (token !== this._asyncToken)
+                    return resolve(); // устарел — отменён новым запросом
+                grid.fillRows((lon, lat) => {
+                    try {
+                        return this._field(lon, lat);
+                    }
+                    catch {
+                        return null;
+                    }
+                }, y, y + rowsPerTick);
+                y += rowsPerTick;
+                if (y < h) {
+                    setTimeout(step, 0);
+                    return;
+                }
+                // Готово: атомарная подмена сетки, диапазона и текстуры.
+                this._bounds = b;
+                this._width = w;
+                this._height = h;
+                this._grid = grid;
+                this._range = this._resolveRange();
+                this._buildTexture();
+                this._buildMesh();
+                resolve();
+            };
+            setTimeout(step, 0);
+        });
     }
     _resolveRange() {
         const o = this._opts;
@@ -293,32 +341,27 @@ export class HeatmapLayer extends SpatialObject {
     _isGlobe() {
         return this._map?.globe === true && !!this._map?.surface;
     }
-    /** [lon, lat] → мировые координаты сцены (плоский режим). */
+    /**
+     * [lon, lat] → точка на поверхности, локальные координаты worldGroup.
+     * Единый путь с маркерами и остальными слоями: projectSurfacePoint. Собственный
+     * перевод через map.project давал постоянный сдвиг по вертикали (знак оси Z).
+     */
     _lonLatToWorld(lon, lat) {
         const map = this._map;
-        // Немного поджимаем к домену проекции, чтобы край сетки не давал NaN.
         const maxLat = map.projection?.maxLatDeg ?? null;
         if (maxLat !== null)
             lat = Math.max(-maxLat, Math.min(maxLat, lat));
-        const pt = map.project([lon, lat], 'EPSG:4326');
-        if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1]))
+        const out = new THREE.Vector3();
+        const p = map.projectSurfacePoint([lon, lat], 'EPSG:4326', this._altitude, out);
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z))
             return null;
-        // map.project() отдаёт координаты домена — это и есть локальные
-        // координаты worldGroup (как у GeoTiffLayer). Сдвиг worldGroup
-        // применяет сам Group, повторно добавлять его НЕЛЬЗЯ.
-        return new THREE.Vector3(pt[0], this._altitude, pt[1]);
+        // projectSurfacePoint отдаёт МИРОВЫЕ координаты; меш живёт в worldGroup.
+        const wg = map.worldGroup?.position;
+        return wg ? out.clone().sub(new THREE.Vector3(wg.x, wg.y, wg.z)) : out.clone();
     }
     /** [lon, lat] → точка на эллипсоиде (глобус), локальные координаты worldGroup. */
     _lonLatToSurface(lon, lat) {
-        const map = this._map;
-        const out = new THREE.Vector3();
-        const p = map.projectSurfacePoint([lon, lat], 'EPSG:4326', this._altitude, out);
-        if (!p)
-            return null;
-        // projectSurfacePoint отдаёт МИРОВЫЕ координаты сцены, а меш живёт
-        // в worldGroup — переводим в локальные.
-        const wg = map.worldGroup?.position;
-        return wg ? out.clone().sub(new THREE.Vector3(wg.x, wg.y, wg.z)) : out.clone();
+        return this._lonLatToWorld(lon, lat);
     }
     _buildMesh() {
         const map = this._map;
@@ -356,19 +399,6 @@ export class HeatmapLayer extends SpatialObject {
             return;
         }
         const centroid = new THREE.Vector3(cx / nv, cy / nv, cz / nv);
-        // Диагностика: какие широты дают невалидные вершины (дыры в меше).
-        if (this._opts.debugMask) {
-            const bad = {};
-            for (let j = 0; j < grid; j++) {
-                let n = 0;
-                for (let i = 0; i < grid; i++)
-                    if (!verts[j * grid + i])
-                        n++;
-                if (n)
-                    bad[(b.latMin + (b.latMax - b.latMin) * (j / seg)).toFixed(1)] = n;
-            }
-            console.info('[HeatmapLayer] invalid vertices by lat:', bad, 'of', grid, 'per row');
-        }
         // 2) Локальные координаты относительно центроида.
         const valid = new Uint8Array(count);
         for (let idx = 0; idx < count; idx++) {
@@ -442,14 +472,6 @@ export class HeatmapLayer extends SpatialObject {
         applyBlend(this._material, this._blendMode);
         // Обрезка stencil-маской сетки (Graticule), как у остальных слоёв.
         applyGapMaskToMaterial(this._material, this._map);
-        if (this._opts.debugMask) {
-            console.info('[HeatmapLayer] mask', {
-                hasGapMask: hasGapMask(this._map),
-                stencilWrite: this._material.stencilWrite,
-                globe: !!this._map.globe,
-                dynamicLayers: (this._map._dynamicLayers ?? []).map((l) => l.constructor?.name),
-            });
-        }
         this._mesh = new THREE.Mesh(geometry, this._material);
         this._mesh.renderOrder = onTop ? 999 : 1;
         this._group.clear();

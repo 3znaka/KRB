@@ -71,9 +71,17 @@ export function sampleLine(coords: [number, number][], stepM = 5000): [number, n
 /* ---------------- ядро: одна сущность → вклад ---------------- */
 
 /** Собирает один объект карты в `out`. Возвращает false, если тип не поддержан. */
+/**
+ * Свойства объекта карты. У Marker они хранятся в приватном `_properties`
+ * (публичного `properties` нет), поэтому читаем оба варианта.
+ */
+function propsOf(obj: any): Record<string, any> | undefined {
+    return obj?._properties ?? obj?.properties ?? obj?.userData;
+}
+
 function collectObject(obj: any, valueField: string | null, out: HeatInput): boolean {
     if (!obj) return false;
-    const w = weightOf(obj.properties ?? obj.userData, valueField);
+    const w = weightOf(propsOf(obj), valueField);
 
     // Маркеры (Marker / Marker3D): позиция lon/lat — точка.
     // Проверяем по наличию getLonLat (есть только у точечных объектов).

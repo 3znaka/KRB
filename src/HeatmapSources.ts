@@ -401,6 +401,165 @@ export function polygonsField(polygons: HeatPolygon[], opts: PolygonsFieldOption
 }
 
 /**
+ * Обратно взвешенные значения (IDW): значение в точке — средневзвешенное значений
+ * точек в радиусе, вес = 1 / d^power. Точки без значения трактуются как вес 1.
+ *
+ * В отличие от KDE (плотность), IDW интерполирует *значение* атрибута: например,
+ * среднюю температуру по метеостанциям. Точка с нулевым расстоянием отдаёт своё значение.
+ */
+/**
+ * Радиус по умолчанию для IDW: среднее расстояние до ближайшего соседа × 2.5.
+ * Точки перекрываются, и поле покрывает карту, а не островки вокруг точек.
+ */
+export function defaultIdwRadiusKm(points: { lon: number; lat: number }[]): number {
+    const pts = points.filter(p => Number.isFinite(p.lon) && Number.isFinite(p.lat));
+    if (pts.length < 2) return 300;
+    let sum = 0;
+    for (const a of pts) {
+        let best = Infinity;
+        for (const b of pts) {
+            if (a === b) continue;
+            const d = haversineKm(a.lon, a.lat, b.lon, b.lat, 6371);
+            if (d < best) best = d;
+        }
+        sum += best;
+    }
+    return Math.max(50, (sum / pts.length) * 2.5);
+}
+
+export function idwField(points: HeatPoint[], opts: { power?: number } = {}): FieldFn {
+    const pts = points
+        .filter(p => p && Number.isFinite(p.lon) && Number.isFinite(p.lat))
+        .map(p => ({ lon: p.lon, lat: p.lat, v: Number.isFinite(p.weight) ? (p.weight as number) : 1 }));
+    if (!pts.length) return () => null;
+    const power = opts.power ?? 2;
+    const R = 6371;
+
+    // Классический Shepard: w_i = 1 / d^p, участвуют ВСЕ точки (как в QGIS по умолчанию).
+    // Растр заполняется везде, где есть хоть одна точка; null — только при пустом наборе.
+    // При d → 0 вес стремится к бесконечности, поэтому u(x) = u_i (формула из основания).
+    return (lon: number, lat: number): number | null => {
+        let num = 0, den = 0;
+        for (const p of pts) {
+            const d = haversineKm(p.lon, p.lat, lon, lat, R);
+            if (d < 1e-9) return p.v;                  // u(x) = u_i при d = 0
+            const w = 1 / Math.pow(d, power);
+            num += w * p.v;
+            den += w;
+        }
+        return den > 0 ? num / den : null;
+    };
+}
+
+/**
+ * Накопление (count): суммарный вес точек в каждой ячейке квадратной сетки
+ * размером `cellKm`. Ячейки — в градусах по широте и долготе с поправкой на cos(lat),
+ * поэтому не вытягиваются у полюсов. Значение — сумма весов в ячейке, без сглаживания.
+ */
+export function countField(points: HeatPoint[], opts: { cellKm?: number; density?: boolean } = {}): FieldFn {
+    const cellM = (opts.cellKm ?? 50) * 1000;
+    // Квадратные ячейки в МЕТРАХ: переводим координаты в метрическую проекцию
+    // (equirectangular, масштаб от средней широты данных) и режем её сеткой cellM × cellM.
+    // Тогда ячейки — квадраты в проекции, а не трапеции из-за широты.
+    const R = 6371000;
+    const latRef = points.length ? points.reduce((s, p) => s + p.lat, 0) / points.length : 0;
+    const kx = (Math.PI / 180) * R * Math.cos(latRef * Math.PI / 180);
+    const ky = (Math.PI / 180) * R;
+    const keyOf = (lon: number, lat: number): string => {
+        const cx = Math.floor((lon * kx) / cellM);
+        const cy = Math.floor((lat * ky) / cellM);
+        return `${cx}:${cy}`;
+    };
+    // density: ρ̂(c) = v̂(c) / S_c, S_c = cellM² (м²) → приводим к км² (÷1e6).
+    const areaKm2 = (cellM * cellM) / 1e6;
+    const scale = opts.density ? 1 / areaKm2 : 1;
+
+    const cells = new Map<string, number>();
+    for (const p of points) {
+        if (!p || !Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
+        const w = Number.isFinite(p.weight) ? (p.weight as number) : 1;
+        const k = keyOf(p.lon, p.lat);
+        cells.set(k, (cells.get(k) ?? 0) + w);
+    }
+    if (!cells.size) return () => null;
+    // Пустая ячейка внутри охвата — ноль, а не null: накопление по определению нулевое.
+    return (lon: number, lat: number): number | null => {
+        const v = cells.get(keyOf(lon, lat));
+        return (v === undefined ? 0 : v) * scale;
+    };
+}
+
+/**
+ * Шестиугольная агрегация (hexbin): суммарный вес точек по шестиугольным ячейкам
+ * «острой вершиной вверх» размером `cellKm` (расстояние между центрами соседей).
+ * Для каждого узла возвращается сумма весов ячейки, в которую попадает узел.
+ */
+export function hexbinField(
+    points: HeatPoint[],
+    opts: { cellKm?: number; aggregate?: 'sum' | 'count' | 'mean' } = {},
+): FieldFn {
+    const r = (opts.cellKm ?? 50) * 1000;      // радиус шестиугольника, метры
+    const aggregate = opts.aggregate ?? 'sum';
+    const R = 6371000;
+    // Проекция: локальная equirectangular в метрах относительно среднего масштаба
+    // (cos широты берём от центра данных), чтобы гекс-сетка была единой для всех точек.
+    const latRef = points.length
+        ? points.reduce((s, p) => s + p.lat, 0) / points.length
+        : 0;
+    const kx = (Math.PI / 180) * R * Math.cos(latRef * Math.PI / 180);
+    const ky = (Math.PI / 180) * R;
+    const toXY = (lon: number, lat: number): [number, number] => [lon * kx, lat * ky];
+
+    // Pointy-top: решётка центров (вашей формулой), обратно — пиксель → (j, k).
+    // x_c = 3/2·r·j, y_c = √3·r·(k + ½(j mod 2))  — здесь j — колонка, k — строка.
+    // Обратное: j = round(x / (3/2·r)); k = round(y/(√3·r) − ½(j mod 2)).
+    // Точное гексагональное отнесение — по ближайшему центру среди соседних кандидатов.
+    const colOf = (x: number) => Math.round(x / (1.5 * r));
+    const cellKeyOf = (x: number, y: number): string => {
+        const j0 = colOf(x);
+        let best = '', bestD = Infinity;
+        for (let j = j0 - 1; j <= j0 + 1; j++) {
+            const xc = 1.5 * r * j;
+            const kc = Math.round(y / (Math.sqrt(3) * r) - 0.5 * ((j % 2 + 2) % 2));
+            for (let k = kc - 1; k <= kc + 1; k++) {
+                const yc = Math.sqrt(3) * r * (k + 0.5 * ((j % 2 + 2) % 2));
+                const d = (x - xc) ** 2 + (y - yc) ** 2;
+                if (d < bestD) { bestD = d; best = `${j}:${k}`; }
+            }
+        }
+        return best;
+    };
+    const keyOf = (lon: number, lat: number) => {
+        const [x, y] = toXY(lon, lat);
+        return cellKeyOf(x, y);
+    };
+
+    const sum = new Map<string, number>();
+    const cnt = new Map<string, number>();
+    for (const p of points) {
+        if (!p || !Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
+        const w = Number.isFinite(p.weight) ? (p.weight as number) : 1;
+        const k = keyOf(p.lon, p.lat);
+        sum.set(k, (sum.get(k) ?? 0) + w);
+        cnt.set(k, (cnt.get(k) ?? 0) + 1);
+    }
+    if (!sum.size) return () => null;
+
+    // v̂(h): 'sum' — Σ w_i; 'count' — Σ 1[p_i ∈ h]; 'mean' — Σ w_i / Σ 1.
+    const valueOf = (k: string): number | undefined => {
+        const s = sum.get(k);
+        if (s === undefined) return undefined;
+        if (aggregate === 'count') return cnt.get(k);
+        if (aggregate === 'mean') return s / (cnt.get(k) as number);
+        return s;
+    };
+    return (lon: number, lat: number): number | null => {
+        const v = valueOf(keyOf(lon, lat));
+        return v === undefined ? 0 : v;                // пустой гексагон — ноль, не null
+    };
+}
+
+/**
  * Суммарная заливка полигонов: значение в точке = сумма весов всех полигонов,
  * которые её покрывают (с учётом дыр). Полигон — «огромный маркер» произвольной формы.
  */

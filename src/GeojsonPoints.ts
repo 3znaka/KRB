@@ -146,7 +146,8 @@ _addPointFeature(this: GeoJSONLayer, feature: GeoJSONFeature): void {
             tooltip: this._getTooltip(props),
             iconUrl: props.icon || this.defaultIconUrl,
             iconSize: this._parseIconSize(props.iconSize) ?? this.defaultIconSize,
-            anchor: this._parsePair(props.anchor) ?? this.defaultAnchor,
+            // По умолчанию у векторных форм якорь — центр (0.5, 0.5): фигура рисуется вокруг точки.
+            anchor: this._parsePair(props.anchor) ?? this.defaultAnchor ?? (props.shape ? [0.5, 0.5] : undefined),
             altitude: this._asNumber(props.altitude) ?? 0,
             altitudeMode: props.altitudeMode || 'ground',
             clusterable: props.clusterable ?? true,

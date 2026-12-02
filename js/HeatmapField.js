@@ -91,6 +91,21 @@ export class HeatmapGrid {
         return cnt > 0 ? sum / cnt : null;
     }
     /** Заполнить поле результатом функции `fn(lon, lat) → value|null`. */
+    /**
+     * Заполнить только строки [y0, y1) — для асинхронного построения порциями.
+     * Полное заполнение = fillRows(fn, 0, height). Строки независимы, порядок не важен.
+     */
+    fillRows(fn, y0, y1) {
+        const yEnd = Math.min(this.height, y1);
+        for (let y = Math.max(0, y0); y < yEnd; y++) {
+            const lat = this.latAt(y);
+            for (let x = 0; x < this.width; x++) {
+                const lon = this.lonAt(x);
+                this.values[y * this.width + x] = fn(lon, lat, x, y);
+            }
+        }
+        return this;
+    }
     fill(fn) {
         for (let y = 0; y < this.height; y++) {
             const lat = this.latAt(y);

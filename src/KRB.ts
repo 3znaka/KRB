@@ -63,6 +63,10 @@ export {
 } from './ColorRamps.js';
 export { HeatmapLayer } from './HeatmapLayer.js';
 export type { HeatmapLayerOptions } from './HeatmapLayer.js';
+export { Heatmap } from './Heatmap.js';
+export type {
+    HeatmapOptions, HeatmapMethod, HeatmapKernel, HeatmapBlendMode, HeatmapExtent,
+} from './Heatmap.js';
 export {
     HeatmapGrid,
     colorizeValue,

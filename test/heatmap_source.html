@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Heatmap — тепловая карта по слою</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font: 13px system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; }
+    #panel {
+        position: absolute; top: 10px; left: 10px; z-index: 10;
+        background: rgba(255,255,255,0.94); padding: 10px 12px; border-radius: 6px;
+        box-shadow: 0 1px 4px rgba(0,0,0,.25); display: grid; gap: 6px; min-width: 220px;
+    }
+    #panel label { display: grid; gap: 2px; }
+    #panel button { padding: 4px 8px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+    <b>Heatmap по слою маркеров</b>
+    <label>Радиус, км <input id="radius" type="range" min="50" max="1000" value="300"><span id="radiusVal">300</span></label>
+    <label>Мягкость края <input id="softness" type="range" min="0" max="1" step="0.05" value="0.5"><span id="softnessVal">0.5</span></label>
+    <label>Прозрачность <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+    <label>Наложение
+        <select id="blend">
+            <option value="normal">normal</option>
+            <option value="multiply">multiply</option>
+            <option value="screen">screen</option>
+            <option value="add">add</option>
+        </select>
+    </label>
+    <label>Палитра
+        <select id="palette">
+            <option value="viridis">viridis</option>
+            <option value="magma">magma</option>
+            <option value="hot">hot</option>
+        </select>
+    </label>
+    <label><input id="visible" type="checkbox" checked> Показывать тепловую карту</label>
+    <button id="addMarker">Добавить маркер в источник</button>
+    <button id="toggleSource">Скрыть источник</button>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ texture: 'demo' })],
+    view: new KRB.View({ centerLonLat: [50, 55], zoom: 3 }),
+});
+
+// Источник: слой точек (живая ссылка). Вес — поле population.
+const cities = [
+    { lon: 37.62, lat: 55.75, population: 12 },   // Москва
+    { lon: 30.31, lat: 59.94, population: 5 },    // Санкт-Петербург
+    { lon: 38.97, lat: 45.04, population: 1 },    // Краснодар
+    { lon: 39.73, lat: 47.23, population: 1 },    // Ростов-на-Дону
+    { lon: 49.12, lat: 55.79, population: 1.3 },  // Казань
+    { lon: 60.60, lat: 56.84, population: 1.5 },  // Екатеринбург
+    { lon: 82.93, lat: 55.03, population: 1.6 },  // Новосибирск
+];
+const sourceLayer = new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    data: {
+        type: 'FeatureCollection',
+        features: cities.map(c => ({
+            type: 'Feature',
+            properties: { population: c.population },
+            geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
+        })),
+    },
+    pointToOptions: () => ({ shape: 'circle', size: 10, fill: '#222', stroke: '#fff', 'stroke-width': 2 }),
+}).addTo(map);
+
+// Тепловая карта: живая ссылка на слой-источник.
+const heat = new KRB.Heatmap({
+    source: sourceLayer,
+    method: 'kde',
+    value: 'population',
+    radius: 300_000,
+    softness: 0.5,          // мягкость края: 0 — плоско, 1 — узкий пик
+    resolution: [256, 128],
+    extent: { pad: 300_000 },
+    palette: 'viridis',
+    opacity: 0.7,
+    blendMode: 'normal',
+}).addTo(map);
+
+// Переключатели.
+const $ = (id) => document.getElementById(id);
+
+$('radius').addEventListener('input', (e) => {
+    const km = Number(e.target.value);
+    $('radiusVal').textContent = km;
+    heat.setRadius(km * 1000);
+});
+$('softness').addEventListener('input', (e) => {
+    const s = Number(e.target.value);
+    $('softnessVal').textContent = s;
+    heat.setSoftness(s);
+});
+$('opacity').addEventListener('input', (e) => heat.setOpacity(Number(e.target.value)));
+$('blend').addEventListener('change', (e) => heat.setBlendMode(e.target.value));
+$('palette').addEventListener('change', (e) => heat.setPalette(e.target.value));
+$('visible').addEventListener('change', (e) => heat.setVisible(e.target.checked));
+
+// Проверка живой ссылки: добавленный маркер сам попадает в тепловую карту.
+$('addMarker').addEventListener('click', () => {
+    const lon = 20 + Math.random() * 60;
+    const lat = 45 + Math.random() * 15;
+    sourceLayer.add(new KRB.Marker({
+        position: [lon, lat],
+        crs: 'EPSG:4326',
+        size: [10, 10],
+        properties: { population: 3 },
+    }));
+});
+
+let sourceVisible = true;
+$('toggleSource').addEventListener('click', () => {
+    sourceVisible = !sourceVisible;
+    sourceLayer.setVisible(sourceVisible);
+    $('toggleSource').textContent = sourceVisible ? 'Скрыть источник' : 'Показать источник';
+});
+</script>
+</body>
+</html>

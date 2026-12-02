@@ -32,6 +32,7 @@ export { VectorLineLayer } from './VectorLineLayer.js';
 export { distortionAt, distortionsAt, buildGrid, tissotEllipse, describeDistortion, } from './Distortion.js';
 export { COLOR_RAMP_PRESETS, getPresetNames, resolveColorRamp, sampleColorRamp, parseColorToRGBA, invertColorRamp, } from './ColorRamps.js';
 export { HeatmapLayer } from './HeatmapLayer.js';
+export { Heatmap } from './Heatmap.js';
 export { HeatmapGrid, colorizeValue, rasterizeGrid, normalize, } from './HeatmapField.js';
 export { distortionField, pointsField, polygonsField, DISTORTION_METRIC_LABELS, } from './HeatmapSources.js';
 // Изолинии: низкоуровневый слой и мост к полям искажений.

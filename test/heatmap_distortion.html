@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Тепловая карта искажений проекций</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; overflow: hidden; }
+
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 10px 12px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 13px; width: 250px;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 13px; color: #0f172a; }
+    #panel .group { margin-bottom: 10px; }
+    #panel .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    #panel button {
+        margin: 2px 2px 2px 0; padding: 4px 9px; cursor: pointer;
+        border: 1px solid #cbd5e1; border-radius: 5px; background: #fff;
+        font-size: 12px;
+    }
+    #panel button.active { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+    #panel select, #panel input[type=range] { width: 100%; }
+
+    #panel .check {
+        display: flex; align-items: center; gap: 6px;
+        font-size: 12px; color: #1e293b; cursor: pointer;
+    }
+    #panel .check input { margin: 0; }
+    #panel .scale-row { display: flex; gap: 6px; margin-top: 6px; }
+    #panel .scale-row input {
+        width: 100%; box-sizing: border-box; padding: 3px 5px;
+        border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px;
+    }
+    #panel .scale-row input:disabled { background: #f1f5f9; color: #94a3b8; }
+    #panel .hint { font-size: 10px; color: #64748b; margin-top: 4px; line-height: 1.35; }
+    #panel .hint a { color: #2563eb; }
+    #panel .hint span.hidden { display: none; }
+    #status { margin-top: 8px; font-size: 11px; color: #475569; min-height: 2.4em; }
+
+    #legend {
+        position: absolute; bottom: 18px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; width: 250px;
+    }
+    #legend .title { font-weight: 600; margin-bottom: 4px; }
+    #legend .bar { height: 12px; border-radius: 3px; border: 1px solid #cbd5e1; }
+    #legend .ticks { display: flex; justify-content: space-between; margin-top: 3px; color: #475569; }
+
+    #probe {
+        position: absolute; bottom: 18px; right: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; min-width: 190px; color: #1e293b;
+    }
+    #probe b { color: #0f172a; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Тепловая карта искажений</h3>
+
+    <div class="group">
+        <div class="label">Проекция</div>
+        <div id="proj-buttons"></div>
+    </div>
+
+    <div class="group">
+        <div class="label">Что показывать</div>
+        <div id="metric-buttons"></div>
+    </div>
+
+    <div class="group">
+        <div class="label">Палитра</div>
+        <select id="palette"></select>
+    </div>
+
+    <div class="group">
+        <label class="check"><input id="fixed-scale" type="checkbox"> Фиксированная шкала</label>
+        <div class="scale-row">
+            <input id="scale-min" type="number" step="any" placeholder="min">
+            <input id="scale-max" type="number" step="any" placeholder="max">
+        </div>
+        <div class="hint">Одна шкала на все проекции — честное сравнение.
+            <a href="#" id="scale-fit">Подобрать по текущей</a>
+            <span id="scale-hint-text">(задайте min/max вручную)</span></div>
+    </div>
+
+    <div class="group">
+        <div class="label">Непрозрачность: <span id="opacity-val">85%</span></div>
+        <input id="opacity" type="range" min="10" max="100" value="85">
+    </div>
+
+    <div id="status">загрузка…</div>
+</div>
+
+<div id="legend">
+    <div class="title" id="legend-title">—</div>
+    <div class="bar" id="legend-bar"></div>
+    <div class="ticks"><span id="legend-min">—</span><span id="legend-max">—</span></div>
+</div>
+
+<div id="probe">
+    наведите курсор на карту
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+// ── Проекции для демонстрации ─────────────────────────────────────
+// Подобраны контрастно: конформная, компромиссная, равновеликая,
+// и две «нестандартные» с сильными искажениями.
+const PROJECTIONS = [
+    { code: 'EPSG:3857',  label: 'Меркатор' },
+    { code: 'EQ_RECT',    label: 'Равнопромежуточная', custom: true },
+    { code: 'ESRI:54052', label: 'Goode (равновеликая)' },
+    { code: 'FLOWER:0000', label: 'Цветок' },
+    { code: 'MATVEEV:0001', label: 'Матвеев', customFile: './MATVEEV_0001.js' },
+];
+
+const METRICS = [
+    { key: 'angles', label: 'Углы' },
+    { key: 'area',   label: 'Площади' },
+    { key: 'total',  label: 'Общая' },
+];
+
+const PALETTES = ['viridis', 'plasma', 'inferno', 'terrain', 'grayscale'];
+
+const statusEl = document.getElementById('status');
+const probeEl  = document.getElementById('probe');
+const legendTitle = document.getElementById('legend-title');
+const legendBar = document.getElementById('legend-bar');
+const legendMin = document.getElementById('legend-min');
+const legendMax = document.getElementById('legend-max');
+
+let current = null;         // { map, layer }
+let currentProj = PROJECTIONS[0].code;
+let currentMetric = 'angles';
+let currentPalette = 'viridis';
+let currentOpacity = 0.85;
+
+// Фиксированная шкала: одна на все проекции, чтобы цвета одинаковых
+// искажений совпадали при переключении. Хранится ПО МЕТРИКЕ, потому что
+// «углы» измеряются в градусах, а «площади» — безразмерные.
+let fixedScale = false;
+const fixedRanges = {
+    angles: null,   // { min, max } | null
+    area:   null,
+    total:  null,
+};
+
+const elFixed    = document.getElementById('fixed-scale');
+const elScaleMin = document.getElementById('scale-min');
+const elScaleMax = document.getElementById('scale-max');
+const elScaleFit = document.getElementById('scale-fit');
+const elScaleHint = document.getElementById('scale-hint-text');
+
+// ── Регистрация СК ────────────────────────────────────────────────
+// Равнопромежуточная цилиндрическая в метрах: x = a·λ, y = a·φ.
+KRB.crs.registry.registerFormula('EQ_RECT', [
+    (lat, lon) => lon * Math.PI / 180 * 6378137,
+    (lat, lon) => lat * Math.PI / 180 * 6378137,
+    (x, y) => y / 6378137 * 180 / Math.PI,
+    (x, y) => x / 6378137 * 180 / Math.PI,
+], {
+    halfExtentX: Math.PI * 6378137,
+    halfExtentY: Math.PI / 2 * 6378137,
+    maxAbsCoord: Math.PI * 6378137 * 1.2,
+    wrapsLongitude: true,
+});
+
+async function ensureProjections() {
+    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000']);
+    try { await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001'); } catch (e) {
+        console.warn('MATVEEV не загружен', e);
+    }
+}
+
+// ── UI ────────────────────────────────────────────────────────────
+function buildButtons() {
+    const pb = document.getElementById('proj-buttons');
+    pb.innerHTML = '';
+    for (const p of PROJECTIONS) {
+        const b = document.createElement('button');
+        b.textContent = p.label;
+        b.dataset.code = p.code;
+        if (p.code === currentProj) b.classList.add('active');
+        b.onclick = () => switchProjection(p.code);
+        pb.appendChild(b);
+    }
+
+    const mb = document.getElementById('metric-buttons');
+    mb.innerHTML = '';
+    for (const m of METRICS) {
+        const b = document.createElement('button');
+        b.textContent = m.label;
+        b.dataset.metric = m.key;
+        if (m.key === currentMetric) b.classList.add('active');
+        b.onclick = () => switchMetric(m.key);
+        mb.appendChild(b);
+    }
+
+    const sel = document.getElementById('palette');
+    sel.innerHTML = '';
+    for (const name of PALETTES) {
+        const o = document.createElement('option');
+        o.value = name;
+        o.textContent = name;
+        sel.appendChild(o);
+    }
+    sel.value = currentPalette;
+    sel.onchange = () => { currentPalette = sel.value; applyStyle(); };
+}
+
+function markActive(containerId, attr, value) {
+    document.querySelectorAll(`#${containerId} button`).forEach(b => {
+        b.classList.toggle('active', b.dataset[attr] === value);
+    });
+}
+
+// ── Фиксированная шкала ───────────────────────────────────────────
+/** Диапазон, который сейчас реально применён (null — авто по данным). */
+function activeRange() {
+    if (!fixedScale) return null;
+    const r = fixedRanges[currentMetric];
+    if (r && Number.isFinite(r.min) && Number.isFinite(r.max) && r.max > r.min) return r;
+    return null;
+}
+
+/** Синхронизирует поля ввода с состоянием шкалы. */
+function syncScaleInputs() {
+    const r = fixedRanges[currentMetric];
+    elScaleMin.value = r ? String(+r.min.toFixed(4)) : '';
+    elScaleMax.value = r ? String(+r.max.toFixed(4)) : '';
+    elScaleMin.disabled = !fixedScale;
+    elScaleMax.disabled = !fixedScale;
+    elScaleHint?.classList.toggle('hidden', !fixedScale);
+}
+
+/** Забирает значения из полей ввода в состояние. Возвращает true, если валидно. */
+function readScaleInputs() {
+    const min = parseFloat(elScaleMin.value);
+    const max = parseFloat(elScaleMax.value);
+    if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
+        fixedRanges[currentMetric] = { min, max };
+        return true;
+    }
+    return false;
+}
+
+/** Подбирает фиксированный диапазон по данным текущей проекции. */
+function fitScaleToCurrent() {
+    const layer = current?.layer;
+    if (!layer) return;
+    const r = layer.getRange();
+    if (!r) return;
+    // Небольшой запас, чтобы крайние значения не «прилипали» к концам палитры.
+    const pad = (r.max - r.min) * 0.02 || 0;
+    fixedRanges[currentMetric] = { min: r.min - pad, max: r.max + pad };
+    syncScaleInputs();
+    applyScale();
+
+    // Предупреждаем, если подбирали по «плоской» проекции
+    // (например, у Меркатора искажение углов всюду 0):
+    // такая шкала будет бесполезна при сравнении с другими.
+    if (!(r.max - r.min > 1e-6)) {
+        statusEl.textContent = 'в этой проекции значения почти не меняются — задайте min/max вручную';
+    }
+}
+
+/** Применяет текущую шкалу к слою и обновляет легенду. */
+function applyScale() {
+    const layer = current?.layer;
+    if (!layer) return;
+    const r = activeRange();
+    if (r) {
+        layer.setRange(r.min, r.max);
+    } else {
+        layer.clearRange();
+    }
+    updateLegend();
+}
+
+function onFixedToggle() {
+    fixedScale = elFixed.checked;
+    if (fixedScale && !fixedRanges[currentMetric]) {
+        // Первое включение — сразу подбираем по видимой карте.
+        const r = current?.layer?.getRange();
+        if (r) {
+            const pad = (r.max - r.min) * 0.02 || 0;
+            fixedRanges[currentMetric] = { min: r.min - pad, max: r.max + pad };
+        }
+    }
+    syncScaleInputs();
+    applyScale();
+}
+
+// ── Карта ─────────────────────────────────────────────────────────
+async function switchProjection(code) {
+    currentProj = code;
+    markActive('proj-buttons', 'code', code);
+    await recreate();
+}
+
+function switchMetric(metric) {
+    currentMetric = metric;
+    markActive('metric-buttons', 'metric', metric);
+    if (current?.layer) {
+        current.layer.setField(KRB.distortionField(current.map.projection, { metric }));
+        // У каждой метрики своя единица измерения — своя фиксированная шкала.
+        syncScaleInputs();
+        applyScale();
+        updateLegend();
+        statusEl.textContent = 'обновлено';
+    }
+}
+
+function applyStyle() {
+    if (!current?.layer) return;
+    current.layer.setPalette(currentPalette);
+    current.layer.setOpacity(currentOpacity);
+    updateLegend();
+}
+
+async function recreate() {
+    if (current) {
+        try { current.layer.remove(); } catch {}
+        try { current.map.dispose(); } catch {}
+        current = null;
+    }
+
+    const proj = PROJECTIONS.find(p => p.code === currentProj);
+    const label = proj?.label ?? currentProj;
+    statusEl.textContent = `создание карты: ${label}…`;
+
+    // Немного подождём кадр, чтобы старый WebGL-контекст освободился.
+    await new Promise(r => setTimeout(r, 30));
+
+    const map = new KRB.Map({
+        target: 'map',
+        crs: currentProj,
+        layers: [],
+        graticule: { crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 },
+        view: new KRB.View({
+            centerLonLat: [10, 20],
+            zoom: 0.6,
+            minZoom: 0,
+            maxZoom: 6,
+        }),
+    });
+
+    // Источник поля — искажения текущей проекции.
+    const field = KRB.distortionField(map.projection, { metric: currentMetric });
+
+    // Фиксированная шкала: тот же диапазон для всех проекций.
+    const fixed = activeRange();
+
+    const layer = new KRB.HeatmapLayer({
+        field,
+        width: 360,
+        height: 180,
+        palette: currentPalette,
+        opacity: currentOpacity,
+        segments: 96,
+        title: `Искажения: ${label}`,
+        ...(fixed ? { min: fixed.min, max: fixed.max } : {}),
+    });
+    layer.addTo(map);
+
+    current = { map, layer };
+    syncScaleInputs();
+    updateLegend();
+    statusEl.textContent = `${label} · ${METRICS.find(m => m.key === currentMetric)?.label ?? currentMetric}`;
+
+    map.renderer?.domElement?.addEventListener('pointermove', onProbe);
+    map.renderer?.domElement?.addEventListener('pointerleave', () => {
+        probeEl.textContent = 'наведите курсор на карту';
+    });
+}
+
+// ── Легенда ───────────────────────────────────────────────────────
+function updateLegend() {
+    const layer = current?.layer;
+    if (!layer) return;
+    const range = layer.getRange();
+    const metric = METRICS.find(m => m.key === currentMetric);
+
+    legendTitle.textContent = (metric ? labelForMetric(currentMetric) : '—')
+        + (activeRange() ? ' · фикс. шкала' : '');
+
+    // Градиент повторяет палитру слоя: рисуем через canvas те же стопы.
+    drawLegendBar(currentPalette);
+
+    if (range) {
+        legendMin.textContent = fmtVal(range.min, currentMetric);
+        legendMax.textContent = fmtVal(range.max, currentMetric);
+    } else {
+        legendMin.textContent = '—';
+        legendMax.textContent = '—';
+    }
+}
+
+function labelForMetric(metric) {
+    return KRB.DISTORTION_METRIC_LABELS[metric] ?? metric;
+}
+
+function fmtVal(v, metric) {
+    if (!Number.isFinite(v)) return '—';
+    if (metric === 'angles') return v.toFixed(1) + '°';
+    return v.toFixed(2);
+}
+
+function drawLegendBar(paletteName) {
+    // Легенда строится ТЕМ ЖЕ кодом, что и текстура слоя
+    // (colorizeValue), поэтому цвета гарантированно совпадают.
+    const ramp = KRB.resolveColorRamp(paletteName);
+    if (!ramp) {
+        legendBar.style.background = '#888';
+        return;
+    }
+    // Берём реальные цвета из палитры шагом 1%, через ту же функцию раскраски.
+    const stops = [];
+    for (let i = 0; i <= 100; i += 2) {
+        const t = i / 100;
+        const [r, g, b] = KRB.colorizeValue(t, { min: 0, max: 1 }, { palette: paletteName });
+        stops.push(`rgb(${r},${g},${b}) ${t * 100}%`);
+    }
+    legendBar.style.background = `linear-gradient(to right, ${stops.join(',')})`;
+}
+
+// ── Подсказка под курсором ────────────────────────────────────────
+function onProbe(e) {
+    const map = current?.map;
+    if (!map) return;
+
+    let lonLat = null;
+    try {
+        lonLat = map.screenToLonLat(e.clientX, e.clientY);
+    } catch { /* ignore */ }
+
+    if (!lonLat) {
+        probeEl.textContent = '—';
+        return;
+    }
+    const [lon, lat] = lonLat;
+    const r = KRB.distortionAt(map.projection, lon, lat);
+    if (!r) {
+        probeEl.textContent = `${lon.toFixed(2)}, ${lat.toFixed(2)} — нет данных`;
+        return;
+    }
+    probeEl.innerHTML =
+        `<b>${lon.toFixed(1)}°, ${lat.toFixed(1)}°</b><br>` +
+        `площадь p = ${r.p.toFixed(3)}<br>` +
+        `угол ω = ${r.omega.toFixed(2)}°<br>` +
+        `формы k = ${r.k.toFixed(3)}<br>` +
+        `m = ${r.m.toFixed(3)}, n = ${r.n.toFixed(3)}`;
+}
+
+// ── Старт ─────────────────────────────────────────────────────────
+document.getElementById('opacity').addEventListener('input', (e) => {
+    currentOpacity = Number(e.target.value) / 100;
+    document.getElementById('opacity-val').textContent = Math.round(currentOpacity * 100) + '%';
+    if (current?.layer) current.layer.setOpacity(currentOpacity);
+});
+
+// Фиксированная шкала
+elFixed.addEventListener('change', onFixedToggle);
+
+const onScaleInput = () => {
+    if (!fixedScale) return;
+    if (readScaleInputs()) applyScale();
+};
+
+elScaleMin.addEventListener('input', onScaleInput);
+elScaleMax.addEventListener('input', onScaleInput);
+elScaleMin.addEventListener('change', onScaleInput);
+elScaleMax.addEventListener('change', onScaleInput);
+
+elScaleFit?.addEventListener('click', (e) => {
+    e.preventDefault();
+    // Подбор работает и при выключенном флажке — просто включает его.
+    if (!fixedScale) {
+        fixedScale = true;
+        elFixed.checked = true;
+    }
+    fitScaleToCurrent();
+});
+
+(async () => {
+    try {
+        buildButtons();
+        statusEl.textContent = 'загрузка проекций…';
+        await ensureProjections();
+        await recreate();
+    } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'ошибка: ' + (err?.message ?? err);
+    }
+})();
+</script>
+</body>
+</html>

@@ -208,6 +208,13 @@ export interface PointsFieldOptions {
     radiusKm?: number;
     /** Функция ядра. По умолчанию гауссова. */
     kernel?: 'gaussian' | 'linear' | 'constant';
+    /**
+     * Мягкость края (степень размытия), 0..1. По умолчанию 0.5.
+     * 0 — почти плоское пятно с резкой границей; 1 — узкий пик, плавно гаснущий.
+     * Для гауссова ядра задаёт крутизну спада; край всегда доходит до 0 плавно,
+     * без обрыва на радиусе.
+     */
+    softness?: number;
     /** Нормировать так, чтобы максимум был 1. По умолчанию true. */
     normalize?: boolean;
     /**
@@ -231,6 +238,10 @@ export function pointsField(points: HeatPoint[], opts: PointsFieldOptions = {}):
     const kernel = opts.kernel ?? 'gaussian';
     const areaWeighted = opts.areaWeighted !== false;
     const R = 6371;                                     // км
+    const softness = Math.min(1, Math.max(0, opts.softness ?? 0.5));
+    // Крутизна гаусса: 0 → почти плоско (a→0), 1 → узкий пик.
+    const a = 0.5 + 6 * softness;
+    const gaussEdge = Math.exp(-a);                     // значение гаусса на радиусе
 
     // Предвычисляем веса и широтные поправки.
     const pts = points
@@ -259,10 +270,17 @@ export function pointsField(points: HeatPoint[], opts: PointsFieldOptions = {}):
             const d = haversineKm(p.lon, p.lat, lon, lat, R);
             if (d > radius) continue;
 
+            const t = d / radius;                       // 0 в центре, 1 на радиусе
             let k;
-            if (kernel === 'linear') k = 1 - d / radius;
-            else if (kernel === 'constant') k = 1;
-            else k = Math.exp(-0.5 * (d / (radius / 2)) ** 2);
+            if (kernel === 'linear') {
+                k = 1 - t;
+            } else if (kernel === 'constant') {
+                k = 1;
+            } else {
+                // Гаусс, сдвинутый и нормированный так, что на радиусе он строго 0:
+                // нет обрыва — край гаснет плавно.
+                k = (Math.exp(-a * t * t) - gaussEdge) / (1 - gaussEdge);
+            }
             sum += p.w * k;
         }
         if (areaWeighted && cosLat > 1e-6) {
@@ -379,6 +397,38 @@ export function polygonsField(polygons: HeatPolygon[], opts: PolygonsFieldOption
             return base + (best.value - base) * t;
         }
         return outside;
+    };
+}
+
+/**
+ * Суммарная заливка полигонов: значение в точке = сумма весов всех полигонов,
+ * которые её покрывают (с учётом дыр). Полигон — «огромный маркер» произвольной формы.
+ */
+export function polygonCoverField(
+    polygons: { rings: Ring[]; weight: number }[],
+): FieldFn {
+    const items = polygons.map(pg => {
+        const outer = pg.rings[0] ?? [];
+        let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+        for (const [lon, lat] of outer) {
+            if (lon < minLon) minLon = lon;
+            if (lon > maxLon) maxLon = lon;
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+        }
+        return { outer, holes: pg.rings.slice(1), w: pg.weight, minLon, maxLon, minLat, maxLat };
+    });
+
+    return (lon: number, lat: number): number | null => {
+        let sum = 0, hit = false;
+        for (const it of items) {
+            if (lon < it.minLon || lon > it.maxLon || lat < it.minLat || lat > it.maxLat) continue;
+            if (pointInRing(lon, lat, it.outer) && !isInHoles(lon, lat, it.holes)) {
+                sum += it.w;
+                hit = true;
+            }
+        }
+        return hit ? sum : null;
     };
 }
 

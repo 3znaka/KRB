@@ -77,6 +77,7 @@ export class Layer {
             }
         }
         this._polygonBatcher?.markDirty?.();
+        this._notifyChanged();
         return this;
     }
     remove(object) {
@@ -85,6 +86,7 @@ export class Layer {
             object.remove();
         this._filterHidden.delete(object);
         this._polygonBatcher?.markDirty?.();
+        this._notifyChanged();
         return this;
     }
     /** @internal — вызывается из SpatialObject.remove(). */
@@ -94,6 +96,29 @@ export class Layer {
         if (idx > -1)
             this._objects.splice(idx, 1);
         this._polygonBatcher?.markDirty?.();
+        this._notifyChanged();
+    }
+    // ── Подписки на изменение состава (для живых ссылок, напр. Heatmap) ──
+    _changeListeners = new Set();
+    /** Подписка на изменение состава слоя (add/remove). Возвращает отписку. */
+    onChange(fn) {
+        this._changeListeners.add(fn);
+        return () => { this._changeListeners.delete(fn); };
+    }
+    /** @internal — уведомляет подписчиков; ошибка одного не ломает остальных. */
+    _notifyChanged() {
+        for (const fn of this._changeListeners) {
+            try {
+                fn();
+            }
+            catch (err) {
+                console.warn('Layer.onChange listener threw', err);
+            }
+        }
+    }
+    /** Все объекты слоя (только чтение). */
+    getObjects() {
+        return this._objects;
     }
     // ── Видимость ──
     setVisible(visible) {

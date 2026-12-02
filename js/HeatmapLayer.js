@@ -37,6 +37,7 @@ export class HeatmapLayer extends SpatialObject {
         this._width = options.width ?? 256;
         this._height = options.height ?? 128;
         this._opacity = options.opacity ?? 1;
+        this._blendMode = options.blendMode ?? 'normal';
         this._altitude = options.altitude ?? 0;
         this._segments = options.segments ?? 64;
         this.title = options.title ?? 'Heatmap';
@@ -53,6 +54,24 @@ export class HeatmapLayer extends SpatialObject {
             this._rebuild();
         return this;
     }
+    /** Новые границы сетки (охват растра). Меш и текстура перестраиваются. */
+    setBounds(bounds) {
+        this._bounds = normaliseBounds(bounds);
+        this._needsRebuild = true;
+        if (this._map)
+            this._rebuild();
+        return this;
+    }
+    /** Режим наложения: 'normal' | 'multiply' | 'screen' | 'add'. */
+    setBlendMode(mode) {
+        this._blendMode = mode;
+        if (this._material) {
+            applyBlend(this._material, mode);
+            this._material.needsUpdate = true;
+        }
+        return this;
+    }
+    getBlendMode() { return this._blendMode; }
     /** Сменить палитру. */
     setPalette(palette) {
         this._opts.palette = palette;
@@ -116,7 +135,10 @@ export class HeatmapLayer extends SpatialObject {
         this._opacity = Math.max(0, Math.min(1, v));
         if (this._material) {
             this._material.opacity = this._opacity;
-            this._material.transparent = this._opacity < 1;
+            // Всегда прозрачный проход: при transparent=false материал уходит в непрозрачную
+            // очередь и при opacity=1 перестаёт корректно смешиваться с подложкой (и с режимами
+            // наложения). Непрозрачность задаёт сам material.opacity.
+            this._material.transparent = true;
             this._material.needsUpdate = true;
         }
         return this;
@@ -391,6 +413,17 @@ export class HeatmapLayer extends SpatialObject {
             const Arr = count > 65535 ? Uint32Array : Uint16Array;
             geometry.setIndex(new THREE.BufferAttribute(new Arr(indices), 1));
         }
+        // UV: строка сетки j (от latMin к latMax) ↔ v = j/seg. PlaneGeometry задаёт
+        // v = 1 − iy/seg (первый ряд — верх), что переворачивает растр относительно
+        // широт и смещает пятна по вертикали. Переназначаем UV под наш порядок строк.
+        const uvAttr = geometry.attributes.uv;
+        for (let j = 0; j < grid; j++) {
+            for (let i = 0; i < grid; i++) {
+                const idx = j * grid + i;
+                uvAttr.setXY(idx, i / seg, j / seg);
+            }
+        }
+        uvAttr.needsUpdate = true;
         posAttr.needsUpdate = true;
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
@@ -406,6 +439,7 @@ export class HeatmapLayer extends SpatialObject {
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
         });
+        applyBlend(this._material, this._blendMode);
         // Обрезка stencil-маской сетки (Graticule), как у остальных слоёв.
         applyGapMaskToMaterial(this._material, this._map);
         if (this._opts.debugMask) {
@@ -438,6 +472,28 @@ export class HeatmapLayer extends SpatialObject {
             this._material.dispose();
             this._material = null;
         }
+    }
+}
+/**
+ * Применяет режим наложения к материалу. `screen` — кастомный blending:
+ * итог = src + dst·(1 − src) (Three: blendSrc = One, blendDst = OneMinusSrcColor).
+ */
+function applyBlend(material, mode) {
+    switch (mode) {
+        case 'multiply':
+            material.blending = THREE.MultiplyBlending;
+            break;
+        case 'screen':
+            material.blending = THREE.CustomBlending;
+            material.blendEquation = THREE.AddEquation;
+            material.blendSrc = THREE.OneFactor;
+            material.blendDst = THREE.OneMinusSrcColorFactor;
+            break;
+        case 'add':
+            material.blending = THREE.AdditiveBlending;
+            break;
+        default:
+            material.blending = THREE.NormalBlending;
     }
 }
 function normaliseBounds(b) {

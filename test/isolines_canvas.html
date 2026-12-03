@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Изолины точками — DistortionFieldLayer</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; overflow: hidden; }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 10px 12px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 13px; width: 280px;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 13px; color: #0f172a; }
+    #panel .group { margin-bottom: 10px; }
+    #panel .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    #panel button {
+        margin: 2px 2px 2px 0; padding: 4px 9px; cursor: pointer;
+        border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; font-size: 12px;
+    }
+    #panel button.active { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+    #panel input[type=text] {
+        width: 100%; box-sizing: border-box; padding: 3px 5px;
+        border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px;
+    }
+    #status { margin-top: 8px; font-size: 11px; color: #475569; min-height: 2.4em; }
+    #probe {
+        position: absolute; bottom: 18px; right: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); padding: 8px 10px;
+        border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+        font-size: 11px; min-width: 190px; color: #1e293b;
+    }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Изолины точками — DistortionFieldLayer</h3>
+    <div class="group">
+        <div class="label">Проекция</div>
+        <div id="proj-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Метрика</div>
+        <div id="metric-buttons"></div>
+    </div>
+    <div class="group">
+        <div class="label">Уровни (через запятую, пусто — авто)</div>
+        <input id="levels-input" type="text" placeholder="напр. 1, 2, 4">
+        <div style="margin-top:4px">
+            <button id="levels-apply">Применить</button>
+            <button id="levels-auto">Авто</button>
+        </div>
+    </div>
+    <div class="group">
+        <div class="label">Допуск уровня ε: <span id="tol-val"></span></div>
+        <input id="tol" type="range" min="-5" max="-1" step="0.1" value="-3" style="width:100%">
+        <div class="label" style="font-size:10px">меньше — точнее, но точек меньше</div>
+    </div>
+    <div id="status">загрузка…</div>
+</div>
+
+<div id="probe">наведите курсор на карту</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const PROJECTIONS = [
+    { code: 'EPSG:3857',    label: 'Меркатор' },
+    { code: 'EPSG:3395',    label: 'Меркатор (WGS84)' },
+    { code: 'EQ_RECT',      label: 'Равнопромежуточная' },
+    { code: 'ESRI:54052',   label: 'Гуд' },
+    { code: 'FLOWER:0000',  label: 'Цветок' },
+    { code: 'MATVEEV:0001', label: 'Матвеев' },
+];
+
+const METRICS = [
+    { key: 'scale',        label: 'Масштаб' },
+    { key: 'm',            label: 'm' },
+    { key: 'n',            label: 'n' },
+    { key: 'angles',       label: 'Углы' },
+    { key: 'eiry-reduced', label: 'Эйри' },
+    { key: 'jordan-area',  label: 'Иордан (пл.)' },
+    { key: 'chebyshev',    label: 'Чебышёв' },
+];
+
+const statusEl = document.getElementById('status');
+const probeEl  = document.getElementById('probe');
+const tolEl    = document.getElementById('tol');
+const tolVal   = document.getElementById('tol-val');
+
+const state = { proj: PROJECTIONS[0].code, metric: 'scale', levels: null, tol: 1e-3 };
+let current = null;   // { map, grat, layer }
+
+KRB.crs.registry.registerFormula('EQ_RECT', [
+    (lat, lon) => lon * Math.PI / 180 * 6378137,
+    (lat, lon) => lat * Math.PI / 180 * 6378137,
+    (x, y) => y / 6378137 * 180 / Math.PI,
+    (x, y) => x / 6378137 * 180 / Math.PI,
+], {
+    halfExtentX: Math.PI * 6378137,
+    halfExtentY: Math.PI / 2 * 6378137,
+    maxAbsCoord: Math.PI * 6378137 * 1.2,
+    wrapsLongitude: true,
+});
+
+async function ensureProjections() {
+    await KRB.addCrs(['ESRI:54052', 'FLOWER:0000', 'ADPKP:0072']);
+    await KRB.addCrs(['EPSG:3395', 'EPSG:3857']);
+    try { await KRB.crs.addUrl('./MATVEEV_0001.js', 'MATVEEV:0001'); }
+    catch (e) { console.warn('MATVEEV не загружен', e); }
+}
+
+// Авто-уровни: по 5–95% площади поля, с «красивым» шагом; единица — если попадает.
+
+// Уровни для слоя: явные из поля, иначе авто по полю слоя (сетка уже посчитана).
+function currentLevels() {
+    if (state.levels) return state.levels;
+    const grid = current?.layer?.getGrid?.();
+    return grid ? KRB.autoLevelsOf(Array.from(grid.values)) : [];
+}
+
+function applyClasses() {
+    if (!current) return;
+    const levels = currentLevels();
+    current.layer.setLevels(state.levels);
+    current.layer.setTolerance(state.tol);
+    statusEl.textContent = `${describe()} · уровни: ${levels.map(v => +v.toPrecision(3)).join(', ')}`;
+}
+
+async function recreate() {
+    if (current) {
+        try { current.layer.remove(); } catch {}
+        try { current.grat.remove(); } catch {}
+        try { current.map.dispose(); } catch {}
+        current = null;
+    }
+    statusEl.textContent = 'создание карты…';
+    await new Promise(r => setTimeout(r, 30));
+
+    const grat = new KRB.Graticule({ crs: 'EPSG:4326', step: 15, color: '#64748b', width: 1, opacity: 0.55 });
+    const map = new KRB.Map({
+        target: 'map',
+        crs: state.proj,
+        layers: [],
+        graticule: grat,
+        view: new KRB.View({ centerLonLat: [10, 20], zoom: 0.6, minZoom: 0, maxZoom: 6 }),
+    });
+    // Поле строится один раз (256×256, в worldGroup). Маска — контуры graticule.
+    // Вид «canvas» — публичный вид Distortion: точки по допуску классов, поле один раз.
+    const layer = new KRB.Distortion({
+        character: state.metric,
+        kind: 'canvas',
+        levels: state.levels ?? undefined,
+        width: 256,
+        height: 256,
+    });
+    layer.addTo(map);    current = { map, grat, layer };
+    applyClasses();
+    map.renderer?.domElement?.addEventListener('pointermove', onProbe);
+}
+
+function describe() {
+    const p = PROJECTIONS.find(x => x.code === state.proj)?.label ?? state.proj;
+    const m = METRICS.find(x => x.key === state.metric)?.label ?? state.metric;
+    return `${p} · ${m}`;
+}
+
+function onProbe(e) {
+    if (!current) return;
+    const ll = current.map.screenToLonLat(e.clientX, e.clientY);
+    if (!ll) { probeEl.textContent = '—'; return; }
+    const r = KRB.distortionAt(current.map.projection, ll[0], ll[1]);
+    probeEl.innerHTML = r
+        ? `<b>${ll[0].toFixed(1)}°, ${ll[1].toFixed(1)}°</b><br>m = ${r.m.toFixed(3)}, n = ${r.n.toFixed(3)}<br>h = ${Math.sqrt(r.p).toFixed(3)}, ω = ${r.omega.toFixed(2)}°`
+        : `${ll[0].toFixed(2)}, ${ll[1].toFixed(2)} — нет данных`;
+}
+
+function buttons(id, items, attr, active, onClick) {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    for (const it of items) {
+        const b = document.createElement('button');
+        b.textContent = it.label;
+        b.dataset[attr] = it.key ?? it.code;
+        if ((it.key ?? it.code) === active) b.classList.add('active');
+        b.onclick = () => {
+            el.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+            onClick(it.key ?? it.code);
+        };
+        el.appendChild(b);
+    }
+}
+
+function parseLevels(text) {
+    return String(text || '').split(/[,;\s]+/).map(s => parseFloat(s.replace(',', '.'))).filter(Number.isFinite);
+}
+
+document.getElementById('levels-apply').onclick = () => {
+    const l = parseLevels(document.getElementById('levels-input').value);
+    state.levels = l.length ? l : null;
+    applyClasses();
+};
+document.getElementById('levels-auto').onclick = () => {
+    document.getElementById('levels-input').value = '';
+    state.levels = null;
+    applyClasses();
+};
+document.getElementById('levels-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('levels-apply').click();
+});
+
+// Ползунок: меняет только допуск и раскраску текстуры, поле не пересчитывается.
+function applyTol() {
+    state.tol = Math.pow(10, parseFloat(tolEl.value));
+    tolVal.textContent = state.tol.toExponential(1);
+    applyClasses();
+}
+tolEl.addEventListener('input', applyTol);
+applyTol();
+
+(async () => {
+    try {
+        buttons('proj-buttons', PROJECTIONS, 'code', state.proj, async (code) => {
+            state.proj = code;
+            await recreate();
+        });
+        buttons('metric-buttons', METRICS, 'key', state.metric, (k) => {
+            state.metric = k;
+            if (current) {
+                current.layer.setCharacter(k);
+                applyClasses();
+            }
+        });
+        await ensureProjections();
+        await recreate();
+    } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'ошибка: ' + (err?.message ?? err);
+    }
+})();
+</script>
+</body>
+</html>

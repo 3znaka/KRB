@@ -1462,6 +1462,25 @@ export class Graticule {
         return hull.length >= 3 ? hull : null;
     }
     /** Обход границы лепестка в lon/lat, проекция каждой точки. */
+    /**
+     * Контуры stencil-маски сетки в координатах мира карты (та же геометрия, что у маски;
+     * см. _createStencilMask). Точка внутри любого контура видна, вне — нет.
+     * Пустой массив — маска отключена, глобус или карта не подключена.
+     */
+    getMaskPolygons() {
+        if (!this._map || !this._maskEnabled || this._isGlobe())
+            return [];
+        const realLobes = this._getLobes();
+        const lobes = realLobes ?? [{ latMin: -90, latMax: 90, lonMin: -180, lonMax: 180 }];
+        const rendered = realLobes ? null : this._boundaryFromRenderedLines();
+        const polys = [];
+        for (const lobe of lobes) {
+            const boundary = rendered ?? this._sampleLobeBoundary(lobe);
+            if (boundary.length >= 3)
+                polys.push(boundary);
+        }
+        return polys;
+    }
     _sampleLobeBoundary(lobe) {
         const N = 64;
         const pts = [];

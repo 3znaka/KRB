@@ -5,69 +5,22 @@
  * (изолинии или тепловая карта), палитру, границы и легенду. Создаётся либо как
  * отдельный слой (`new Distortion({...}).addTo(map)`), либо внутри `layers` карты.
  *
- * Низкоуровневые слои (IsolineLayer, HeatmapLayer, DistortionIsolineLayer) не
+ * Низкоуровневые слои (HeatmapLayer, DistortionFieldLayer) не
  * меняются: Distortion лишь переводит декларативные опции в их параметры и
  * подключает легенду (RasterLegend / LegendCore).
  */
 import { SpatialObject } from './SpatialObject.js';
 import { HeatmapLayer } from './HeatmapLayer.js';
-import { DistortionIsolineLayer, sampleDistortionGrid } from './DistortionIsolines.js';
-import { distortionField, distortionFieldExact, SCALE_MAX_DEFAULT, ANGLE_MAX_DEFAULT } from './HeatmapSources.js';
+import { DistortionFieldLayer } from './DistortionFieldLayer.js';
+import { distortionField, SCALE_MAX_DEFAULT, ANGLE_MAX_DEFAULT } from './HeatmapSources.js';
 import { areaUpperBoundOf } from './HeatmapField.js';
 import { buildRasterLegend } from './RasterLegend.js';
-/** Сетка по умолчанию — общая для изолиний и тепловой карты (одинаковая плотность). */
+/** Сетка по умолчанию — у тепловой карты. */
 const DEFAULT_WIDTH = 180;
 const DEFAULT_HEIGHT = 90;
 // Сетка доходит почти до полюсов: искажение Меркатора там растёт без предела,
 // и пустая полоса у полюса выглядела бы как «нет данных», а не как максимум.
 const DEFAULT_BOUNDS = { lonMin: -180, lonMax: 180, latMin: -89.9, latMax: 89.9 };
-/** Шаг уровней изолиний по умолчанию для характера: масштаб (безразмерный) и углы (градусы). */
-function defaultStep(metric) {
-    switch (metric) {
-        case 'scale':
-        case 'm':
-        case 'n': return 0.1;
-        case 'angles': return 10;
-        case 'total': return 0.25;
-        default: return 0.1;
-    }
-}
-/**
- * «Красивый» шаг изолиний для диапазона [min, max]: из ряда 1·10ᵏ, 2·10ᵏ, 5·10ᵏ
- * выбирается наименьший, при котором уровней будет не больше `targetCount`.
- * Так шаг подстраивается под реальный разброс значений, а не под фиксированную
- * константу (иначе при узком диапазоне, например масштаб 1.00…1.0035, уровней нет совсем).
- */
-export function niceIsolineStep(min, max, targetCount = 10) {
-    const span = max - min;
-    if (!Number.isFinite(span) || span <= 0)
-        return 0;
-    const raw = span / targetCount;
-    const exp = Math.floor(Math.log10(raw));
-    const base = Math.pow(10, exp);
-    for (const m of [1, 2, 5, 10]) {
-        const step = m * base;
-        if (span / step <= targetCount)
-            return step;
-    }
-    return base * 10;
-}
-/**
- * Уровни изолиний в явном виде: кратные «красивому» шагу внутри [min, max].
- * Используются, когда шаг не задан явно: тогда набор уровней не зависит от
- * фиксированного step и всегда попадает в реальный диапазон карты.
- */
-export function niceIsolineLevels(min, max, targetCount = 10) {
-    const step = niceIsolineStep(min, max, targetCount);
-    if (!(step > 0))
-        return [];
-    const first = Math.ceil(min / step) * step;
-    const out = [];
-    for (let v = first; v <= max + 1e-12 * Math.abs(max); v += step) {
-        out.push(+v.toPrecision(12));
-    }
-    return out;
-}
 /**
  * Доля ПЛОЩАДИ карты, которую должны покрывать классы (по её фактическому покрытию,
  * см. HeatmapGrid.areaUpperBound). Хвост сверх неё — «вылеты» — уходит в верхний класс.
@@ -108,14 +61,45 @@ export const CHARACTER_TITLES = {
     shape: 'Искажение форм', scale: 'Масштаб площади', m: 'Масштаб по меридиану', n: 'Масштаб по параллели',
 };
 /**
- * Декларативный слой искажений. Внутри — HeatmapLayer или DistortionIsolineLayer
+ * Декларативный слой искажений. Внутри — HeatmapLayer (тепловая карта) или DistortionFieldLayer (точки)
  * в зависимости от `kind`; карта видит обычный объектный слой с addTo/remove.
  */
+/**
+ * Авто-уровни по 5–95% площади поля: «красивый» шаг, единица — если попадает в диапазон.
+ * Та же логика, что у вида canvas в примере; общая для классов точечного режима.
+ */
+export function autoLevelsOf(values) {
+    const f = values.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!f.length)
+        return [];
+    // Перцентили отсекают краевые значения; единица может лежать у края распределения
+    // (например, у Меркатора), поэтому её проверяем по полному min..max поля.
+    const fullLo = f[0], fullHi = f[f.length - 1];
+    const lo = f[Math.floor(f.length * 0.05)], hi = f[Math.floor(f.length * 0.95)];
+    const span = hi - lo;
+    const out = [];
+    if (span > 0) {
+        const base = Math.pow(10, Math.floor(Math.log10(span / 6)));
+        const step = [1, 2, 5, 10].map((m) => m * base).find((s) => span / s <= 6) ?? base * 10;
+        for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step)
+            out.push(+v.toPrecision(10));
+    }
+    // Единица обязательна для масштабных оценок: если поле её содержит, она в наборе.
+    // Сетка узлов обычно не попадает в точную единицу (минимум ≈ 1.0002 на экваторе Меркатора),
+    // поэтому допуск относительный: если минимум поля в пределах 1e-3 от 1, единица — в наборе.
+    const nearUnit = fullLo <= 1 + 1e-3 + 1e-9 && fullHi >= 1 - 1e-9;
+    if (nearUnit && !out.some((v) => Math.abs(v - 1) < 1e-9))
+        out.push(1);
+    if (!out.length)
+        out.push(f[Math.floor(f.length / 2)]);
+    return out.sort((a, b) => a - b);
+}
 export class Distortion extends SpatialObject {
     _opts;
     _inner = null;
     _legend = null;
     _metric;
+    _tol = 1e-3;
     constructor(options = {}) {
         super();
         this._opts = { ...options };
@@ -146,31 +130,42 @@ export class Distortion extends SpatialObject {
         this._opts.character = c;
         if (!this._map || !this._inner)
             return this;
-        const field = this._field();
-        this._inner.setField(field);
-        this._buildLegend();
+        // Изоколы не имеют setField: поле у них вычисляется по метрике, поэтому
+        // характер меняется пересборкой внутреннего слоя (синхронно).
+        this._rebuild();
         return this;
     }
     /**
      * Меняет вид (изолинии ↔ тепловая карта). Внутренний слой пересоздаётся, но
      * ОТЛОЖЕННО (после кадра), чтобы не блокировать обработчик клика.
      */
+    /**
+     * Явные уровни изолиний (например, [0.5, 1, 2]). Пустой массив или null — вернуть
+     * автоматический набор. Пересобирает внутренний слой синхронно.
+     */
+    setLevels(levels) {
+        this._opts.levels = levels && levels.length ? levels.filter((v) => Number.isFinite(v)) : undefined;
+        if (this._map && this._opts.kind === 'canvas')
+            this._rebuild();
+        return this;
+    }
     setKind(kind) {
         if (this._opts.kind === kind)
             return this;
         this._opts.kind = kind;
         if (!this._map)
             return this;
-        requestAnimationFrame(() => { if (this._map)
-            this._rebuild(); });
+        // Синхронно: отложенная пересборка через rAF срабатывала уже после смены
+        // проекции/карты и строила слой по устаревшему _map и кэшу прежней проекции.
+        this._rebuild();
         return this;
     }
     /** Полная перестройка внутреннего слоя (при смене вида/характера). */
     _rebuild() {
         this._disposeInner();
         const field = this._field();
-        if (this._opts.kind === 'isolines')
-            this._buildIsolines(field);
+        if (this._opts.kind === 'canvas')
+            this._buildCanvas();
         else
             this._buildHeatmap(field);
         this._buildLegend();
@@ -212,65 +207,50 @@ export class Distortion extends SpatialObject {
         }
     }
     /* ---- Изолинии ---- */
-    _buildIsolines(_field) {
-        const o = this._opts;
-        // Изолинии строятся по ТОЧНОМУ полю на сетке 5° (узлы — точные значения
-        // distortionAt, без второй интерполяции). Сетка — ровные шаги по широте и долготе,
-        // как в учебной процедуре; её значения не сглаживаются билинейно.
-        // Шаг 5° ровно: по долготе 73 узла (−180…180), по широте 35 (−85…85).
-        // Широты симметричны и проходят через 0°, поэтому экватор — узел сетки.
-        // Полюса Меркатора уходят в бесконечность, поэтому сетка обрезана на ±85°.
-        const isoGridOpts = {
-            lonMin: -180, lonMax: 180, latMin: -85, latMax: 85,
-            width: 73, height: 35,
-        };
-        const field = distortionFieldExact(this._map.projection, {
-            metric: this._metric,
-            dLonDeg: 1e-4, dLatDeg: 1e-4,
-        });
-        // Шаг уровней зависит от характера: масштаб безразмерен и лежит в ~[0, 10],
-        // углы — в градусах. Фиксированный шаг 5 для масштаба давал бы почти нет уровней.
-        // Диапазон уровней — по покрытию площади (как у тепловой карты), если не задан явно:
-        // полюсные выбросы не растягивают набор изолиний на всю карту.
-        const area = o.min === undefined && o.max === undefined ? this._isoRange(field) : null;
-        const lo = o.min ?? area?.min;
-        const hi = o.max ?? area?.max;
-        // Адаптивный шаг: если пользователь не задал ни step, ни levels, берём «красивый»
-        // шаг из реального диапазона. Фиксированный шаг (5° / 0.1) при узком разбросе
-        // давал ноль уровней — например, масштаб Меркатора на экваторе ≈ 1.0035.
-        const adaptive = o.step === undefined && o.levels === undefined
-            && lo !== undefined && hi !== undefined;
-        const step = adaptive
-            ? niceIsolineStep(lo, hi)
-            : (o.step ?? defaultStep(this._metric));
-        const levels = o.levels ?? (adaptive ? niceIsolineLevels(lo, hi) : undefined);
-        const params = {
-            step,
-            majorStep: o.majorStep ?? step * 5,
-            levels,
-            min: lo,
-            max: hi,
-            labels: o.labels ?? true,
-            labelMajorOnly: o.labelMajorOnly ?? true,
-            color: o.color ?? '#2563eb',
-            majorColor: o.majorColor ?? '#1e3a8a',
-            hachures: o.hachures ?? false,
-            ...(o.layerOptions ?? {}),
-        };
-        for (const k of Object.keys(params))
-            if (params[k] === undefined)
-                delete params[k];
-        const iso = new DistortionIsolineLayer({
-            field,
-            ...isoGridOpts,
-            params,
-            minZoom: o.minZoom,
-            maxZoom: o.maxZoom,
-        });
-        this._inner = iso;
-        iso.addTo(this._map);
-    }
     /* ---- Тепловая карта ---- */
+    /**
+     * Вид «canvas»: точки в вакууме — пиксель окрашен, если значение попадает в допуск
+     * одного из классов. Текстура 256×256 в worldGroup строится один раз; ползунок
+     * допуска перекрашивает её без пересчёта поля.
+     */
+    _buildCanvas() {
+        const o = this._opts;
+        const layer = new DistortionFieldLayer({
+            projection: this._map.projection,
+            metric: this._metric,
+            maskPolygons: this._maskPolygons(),
+            width: o.width ?? 256,
+            height: o.height ?? 256,
+            opacity: o.opacity ?? 1,
+            altitude: o.altitude,
+        });
+        this._inner = layer;
+        layer.addTo(this._map);
+        layer.setClasses(this._canvasClasses(layer), this._tol);
+    }
+    /** Классы для вида canvas: явные levels или авто по полю слоя. */
+    _canvasClasses(layer) {
+        if (this._opts.levels?.length)
+            return this._opts.levels.slice();
+        const grid = layer.getGrid?.();
+        return grid ? autoLevelsOf(Array.from(grid.values)) : [];
+    }
+    /**
+     * Допуск уровня ε (относительный) для вида canvas. Меняет только раскраску
+     * текстуры; поле не пересчитывается.
+     */
+    setTolerance(tol) {
+        this._tol = tol;
+        if (this._inner && this._opts.kind === 'canvas') {
+            this._inner.setClasses(this._canvasClasses(this._inner), tol);
+        }
+        return this;
+    }
+    /** Контуры мира для маски вида canvas — из graticule карты, если она есть. */
+    _maskPolygons() {
+        const g = this._map?.graticule ?? this._map?._graticule;
+        return g && typeof g.getMaskPolygons === 'function' ? g.getMaskPolygons() : [];
+    }
     _buildHeatmap(field) {
         const o = this._opts;
         const palette = o.colorRamp ?? 'viridis';
@@ -367,52 +347,49 @@ export class Distortion extends SpatialObject {
         if (!this._map)
             return null;
         const b = this._opts.bounds ?? DEFAULT_BOUNDS;
-        const width = this._opts.width ?? DEFAULT_WIDTH;
-        const height = this._opts.height ?? DEFAULT_HEIGHT;
-        const grid = sampleDistortionGrid(this._field(), { width, height, ...b });
-        const max = areaUpperBoundOf(grid.values, grid.width, grid.height, b.latMin, b.latMax, UPPER_PERCENTILE);
+        const width = Math.max(2, Math.floor(this._opts.width ?? DEFAULT_WIDTH));
+        const height = Math.max(2, Math.floor(this._opts.height ?? DEFAULT_HEIGHT));
+        const field = this._field();
+        const values = new Array(width * height);
+        let min = Infinity;
+        for (let y = 0; y < height; y++) {
+            const lat = b.latMin + (b.latMax - b.latMin) * y / (height - 1);
+            for (let x = 0; x < width; x++) {
+                const lon = b.lonMin + (b.lonMax - b.lonMin) * x / (width - 1);
+                const v = field(lon, lat);
+                values[y * width + x] = v;
+                if (v !== null && Number.isFinite(v) && v < min)
+                    min = v;
+            }
+        }
+        const max = areaUpperBoundOf(values, width, height, b.latMin, b.latMax, UPPER_PERCENTILE);
         if (max === null)
             return null;
-        let min = Infinity;
-        for (const v of grid.values)
-            if (v !== null && Number.isFinite(v) && v < min)
-                min = v;
         return Number.isFinite(min) ? { min, max } : null;
     }
     /**
-     * Диапазон для изолиний — по ТОЙ ЖЕ точной сетке 5°, которую строит слой.
-     * Без этого уровни (например, 1.0) могли бы выпасть из диапазона, посчитанного по другой сетке.
-     */
-    _isoRange(_field) {
-        if (!this._map)
-            return null;
-        const exact = distortionFieldExact(this._map.projection, { metric: this._metric });
-        const grid = sampleDistortionGrid(exact, {
-            width: 73, height: 35, lonMin: -180, lonMax: 180, latMin: -85, latMax: 85,
-        });
-        const max = areaUpperBoundOf(grid.values, grid.width, grid.height, -85, 85, UPPER_PERCENTILE);
-        if (max === null)
-            return null;
-        let min = Infinity;
-        for (const v of grid.values)
-            if (v !== null && Number.isFinite(v) && v < min)
-                min = v;
-        return Number.isFinite(min) ? { min, max } : null;
-    }
-    /**
-     * Значения поля на той же сетке, что и слой: основа для классов и шкалы легенды.
-     * Использует общий сэмплер (sampleDistortionGrid), чтобы логика не дублировалась.
+     * Значения поля на равномерной сетке lon/lat — выборка для классов и шкалы
+     * легенды тепловой карты. Сетка здесь только хранилище точек (не растр для
+     * интерполяции): значения берутся из точного поля.
      */
     _sampledValues() {
         if (!this._map)
             return [];
         const field = this._field();
-        const grid = sampleDistortionGrid(field, {
-            width: this._opts.width ?? DEFAULT_WIDTH,
-            height: this._opts.height ?? DEFAULT_HEIGHT,
-            ...(this._opts.bounds ?? DEFAULT_BOUNDS),
-        });
-        return grid.values.filter((v) => v !== null);
+        const b = this._opts.bounds ?? DEFAULT_BOUNDS;
+        const W = Math.max(2, Math.floor(this._opts.width ?? DEFAULT_WIDTH));
+        const H = Math.max(2, Math.floor(this._opts.height ?? DEFAULT_HEIGHT));
+        const out = [];
+        for (let y = 0; y < H; y++) {
+            const lat = b.latMin + (b.latMax - b.latMin) * y / (H - 1);
+            for (let x = 0; x < W; x++) {
+                const lon = b.lonMin + (b.lonMax - b.lonMin) * x / (W - 1);
+                const v = field(lon, lat);
+                if (v !== null && Number.isFinite(v))
+                    out.push(v);
+            }
+        }
+        return out;
     }
     getLabelType() { return 'distortion'; }
 }

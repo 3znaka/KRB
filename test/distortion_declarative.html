@@ -57,6 +57,14 @@
         <div class="label">Вид</div>
         <div id="kind-buttons"></div>
     </div>
+    <div class="group" id="points-group">
+        <div class="label">Классы точек (через запятую, пусто — авто)</div>
+        <input id="levels-input" type="text" placeholder="напр. 1, 2, 4" style="width:100%;box-sizing:border-box;padding:3px 5px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px">
+        <div style="margin-top:4px"><button id="levels-apply">Применить</button><button id="levels-auto">Авто</button></div>
+        <div class="label" style="margin-top:8px">Допуск ε: <span id="tol-val"></span></div>
+        <input id="tol" type="range" min="-5" max="-1" step="0.1" value="-3" style="width:100%">
+        <div class="label" style="font-size:10px">меньше — точнее, но точек меньше</div>
+    </div>
     <div id="status">загрузка…</div>
 </div>
 
@@ -65,8 +73,6 @@
 
 <script type="module">
 import * as KRB from '../js/KRB.js';
-import { marchingSquares as marchingSquaresDiag, tangentPoints as tangentPointsDiag } from '../js/Isolines.js';
-
 const PROJECTIONS = [
     { code: 'EPSG:3857',    label: 'Меркатор' },
     { code: 'EQ_RECT',      label: 'Равнопромежуточная' },
@@ -99,13 +105,13 @@ const CHARACTERS = [
 ];
 const KINDS = [
     { key: 'heatmap',  label: 'Тепловая карта' },
-    { key: 'isolines', label: 'Изолинии' },
+    { key: 'canvas',   label: 'Точки' },
 ];
 
 const statusEl = document.getElementById('status');
 const probeEl  = document.getElementById('probe');
 
-let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap' };
+let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap', levels: null, tol: 1e-3 };
 let current = null;   // { map, distortion }
 
 // Регистрация равнопромежуточной проекции.
@@ -139,6 +145,7 @@ function distortionOptions() {
     return {
         character: state.character,
         kind: state.kind,
+        levels: state.levels ?? undefined,
 
         // Тепловая карта
         colorRamp: 'viridis',
@@ -187,62 +194,7 @@ async function recreate() {
     current = { map, distortion };
     statusEl.textContent = `${proj?.label ?? state.proj}`;
 
-    // Диагностика изолиний: диапазон поля, шаг, уровни, сетка.
-    setTimeout(() => {
-        try {
-            const il = distortion._inner?.layer ?? distortion._inner;
-            const grid = distortion._inner?.grid;
-            console.info('[iso-diag]', state.proj, state.character, state.kind,
-                '| range=', il?.getRange?.(),
-                '| levels=', il?.getLevels?.()?.length,
-                '| params.step=', il?.getParams?.()?.step,
-                '| grid=', grid ? `${grid.width}x${grid.height}` : 'n/a',
-                '| finite=', grid ? grid.values.filter(v => v !== null).length : 'n/a');
-            if (il?.getLevels && grid) {
-                // Почему нет изолинии 1: есть ли уровень, сколько отрезков даёт marching squares,
-                // сколько записей осталось в слое.
-                const levels = il.getLevels();
-                const hasOne = levels.some(l => Math.abs(l.value - 1) < 1e-6);
-                const iso = marchingSquaresDiag;
-                let segs1 = 'n/a';
-                if (iso) {
-                    const gridLike = {
-                        width: grid.width, height: grid.height, values: grid.values,
-                        lonAt: x => grid.origin[0] + x * grid.resolution[0],
-                        latAt: y => grid.origin[1] + y * grid.resolution[1],
-                    };
-                    segs1 = iso(gridLike, 1 + 1e-9, { nodata: 'skip', minLength: 0 }).length;
-                }
-                const gridLikeT = {
-                    width: grid.width, height: grid.height, values: grid.values,
-                    lonAt: x => grid.origin[0] + x * grid.resolution[0],
-                    latAt: y => grid.origin[1] + y * grid.resolution[1],
-                };
-                const touch = tangentPointsDiag(gridLikeT, 1);
-                console.info('[iso-touch] касания уровня 1:', touch.length,
-                    '| первые 5:', touch.slice(0, 5));
-                console.info('[iso-why] уровень 1 в наборе:', hasOne,
-                    '| всего уровней:', levels.length,
-                    '| отрезков marchingSquares(1+1e-9):', segs1,
-                    '| записей слоя:', il._lineRecords?.length ?? 'n/a',
-                    '| видимость:', il.isVisible?.(), '| zoom:', map.getZoom?.());
-            }
-            if (grid) {
-                // Строка широты, ближайшей к 0°: значения рядом с уровнем 1.0.
-                const row0 = Math.round((0 - grid.origin[1]) / grid.resolution[1]);
-                const slice = grid.values.slice(row0 * grid.width, row0 * grid.width + 12);
-                console.info('[iso-diag] row lat=', grid.origin[1] + row0 * grid.resolution[1],
-                    'values[0..11]=', slice);
-                // Соседние строки: +5° и −5° — здесь решается, пересекает ли уровень 1 ячейки.
-                for (const dr of [-1, 1]) {
-                    const r = row0 + dr;
-                    if (r < 0 || r >= grid.height) continue;
-                    console.info('[iso-diag] row lat=', grid.origin[1] + r * grid.resolution[1],
-                        'values[0..11]=', grid.values.slice(r * grid.width, r * grid.width + 12));
-                }
-            }
-        } catch (e) { console.warn('[iso-diag] error', e); }
-    }, 1500);
+
 
     // Диагностика: какие слои реально на карте (ищем Graticule для stencil-маски).
     window.KRB_DEBUG_MAP = map;
@@ -259,6 +211,25 @@ function changeCharacter(c) {
 }
 
 /** Смена вида — отложенно внутри слоя (setKind), без пересоздания карты. */
+function parseLevels(text) {
+    return String(text || '')
+        .split(/[,;\s]+/)
+        .map(s => parseFloat(s.replace(',', '.')))
+        .filter(v => Number.isFinite(v));
+}
+
+// Классы и допуск применяются только к виду canvas (остальным видам не нужны).
+function applyLevels(levels) {
+    state.levels = levels && levels.length ? levels : null;
+    current?.distortion.setLevels(state.levels);
+    statusEl.textContent = state.levels ? 'классы: ' + state.levels.join(', ') : 'авто';
+}
+
+function applyTol() {
+    state.tol = Math.pow(10, parseFloat(document.getElementById('tol').value));
+    document.getElementById('tol-val').textContent = state.tol.toExponential(1);
+    current?.distortion.setTolerance(state.tol);
+}
 function changeKind(k) {
     state.kind = k;
     current?.distortion.setKind(k);
@@ -313,6 +284,11 @@ function onProbe(e) {
             setActive('kind-buttons', 'key', k);
             changeKind(k);
         });
+        document.getElementById('levels-apply').onclick = () => applyLevels(parseLevels(document.getElementById('levels-input').value));
+        document.getElementById('levels-auto').onclick = () => { document.getElementById('levels-input').value = ''; applyLevels(null); };
+        document.getElementById('levels-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyLevels(parseLevels(e.target.value)); });
+        document.getElementById('tol').addEventListener('input', applyTol);
+        applyTol();
         await ensureProjections();
         await recreate();
     } catch (err) {

@@ -31,7 +31,7 @@ export function eiryHistorical(a: number, b: number): number {
  * Эйри, по всем направлениям: ε₀² = (1/2π)∫₀^{2π}(μ(α) − 1)² dα.
  * Интеграл считается численно (равномерная сетка по α, N точек).
  */
-export function eiryAllDirections(a: number, b: number, samples = 360): number {
+export function eiryAllDirections(a: number, b: number, samples = 9): number {
     let s = 0;
     for (let i = 0; i < samples; i++) {
         const alpha = (2 * Math.PI * i) / samples;
@@ -48,7 +48,7 @@ export function eiryKavraisky(a: number, b: number): number {
 }
 
 /** Иордан, по всем направлениям: (1/2π)∫ ln²μ(α) dα. */
-export function jordanAllDirections(a: number, b: number, samples = 360): number {
+export function jordanAllDirections(a: number, b: number, samples = 9): number {
     let s = 0;
     for (let i = 0; i < samples; i++) {
         const alpha = (2 * Math.PI * i) / samples;
@@ -67,7 +67,7 @@ export function jordanArea(a: number, b: number): number {
 /**
  * Иордан–Каврайского: (1/2π)∫ ln²ν(α) dα, где ν = μ/√p — приведённый масштаб Каврайского.
  */
-export function jordanKavraiskyAllDirections(a: number, b: number, samples = 360): number {
+export function jordanKavraiskyAllDirections(a: number, b: number, samples = 9): number {
     const sp = Math.sqrt(a * b);
     let s = 0;
     for (let i = 0; i < samples; i++) {

@@ -1195,7 +1195,11 @@ onResize() {
     if (w <= 0 || h <= 0) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    // Пиксельное соотношение пересчитываем при каждом изменении размера: зум страницы
+    // и «просмотр как на ПК» меняют devicePixelRatio, а буфер должен соответствовать ему.
+    // Размер буфера ограничиваем лимитом GPU, иначе контекст WebGL может быть потерян.
+    this._applyDrawingBuffer(w, h);
+    // Layout changed
     // Layout changed — canvas rect cache must be refreshed.
     this._invalidateCanvasRect();
     this._canvasHeightCache = h;

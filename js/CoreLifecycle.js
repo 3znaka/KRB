@@ -89,6 +89,44 @@ export const CoreLifecycleMixin = {
     },
     isPaused() { return this._paused; },
     isDisposed() { return this._disposed; },
+    _applyDrawingBuffer(w, h) {
+        const r = this.renderer;
+        if (!r)
+            return;
+        const gl = r.getContext ? r.getContext() : null;
+        let maxSize = 8192;
+        if (gl) {
+            try {
+                const rb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+                const vp = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+                maxSize = Math.min(rb || maxSize, vp ? Math.min(vp[0], vp[1]) : maxSize);
+            }
+            catch { /* безопасный предел */ }
+        }
+        const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
+        const fit = Math.min(1, maxSize / Math.max(1, w * dpr0), maxSize / Math.max(1, h * dpr0));
+        r.setPixelRatio(Math.max(0.5, dpr0 * fit));
+        r.setSize(w, h, false);
+    },
+    _bindContextRecovery() {
+        const canvas = this.renderer?.domElement;
+        if (!canvas)
+            return;
+        canvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            if (this._rafId !== null) {
+                cancelAnimationFrame(this._rafId);
+                this._rafId = null;
+            }
+            this._contextLost = true;
+        }, false);
+        canvas.addEventListener('webglcontextrestored', () => {
+            this._contextLost = false;
+            this._applyDrawingBuffer(this.targetElement.clientWidth, this.targetElement.clientHeight);
+            this._rafId = null;
+            this.animate();
+        }, false);
+    },
     dispose() {
         if (this._disposed)
             return;

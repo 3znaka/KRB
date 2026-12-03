@@ -772,8 +772,9 @@ this.scene.background = new THREE.Color(initialBg);
         this.renderer = new THREE.WebGLRenderer({ antialias: this.antialias, powerPreference: 'high-performance',  logarithmicDepthBuffer: true, preserveDrawingBuffer: true,  stencil: true,   });
         this.renderer.autoClear = false;  
         this.renderer.setSize(this.targetElement.clientWidth, this.targetElement.clientHeight);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this._applyDrawingBuffer(this.targetElement.clientWidth, this.targetElement.clientHeight);
         this.targetElement.appendChild(this.renderer.domElement);
+        this._bindContextRecovery();
 
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 

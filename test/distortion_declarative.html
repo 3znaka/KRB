@@ -60,6 +60,12 @@
     <div class="group">
         <div class="label">За пределом шкалы</div>
         <div id="clamp-buttons"></div>
+        <div id="repeat-group" style="display:none;margin-top:6px">
+            <div class="label">Шаг повтора узора (ед. искажения): <span id="repeat-val"></span></div>
+            <input id="repeat-step" type="number" min="0.01" step="any" value="1" style="width:100%;box-sizing:border-box;padding:3px 5px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px">
+            <div style="margin-top:4px"><button id="repeat-apply">Применить шаг</button></div>
+            <div class="label" style="font-size:10px">цвет проходит палитру на каждом отрезке шага и начинается заново</div>
+        </div>
     </div>
     <div class="group" id="points-group">
         <div class="label">Классы точек (через запятую, пусто — авто)</div>
@@ -114,7 +120,7 @@ const KINDS = [
 const statusEl = document.getElementById('status');
 const probeEl  = document.getElementById('probe');
 
-let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap', levels: null, tol: 1e-3, clamp: 'saturate' };
+let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap', levels: null, tol: 1e-3, clamp: 'saturate', repeatStep: null };
 let current = null;   // { map, distortion }
 
 // Регистрация равнопромежуточной проекции.
@@ -150,6 +156,8 @@ function distortionOptions() {
         kind: state.kind,
         levels: state.levels ?? undefined,
         clamp: state.clamp,
+        // Шаг повтора узора (ед. искажения) — только для clamp: 'repeat'.
+        repeatStep: state.clamp === 'repeat' ? (state.repeatStep ?? undefined) : undefined,
 
         // Тепловая карта
         colorRamp: 'viridis',
@@ -242,7 +250,27 @@ const CLAMPS = [
 function changeClamp(c) {
     state.clamp = c;
     current?.distortion.setClamp?.(c);
+    syncRepeatUi();
     statusEl.textContent = 'клампинг: ' + (c === 'repeat' ? 'повтор' : 'обрезка');
+}
+
+/** Показать поле шага повтора только в режиме repeat. */
+function syncRepeatUi() {
+    document.getElementById('repeat-group').style.display = state.clamp === 'repeat' ? '' : 'none';
+    document.getElementById('repeat-val').textContent = state.repeatStep ?? 'авто';
+}
+
+/** Ручной шаг повтора из поля ввода — применяется к живому слою без пересоздания. */
+function applyRepeatStep() {
+    const v = parseFloat(String(document.getElementById('repeat-step').value).replace(',', '.'));
+    if (!Number.isFinite(v) || v <= 0) {
+        statusEl.textContent = 'шаг повтора должен быть положительным числом';
+        return;
+    }
+    state.repeatStep = v;
+    document.getElementById('repeat-val').textContent = v;
+    current?.distortion.setRepeatStep?.(v);
+    statusEl.textContent = 'шаг повтора: ' + v;
 }
 function changeKind(k) {
     state.kind = k;
@@ -302,6 +330,9 @@ function onProbe(e) {
             setActive('kind-buttons', 'key', k);
             changeKind(k);
         });
+        document.getElementById('repeat-apply').onclick = applyRepeatStep;
+        document.getElementById('repeat-step').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyRepeatStep(); });
+        syncRepeatUi();
         document.getElementById('levels-apply').onclick = () => applyLevels(parseLevels(document.getElementById('levels-input').value));
         document.getElementById('levels-auto').onclick = () => { document.getElementById('levels-input').value = ''; applyLevels(null); };
         document.getElementById('levels-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyLevels(parseLevels(e.target.value)); });

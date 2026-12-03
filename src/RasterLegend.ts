@@ -185,6 +185,11 @@ export function classifyRaster(
 export interface RasterLegendOptions extends RasterClassifyOptions {
     /** Палитра (имя пресета или стопы). */
     colorRamp?: string | any[];
+    /**
+     * Режим «повтор узора»: период палитры в единицах значения. Легенда показывает
+     * ровно один цикл [0, repeat] — тот же градиент, что на карте, с отметками границ цикла.
+     */
+    repeat?: number;
     /** Цвета категорий (дискретный): по одному на категорию; иначе берутся из палитры. */
     categoryColors?: Record<number, string>;
     /** Подписи категорий (дискретный). */
@@ -222,8 +227,31 @@ export function buildRasterLegend(
     data: ArrayLike<number>,
     opts: RasterLegendOptions = {},
 ): MapLegend {
-    const cls = classifyRaster(data, opts);
     const ramp = resolveColorRamp(opts.colorRamp ?? 'viridis');
+
+    // Повтор узора: легенда = один цикл палитры [0, repeat]. Диапазон данных здесь не нужен:
+    // цвет зависит только от остатка по периоду, поэтому шкала совпадает с картой при любом шаге.
+    if (opts.repeat !== undefined && opts.repeat > 0 && Number.isFinite(opts.repeat)) {
+        const period = opts.repeat;
+        return buildGradientLegend({
+            ramp,
+            min: 0,
+            max: period,
+            // Отметки на границах цикла: 0 и период — там палитра начинается заново.
+            breaks: [0, period],
+            orientation: opts.orientation,
+            dpr: opts.dpr,
+            title: opts.title,
+            template: opts.template,
+            format: opts.format,
+            layer: opts.layer,
+            ticks: opts.ticks,
+            styles: opts.styles,
+            roundEdges: false,
+        });
+    }
+
+    const cls = classifyRaster(data, opts);
 
     // Дискретный растр: одна категория — одно окошко.
     if (cls.kind === 'discrete') {

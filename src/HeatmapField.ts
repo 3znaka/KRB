@@ -49,6 +49,12 @@ export interface ColorizeOptions {
     invert?: boolean;
     /** Цвет для узлов без данных. По умолчанию прозрачный. */
     nodataColor?: [number, number, number, number];
+    /**
+     * Режим «повтор узора»: шаг периода в единицах значения. Палитра проходит весь
+     * свой диапазон на каждом отрезке [k·repeat, (k+1)·repeat), затем начинается заново.
+     * Так видны границы переходов. Не задан или ≤ 0 — обычная непрерывная шкала.
+     */
+    repeat?: number;
 }
 
 /**
@@ -280,6 +286,14 @@ export function colorizeValue(
         // Классы равномерно распределены по палитре.
         const t = breaks.length > 1 ? idx / (breaks.length - 1) : 0.5;
         return applyInvert(sampleColorRamp(ramp, t), opts.invert);
+    }
+
+    // Повтор узора: палитра цикличны с периодом `repeat` в единицах значения.
+    // Положение в палитре — остаток от деления: 0..repeat → полная палитра, далее — заново.
+    if (opts.repeat !== undefined && opts.repeat > 0 && Number.isFinite(value)) {
+        const period = opts.repeat;
+        const phase = ((value % period) + period) % period;   // остаток в [0, period)
+        return applyInvert(sampleColorRamp(ramp, phase / period), opts.invert);
     }
 
     // Ступенчатая раскраска: квантуем нормированное значение.

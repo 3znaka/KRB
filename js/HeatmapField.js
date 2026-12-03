@@ -223,6 +223,13 @@ export function colorizeValue(value, range, opts = {}) {
         const t = breaks.length > 1 ? idx / (breaks.length - 1) : 0.5;
         return applyInvert(sampleColorRamp(ramp, t), opts.invert);
     }
+    // Повтор узора: палитра цикличны с периодом `repeat` в единицах значения.
+    // Положение в палитре — остаток от деления: 0..repeat → полная палитра, далее — заново.
+    if (opts.repeat !== undefined && opts.repeat > 0 && Number.isFinite(value)) {
+        const period = opts.repeat;
+        const phase = ((value % period) + period) % period; // остаток в [0, period)
+        return applyInvert(sampleColorRamp(ramp, phase / period), opts.invert);
+    }
     // Ступенчатая раскраска: квантуем нормированное значение.
     let t = normalize(value, range, opts);
     if (mode === 'steps') {

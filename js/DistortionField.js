@@ -11,12 +11,16 @@
 import { distortionAt } from './Distortion.js';
 import { eiryReduced, eiryHistorical, eiryKavraisky, jordanAllDirections, jordanKavraiskyAllDirections, klingach, konusova } from './DistortionCriteria.js';
 export const RAD = Math.PI / 180;
-/** Ограничение значения пределом: обрезка или повтор узора по модулю предела. */
+/**
+ * Ограничение значения пределом. 'saturate' — обрезка до предела. 'repeat' — значение
+ * НЕ обрезается и не искажается: поле остаётся истинным искажением, а повтор узора
+ * (цикл палитры с заданным шагом) задаётся при раскраске (см. HeatmapField.colorizeValue, repeat).
+ */
 export function limitValue(v, limit, mode = 'saturate') {
     if (!Number.isFinite(v) || !(limit > 0))
         return v;
     if (mode === 'repeat')
-        return v % limit;
+        return v;
     return Math.min(limit, v);
 }
 export const SCALE_MAX_DEFAULT = 10;

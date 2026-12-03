@@ -130,6 +130,17 @@ export class HeatmapLayer extends SpatialObject {
         }
         return this;
     }
+    /**
+     * Шаг повтора узора (период палитры в единицах значения). Меняет только раскраску
+     * текстуры: поле и геометрия не пересчитываются. undefined / ≤ 0 — обычная шкала.
+     */
+    setRepeat(step) {
+        this._opts.repeat = step !== undefined && step > 0 ? step : undefined;
+        if (this._grid && this._map) {
+            this._buildTexture();
+        }
+        return this;
+    }
     /** Разрешение сетки. */
     setResolution(width, height) {
         this._width = Math.max(2, Math.floor(width));
@@ -298,6 +309,7 @@ export class HeatmapLayer extends SpatialObject {
             logScale: o.logScale,
             invert: o.invert,
             nodataColor: o.nodataColor,
+            repeat: o.repeat,
         };
     }
     _buildTexture() {

@@ -37,10 +37,14 @@ export interface FieldOptions {
     clamp?: 'saturate' | 'repeat';
 }
 
-/** Ограничение значения пределом: обрезка или повтор узора по модулю предела. */
+/**
+ * Ограничение значения пределом. 'saturate' — обрезка до предела. 'repeat' — значение
+ * НЕ обрезается и не искажается: поле остаётся истинным искажением, а повтор узора
+ * (цикл палитры с заданным шагом) задаётся при раскраске (см. HeatmapField.colorizeValue, repeat).
+ */
 export function limitValue(v: number, limit: number, mode: 'saturate' | 'repeat' = 'saturate'): number {
     if (!Number.isFinite(v) || !(limit > 0)) return v;
-    if (mode === 'repeat') return v % limit;
+    if (mode === 'repeat') return v;
     return Math.min(limit, v);
 }
 

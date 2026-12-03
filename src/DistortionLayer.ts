@@ -71,6 +71,12 @@ export interface DistortionLayerOptions {
     kind?: DistortionKind;
     /** Поведение за пределом шкалы: 'saturate' (обрезка, по умолчанию) или 'repeat' (повтор узора). */
     clamp?: 'saturate' | 'repeat';
+    /**
+     * Шаг повтора узора для тепловой карты (режим clamp: 'repeat'): палитра проходит
+     * весь цикл на каждом отрезке ширины `repeatStep` в единицах искажения, затем заново.
+     * Не задан — шаг берётся по умолчанию (масштаб: 1, углы: 10°).
+     */
+    repeatStep?: number;
     /** Сетка по градусам: границы и разрешение. */
     bounds?: { lonMin: number; lonMax: number; latMin: number; latMax: number };
     width?: number;
@@ -207,11 +213,11 @@ export class Distortion extends SpatialObject {
         });
     }
 
-    /** Предел L для режима repeat: масштаб — scaleMax, углы — angleMax. */
-    private _repeatLimit(): number {
-        const o = this._opts as any;
-        if (this._metric === 'angles') return o.angleMax ?? 90;
-        return o.scaleMax ?? 10;
+    /** Шаг повтора узора по умолчанию: масштаб — 1 ед., углы — 10°. */
+    private _repeatStep(): number {
+        const s = this._opts.repeatStep;
+        if (Number.isFinite(s) && (s as number) > 0) return s as number;
+        return this._metric === 'angles' ? 10 : 1;
     }
     /** Текущая легенда или null. */
     getLegend(): MapLegend | null { return this._legend; }
@@ -338,6 +344,26 @@ export class Distortion extends SpatialObject {
         if (this._map) this._rebuild();
         return this;
     }
+
+    /**
+     * Шаг повтора узора (ед. искажения) для тепловой карты. Меняет раскраску растра и
+     * легенду — поле не пересчитывается. Имеет смысл при clamp: 'repeat'.
+     */
+    setRepeatStep(step: number): this {
+        if (!(Number.isFinite(step) && step > 0)) return this;
+        this._opts.repeatStep = step;
+        if (this._inner && this._opts.kind === 'heatmap' && typeof this._inner.setRepeat === 'function') {
+            this._inner.setRepeat(this._repeatStep());
+        }
+        // Легенда должна соответствовать новому шагу: пересобираем её (поле не трогаем).
+        if (this._map && this._opts.kind === 'heatmap') this._buildLegend();
+        return this;
+    }
+
+    /** Период повтора узора для легенды и карты, или undefined в обычном режиме. */
+    private _repeatPeriod(): number | undefined {
+        return this._opts.clamp === 'repeat' ? this._repeatStep() : undefined;
+    }
     /**
      * Допуск уровня ε (относительный) для вида canvas. Меняет только раскраску
      * текстуры; поле не пересчитывается.
@@ -358,6 +384,7 @@ export class Distortion extends SpatialObject {
     private _buildHeatmap(field: any): void {
         const o = this._opts;
         const palette = o.colorRamp ?? 'viridis';
+        const repeat = (o.clamp === 'repeat') ? this._repeatStep() : undefined;
         const hopts: HeatmapLayerOptions = {
             field,
             bounds: o.bounds ?? DEFAULT_BOUNDS,
@@ -367,9 +394,11 @@ export class Distortion extends SpatialObject {
             mode: o.mode,
             breaks: Array.isArray(o.classification) ? o.classification : undefined,
             invert: o.invert,
-            // repeat: шкала фиксирована [0, L] — после L цвет резко возвращается к низу палитры.
-            min: o.clamp === 'repeat' && o.min === undefined ? 0 : o.min,
-            max: o.clamp === 'repeat' && o.max === undefined ? this._repeatLimit() : o.max,
+            // repeat: цвет циклично повторяется с шагом repeatStep (см. HeatmapField.colorizeValue).
+            // Шкала не нужна — палитра привязана к остатку от шага.
+            repeat,
+            min: o.clamp === 'repeat' ? undefined : o.min,
+            max: o.clamp === 'repeat' ? undefined : o.max,
             // Верх шкалы — перцентиль: экстремумы у полюса не сжимают остальную карту.
             upperPercentile: o.min === undefined && o.max === undefined && (o.clamp ?? 'saturate') === 'saturate' ? UPPER_PERCENTILE : undefined,
             // Насыщенные клампом полюсные ячейки не задают верх шкалы (см. HeatmapField.range).
@@ -401,13 +430,16 @@ export class Distortion extends SpatialObject {
         const lc: DistortionLegendConfig = typeof cfg === 'object' ? cfg : {};
         if (lc.enabled === false) return;
 
+        // Повтор узора: легенда — один цикл палитры по шагу, как на карте; поле не выбираем.
+        const repeat = this._repeatPeriod();
         // Значения берём из реального поля (сетка), чтобы классы и шкала совпадали с картой.
-        const values = this._sampledValues();
-        if (!values.length) return;
+        const values = repeat !== undefined ? [] : this._sampledValues();
+        if (repeat === undefined && !values.length) return;
         // Верх шкалы считается по площади (как у тепловой карты), поэтому легенда и карта совпадают.
-        const top = this._areaTop();
+        const top = repeat !== undefined ? undefined : this._areaTop();
 
         const ropts: RasterLegendOptions = {
+            repeat,
             colorRamp: this._opts.colorRamp ?? 'viridis',
             classification: this._opts.classification ?? 'equal',
             classes: this._opts.classes ?? 5,

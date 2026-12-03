@@ -61,6 +61,8 @@ export interface HeatmapLayerOptions {
     saturateAt?: number;
     /** Цвет для узлов без данных. */
     nodataColor?: [number, number, number, number];
+    /** Режим «повтор узора»: период палитры в единицах значения. См. ColorizeOptions.repeat. */
+    repeat?: number;
 
     /** Непрозрачность слоя 0..1. По умолчанию 1. */
     opacity?: number;
@@ -181,6 +183,18 @@ export class HeatmapLayer extends SpatialObject {
             this._buildTexture();
         } else {
             this._rebuild();
+        }
+        return this;
+    }
+
+    /**
+     * Шаг повтора узора (период палитры в единицах значения). Меняет только раскраску
+     * текстуры: поле и геометрия не пересчитываются. undefined / ≤ 0 — обычная шкала.
+     */
+    setRepeat(step: number | undefined): this {
+        this._opts.repeat = step !== undefined && step > 0 ? step : undefined;
+        if (this._grid && this._map) {
+            this._buildTexture();
         }
         return this;
     }
@@ -350,6 +364,7 @@ export class HeatmapLayer extends SpatialObject {
             logScale: o.logScale,
             invert: o.invert,
             nodataColor: o.nodataColor,
+            repeat: o.repeat,
         };
     }
 

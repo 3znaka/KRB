@@ -10,10 +10,7 @@
  */
 
 import { distortionAt, type DistortionProjection } from './Distortion.js';
-import {
-    eiryReduced, eiryHistorical, eiryAllDirections, eiryKavraisky,
-    jordanAllDirections, jordanArea, jordanKavraiskyAllDirections, chebyshevLog,
-} from './DistortionCriteria.js';
+import { eiryReduced, eiryHistorical, eiryKavraisky, jordanAllDirections, jordanKavraiskyAllDirections, klingach, konusova } from './DistortionCriteria.js';
 
 export const RAD = Math.PI / 180;
 
@@ -21,8 +18,7 @@ export const RAD = Math.PI / 180;
 export type IsocolMetric =
     | 'scale' | 'm' | 'n'
     | 'area' | 'angles' | 'shape' | 'total'
-    | 'eiry-reduced' | 'eiry-historical' | 'eiry-all' | 'eiry-kavraisky'
-    | 'jordan-all' | 'jordan-area' | 'jordan-kavraisky' | 'chebyshev';
+    | 'eiry-historical' | 'eiry-reduced' | 'eiry-kavraisky' | 'jordan-all' | 'jordan-kavraisky' | 'klingach' | 'konusova';
 
 /** Проекция в формате, который нужен полю. */
 export type IsocolProjection = DistortionProjection;
@@ -32,6 +28,20 @@ export interface FieldOptions {
     scaleMax?: number;
     angleMax?: number;
     omegaRef?: number;
+    /**
+     * Что делать со значениями за пределом (scaleMax / angleMax):
+     *  - 'saturate' (по умолчанию) — обрезать до предела;
+     *  - 'repeat'  — повторять узор: значение берётся по модулю предела, так что
+     *    за пределом тот же рисунок начинается заново (0…L, L…2L, …).
+     */
+    clamp?: 'saturate' | 'repeat';
+}
+
+/** Ограничение значения пределом: обрезка или повтор узора по модулю предела. */
+export function limitValue(v: number, limit: number, mode: 'saturate' | 'repeat' = 'saturate'): number {
+    if (!Number.isFinite(v) || !(limit > 0)) return v;
+    if (mode === 'repeat') return v % limit;
+    return Math.min(limit, v);
 }
 
 export const SCALE_MAX_DEFAULT = 10;
@@ -86,25 +96,27 @@ export function metricDeg(
     if (!r) return null;
     const scaleMax = opts.scaleMax ?? SCALE_MAX_DEFAULT;
     const angleMax = opts.angleMax ?? ANGLE_MAX_DEFAULT;
+    const mode = opts.clamp ?? 'saturate';
+    const sc = (v: number) => limitValue(v, scaleMax, mode);
+    const an = (v: number) => limitValue(v, angleMax, mode);
     switch (metric) {
-        case 'scale': return Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
-        case 'm': return Math.min(scaleMax, r.m);
-        case 'n': return Math.min(scaleMax, r.n);
-        case 'angles': return Math.min(angleMax, r.omega);
+        case 'scale': return sc(Math.sqrt(Math.max(0, r.p)));
+        case 'm': return sc(r.m);
+        case 'n': return sc(r.n);
+        case 'angles': return an(r.omega);
         case 'eiry-reduced': return eiryReduced(r.a, r.b);
         case 'eiry-historical': return eiryHistorical(r.a, r.b);
-        case 'eiry-all': return eiryAllDirections(r.a, r.b);
         case 'eiry-kavraisky': return eiryKavraisky(r.a, r.b);
+        case 'klingach': return klingach(r.a, r.b);
+        case 'konusova': return konusova(r.a, r.b) * 180 / Math.PI;
         case 'jordan-all': return jordanAllDirections(r.a, r.b);
-        case 'jordan-area': return jordanArea(r.a, r.b);
         case 'jordan-kavraisky': return jordanKavraiskyAllDirections(r.a, r.b);
-        case 'chebyshev': return chebyshevLog(r.a, r.b);
         case 'shape': return Math.abs(r.k - 1);
-        case 'area': return Math.min(scaleMax * scaleMax, Math.abs(r.p - 1));
+        case 'area': return limitValue(Math.abs(r.p - 1), scaleMax * scaleMax, mode);
         case 'total': {
-            const h = Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
+            const h = sc(Math.sqrt(Math.max(0, r.p)));
             const dh = h - 1;
-            const dw = Math.min(angleMax, r.omega) / (opts.omegaRef ?? OMEGA_REF_DEFAULT);
+            const dw = an(r.omega) / (opts.omegaRef ?? OMEGA_REF_DEFAULT);
             return Math.sqrt(dh * dh + dw * dw);
         }
         default: return null;

@@ -1,110 +1,74 @@
 /**
- * Критерии оптимальности картографических проекций (локальная мера искажения).
+ * Критерии оптимальности картографических проекций — формулы из учебника.
  *
- * Формулы — по учебнику (критерии Эйри, Эйри–Каврайского, Иордана, Иордана–Каврайского).
- * Входы — главные частные масштабы a ≥ b в точке (см. distortionAt):
- *   μ(α)² = a²·cos²α + b²·sin²α — масштаб длин по азимуту α (эллипс Тиссо),
- *   p = a·b — частный масштаб площадей.
+ * Входы: a ≥ b — главные частные масштабы в точке (см. distortionAt).
+ *   μ(α)² = a²·cos²α + b²·sin²α — масштаб по азимуту α (от главного направления).
  *
- * Функции возвращают локальное значение критерия в точке; территориальный (интегральный)
- * вариант получается усреднением по области (см. averageOverRegion).
+ * Интегралы по α — (1/2π)∫₀^{2π} dα, численно по равномерной сетке из N направлений.
  */
 
-/** μ(α) — частный масштаб длин по азимуту α (радианы от главного направления a). */
+/** Число направлений для интегралов по α. */
+export const DIRECTIONS = 9;
+
+/** μ(α) — частный масштаб по азимуту α. */
 export function muAt(a: number, b: number, alpha: number): number {
     const c = Math.cos(alpha), s = Math.sin(alpha);
     return Math.sqrt(a * a * c * c + b * b * s * s);
 }
 
-/** Эйри, приведённая форма: ε² = ½[(a/b − 1)² + (ab − 1)²]. */
+/** Среднее значение f(α) по направлениям: (1/2π)∫ f dα ≈ (1/N)·Σ f(αᵢ), αᵢ = 2πi/N. */
+function meanOverDirections(f: (alpha: number) => number, n = DIRECTIONS): number {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += f((2 * Math.PI * i) / n);
+    return s / n;
+}
+
+/** Эйри, первая форма: ε² = ½[(a − 1)² + (b − 1)²]. */
+export function eiryHistorical(a: number, b: number): number {
+    return 0.5 * ((a - 1) ** 2 + (b - 1) ** 2);
+}
+
+/** Эйри, вторая форма: ε² = ½[(a/b − 1)² + (ab − 1)²]. */
 export function eiryReduced(a: number, b: number): number {
     const r = a / b - 1, q = a * b - 1;
     return 0.5 * (r * r + q * q);
 }
 
-/** Эйри, историческая форма (по главным направлениям): ε² = ½[(a−1)² + (b−1)²]. */
-export function eiryHistorical(a: number, b: number): number {
-    return 0.5 * ((a - 1) ** 2 + (b - 1) ** 2);
-}
-
-/**
- * Эйри, по всем направлениям: ε₀² = (1/2π)∫₀^{2π}(μ(α) − 1)² dα.
- * Интеграл считается численно (равномерная сетка по α, N точек).
- */
-export function eiryAllDirections(a: number, b: number, samples = 9): number {
-    let s = 0;
-    for (let i = 0; i < samples; i++) {
-        const alpha = (2 * Math.PI * i) / samples;
-        const d = muAt(a, b, alpha) - 1;
-        s += d * d;
-    }
-    return s / samples;
-}
-
-/** Эйри–Каврайского: ε² = ½(ln²a + ln²b). Почти не зависит от выбора главного масштаба. */
+/** Эйри–Каврайского: ε² = ½[ln²a + ln²b]. */
 export function eiryKavraisky(a: number, b: number): number {
     const la = Math.log(a), lb = Math.log(b);
     return 0.5 * (la * la + lb * lb);
 }
 
-/** Иордан, по всем направлениям: (1/2π)∫ ln²μ(α) dα. */
-export function jordanAllDirections(a: number, b: number, samples = 9): number {
-    let s = 0;
-    for (let i = 0; i < samples; i++) {
-        const alpha = (2 * Math.PI * i) / samples;
-        const l = Math.log(muAt(a, b, alpha));
-        s += l * l;
-    }
-    return s / samples;
+/** Иордан: ε² = (1/2π)∫₀^{2π} (μ(α) − 1)² dα. */
+export function jordanAllDirections(a: number, b: number): number {
+    return meanOverDirections((al) => {
+        const d = muAt(a, b, al) - 1;
+        return d * d;
+    });
 }
 
-/** Иордан, через масштаб площадей: ln²p, p = ab. */
-export function jordanArea(a: number, b: number): number {
-    const l = Math.log(a * b);
-    return l * l;
-}
-
-/**
- * Иордан–Каврайского: (1/2π)∫ ln²ν(α) dα, где ν = μ/√p — приведённый масштаб Каврайского.
- */
-export function jordanKavraiskyAllDirections(a: number, b: number, samples = 9): number {
-    const sp = Math.sqrt(a * b);
-    let s = 0;
-    for (let i = 0; i < samples; i++) {
-        const alpha = (2 * Math.PI * i) / samples;
-        const l = Math.log(muAt(a, b, alpha) / sp);
-        s += l * l;
-    }
-    return s / samples;
+/** Иордан–Каврайского: ε² = (1/2π)∫₀^{2π} ln²μ(α) dα. */
+export function jordanKavraiskyAllDirections(a: number, b: number): number {
+    return meanOverDirections((al) => {
+        const l = Math.log(muAt(a, b, al));
+        return l * l;
+    });
 }
 
 /**
- * Чебышёв (минимаксный): отношение наибольшего к наименьшему частному масштабу длин,
- * max_α μ(α) / min_α μ(α) = a / b. Возвращает ln(a/b) — значение, которое минимизирует
- * критерий Чебышёва (|ln μ| по области). При a = b (конформно) — 0.
+ * Клингач: ε² = [p_ω·(a/b − 1)² + p_p·(ab − 1)²] / (p_ω + p_p).
+ * Веса задают соотношение искажений углов (p_ω) и площадей (p_p).
  */
-export function chebyshevLog(a: number, b: number): number {
-    return Math.log(a / b);
+export function klingach(a: number, b: number, pOmega = 1, pP = 1): number {
+    const r = a / b - 1, q = a * b - 1;
+    const den = pOmega + pP;
+    if (!(den > 0)) return NaN;
+    return (pOmega * r * r + pP * q * q) / den;
 }
 
-/** Территориальное среднее значение локальной меры по набору точек (среднее по области). */
-export function averageOverRegion(values: Array<number | null>): number | null {
-    let s = 0, n = 0;
-    for (const v of values) {
-        if (v === null || !Number.isFinite(v)) continue;
-        s += v; n++;
-    }
-    return n ? s / n : null;
+/** Конусова: α = arctg[(a/b − 1)/(ab − 1)] — угол, в радианах. */
+export function konusova(a: number, b: number): number {
+    const r = a / b - 1, q = a * b - 1;
+    return Math.atan2(r, q);
 }
-
-/** Имена критериев для UI и выбора метрики. */
-export const CRITERIA_LABELS: Record<string, string> = {
-    'eiry-reduced':        'Эйри (приведённый)',
-    'eiry-historical':     'Эйри (исторический)',
-    'eiry-all':            'Эйри (по всем направлениям)',
-    'eiry-kavraisky':      'Эйри–Каврайского',
-    'jordan-all':          'Иордан (по всем направлениям)',
-    'jordan-area':         'Иордан (через площади)',
-    'jordan-kavraisky':    'Иордан–Каврайского',
-    'chebyshev':           'Чебышёв (ln a/b)',
-};

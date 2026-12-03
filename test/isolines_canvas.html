@@ -79,13 +79,17 @@ const PROJECTIONS = [
 ];
 
 const METRICS = [
-    { key: 'scale',        label: 'Масштаб' },
-    { key: 'm',            label: 'm' },
-    { key: 'n',            label: 'n' },
-    { key: 'angles',       label: 'Углы' },
-    { key: 'eiry-reduced', label: 'Эйри' },
-    { key: 'jordan-area',  label: 'Иордан (пл.)' },
-    { key: 'chebyshev',    label: 'Чебышёв' },
+    { key: 'scale',            label: 'Масштаб' },
+    { key: 'm',                label: 'm' },
+    { key: 'n',                label: 'n' },
+    { key: 'angles',           label: 'Углы' },
+    { key: 'eiry-historical',  label: 'Эйри (1)' },
+    { key: 'eiry-reduced',     label: 'Эйри (2)' },
+    { key: 'eiry-kavraisky',   label: 'Эйри–Каврайского' },
+    { key: 'jordan-all',       label: 'Иордан' },
+    { key: 'jordan-kavraisky', label: 'Иордан–Каврайского' },
+    { key: 'klingach',         label: 'Клингач' },
+    { key: 'konusova',         label: 'Конусова (угол)' },
 ];
 
 const statusEl = document.getElementById('status');

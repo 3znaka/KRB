@@ -15,11 +15,9 @@
  * @module HeatmapSources
  */
 
-import {
-    eiryReduced, eiryHistorical, eiryAllDirections, eiryKavraisky,
-    jordanAllDirections, jordanArea, jordanKavraiskyAllDirections, chebyshevLog,
-} from './DistortionCriteria.js';
+import { eiryReduced, eiryHistorical, eiryKavraisky, jordanAllDirections, jordanKavraiskyAllDirections, klingach, konusova } from './DistortionCriteria.js';
 import { distortionAt } from './Distortion.js';
+import { limitValue } from './DistortionField.js';
 
 /** Функция поля: значение в точке или `null` (нет данных). */
 export type FieldFn = (lon: number, lat: number) => number | null;
@@ -53,14 +51,15 @@ export interface ProjectionLike {
  *              равнопромежуточные и конформные проекции были различимы.
  */
 export type DistortionMetric = 'area' | 'angles' | 'shape' | 'scale' | 'm' | 'n' | 'total'
-    | 'eiry-reduced' | 'eiry-historical' | 'eiry-all' | 'eiry-kavraisky'
-    | 'jordan-all' | 'jordan-area' | 'jordan-kavraisky' | 'chebyshev';
+    | 'eiry-historical' | 'eiry-reduced' | 'eiry-kavraisky' | 'jordan-all' | 'jordan-kavraisky' | 'klingach' | 'konusova';
 
 export interface DistortionFieldOptions {
     /** Какая характеристика искажения. По умолчанию `total`. */
     metric?: DistortionMetric;
     /** Опорное значение ω для `total`, градусы. По умолчанию 45. */
     omegaRef?: number;
+    /** Поведение за пределом шкалы: 'saturate' (обрезка, по умолчанию) или 'repeat' (повтор узора). */
+    clamp?: 'saturate' | 'repeat';
     /** Число узлов грубой сетки по широте (по долготе вдвое больше). По умолчанию 90. */
     coarse?: number;
     /** Границы, на которых строится грубая сетка. По умолчанию — весь мир до ±89.9°. */
@@ -140,6 +139,7 @@ export function distortionFieldExact(
     const metric = opts.metric ?? 'total';
     const omegaRef = opts.omegaRef ?? 45;
     const scaleMax = opts.scaleMax ?? SCALE_MAX_DEFAULT;
+    const mode = (opts as any).clamp ?? 'saturate';
     const angleMax = opts.angleMax ?? ANGLE_MAX_DEFAULT;
     const dOpts = { dLonDeg: opts.dLonDeg, dLatDeg: opts.dLatDeg };
 
@@ -149,28 +149,27 @@ export function distortionFieldExact(
         switch (metric) {
             // Частный масштаб в точке: h = √(m·n) = √p. 1 — без искажения,
             // меньше 1 — сжатие, больше 1 — растяжение.
-            case 'scale':  return Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
-            case 'm':      return Math.min(scaleMax, r.m);
-            case 'n':      return Math.min(scaleMax, r.n);
-            case 'angles': return Math.min(angleMax, r.omega);
+            case 'scale':  return limitValue(Math.sqrt(Math.max(0, r.p)), scaleMax, mode);
+            case 'm':      return limitValue(r.m, scaleMax, mode);
+            case 'n':      return limitValue(r.n, scaleMax, mode);
+            case 'angles': return limitValue(r.omega, angleMax, mode);
             // Критерии оптимальности (учебник): локальные меры по главным масштабам a, b.
             case 'eiry-reduced':    return eiryReduced(r.a, r.b);
             case 'eiry-historical': return eiryHistorical(r.a, r.b);
-            case 'eiry-all':        return eiryAllDirections(r.a, r.b);
             case 'eiry-kavraisky':  return eiryKavraisky(r.a, r.b);
+        case 'klingach': return klingach(r.a, r.b);
+        case 'konusova': return konusova(r.a, r.b) * 180 / Math.PI;
             case 'jordan-all':      return jordanAllDirections(r.a, r.b);
-            case 'jordan-area':     return jordanArea(r.a, r.b);
             case 'jordan-kavraisky': return jordanKavraiskyAllDirections(r.a, r.b);
-            case 'chebyshev':       return chebyshevLog(r.a, r.b);
             case 'shape':  return Math.abs(r.k - 1);
             // Устаревшая эмпирическая метрика (отношение площадей −1). Оставлена для совместимости;
             // клампится, иначе у полюсов даёт сотни тысяч и растягивает шкалу.
             case 'area':   return Math.min(scaleMax * scaleMax, Math.abs(r.p - 1));
             case 'total': {
                 // Смешиваем искажение масштаба и углов. Углы клампятся, масштаб — тоже.
-                const h = Math.min(scaleMax, Math.sqrt(Math.max(0, r.p)));
+                const h = limitValue(Math.sqrt(Math.max(0, r.p)), scaleMax, mode);
                 const dh = h - 1;
-                const dw = Math.min(angleMax, r.omega) / omegaRef;
+                const dw = limitValue(r.omega, angleMax, mode) / omegaRef;
                 return Math.sqrt(dh * dh + dw * dw);
             }
             default: return null;

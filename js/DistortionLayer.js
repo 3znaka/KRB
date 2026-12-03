@@ -53,9 +53,9 @@ export function resolveCharacter(c) {
 }
 /** Подпись характера для легенды и заголовка. */
 export const CHARACTER_TITLES = {
-    'eiry-reduced': 'Критерий Эйри', 'eiry-historical': 'Критерий Эйри (исторический)',
-    'eiry-all': 'Критерий Эйри (по направлениям)', 'eiry-kavraisky': 'Критерий Эйри–Каврайского',
-    'jordan-all': 'Критерий Иордана', 'jordan-area': 'Критерий Иордана (площади)',
+    'klingach': 'Критерий Клингача', 'konusova': 'Критерий Конусовой (угол, °)', 'eiry-reduced': 'Критерий Эйри', 'eiry-historical': 'Критерий Эйри (исторический)',
+    'eiry-kavraisky': 'Критерий Эйри–Каврайского',
+    'jordan-all': 'Критерий Иордана',
     'jordan-kavraisky': 'Критерий Иордана–Каврайского', chebyshev: 'Критерий Чебышёва',
     angles: 'Искажение углов', area: 'Искажение площади', total: 'Общее искажение',
     shape: 'Искажение форм', scale: 'Масштаб площади', m: 'Масштаб по меридиану', n: 'Масштаб по параллели',
@@ -117,7 +117,15 @@ export class Distortion extends SpatialObject {
             metric: this._metric,
             bounds: this._opts.bounds ?? DEFAULT_BOUNDS,
             coarse: this._opts.coarse ?? 90,
+            clamp: this._opts.clamp ?? 'saturate',
         });
+    }
+    /** Предел L для режима repeat: масштаб — scaleMax, углы — angleMax. */
+    _repeatLimit() {
+        const o = this._opts;
+        if (this._metric === 'angles')
+            return o.angleMax ?? 90;
+        return o.scaleMax ?? 10;
     }
     /** Текущая легенда или null. */
     getLegend() { return this._legend; }
@@ -236,6 +244,18 @@ export class Distortion extends SpatialObject {
         return grid ? autoLevelsOf(Array.from(grid.values)) : [];
     }
     /**
+     * Режим за пределом шкалы: 'saturate' — обрезка, 'repeat' — повтор узора.
+     * Пересобирает слой, так как от режима зависит само поле.
+     */
+    setClamp(clamp) {
+        if (this._opts.clamp === clamp)
+            return this;
+        this._opts.clamp = clamp;
+        if (this._map)
+            this._rebuild();
+        return this;
+    }
+    /**
      * Допуск уровня ε (относительный) для вида canvas. Меняет только раскраску
      * текстуры; поле не пересчитывается.
      */
@@ -263,12 +283,13 @@ export class Distortion extends SpatialObject {
             mode: o.mode,
             breaks: Array.isArray(o.classification) ? o.classification : undefined,
             invert: o.invert,
-            min: o.min,
-            max: o.max,
+            // repeat: шкала фиксирована [0, L] — после L цвет резко возвращается к низу палитры.
+            min: o.clamp === 'repeat' && o.min === undefined ? 0 : o.min,
+            max: o.clamp === 'repeat' && o.max === undefined ? this._repeatLimit() : o.max,
             // Верх шкалы — перцентиль: экстремумы у полюса не сжимают остальную карту.
-            upperPercentile: o.min === undefined && o.max === undefined ? UPPER_PERCENTILE : undefined,
+            upperPercentile: o.min === undefined && o.max === undefined && (o.clamp ?? 'saturate') === 'saturate' ? UPPER_PERCENTILE : undefined,
             // Насыщенные клампом полюсные ячейки не задают верх шкалы (см. HeatmapField.range).
-            saturateAt: o.min === undefined && o.max === undefined ? saturationCap(this._metric) : undefined,
+            saturateAt: o.min === undefined && o.max === undefined && (o.clamp ?? 'saturate') === 'saturate' ? saturationCap(this._metric) : undefined,
             opacity: o.opacity ?? 1,
             altitude: o.altitude,
             minZoom: o.minZoom,
@@ -312,7 +333,7 @@ export class Distortion extends SpatialObject {
             pretty: this._opts.pretty,
             prettyTolerance: this._opts.prettyTolerance,
             upperPercentile: this._opts.min === undefined && this._opts.max === undefined ? UPPER_PERCENTILE : undefined,
-            saturateAt: this._opts.min === undefined && this._opts.max === undefined ? saturationCap(this._metric) : undefined,
+            saturateAt: this._opts.min === undefined && this._opts.max === undefined && (this._opts.clamp ?? 'saturate') === 'saturate' ? saturationCap(this._metric) : undefined,
             ceiling: this._opts.min === undefined && this._opts.max === undefined ? top : undefined,
             display: lc.display ?? (this._opts.kind === 'heatmap' ? 'gradient' : 'classes'),
             title: lc.title ?? this._opts.title ?? CHARACTER_TITLES[this._metric],

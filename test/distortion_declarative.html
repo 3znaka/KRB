@@ -57,6 +57,10 @@
         <div class="label">Вид</div>
         <div id="kind-buttons"></div>
     </div>
+    <div class="group">
+        <div class="label">За пределом шкалы</div>
+        <div id="clamp-buttons"></div>
+    </div>
     <div class="group" id="points-group">
         <div class="label">Классы точек (через запятую, пусто — авто)</div>
         <input id="levels-input" type="text" placeholder="напр. 1, 2, 4" style="width:100%;box-sizing:border-box;padding:3px 5px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px">
@@ -93,15 +97,14 @@ const CHARACTERS = [
     { key: 'angles', label: 'По углам' },
     { key: 'scale',  label: 'Масштаб' },
     { key: 'total',  label: 'Общая' },
-    // Критерии оптимальности (учебник): локальные меры искажения.
-    { key: 'eiry-reduced',     label: 'Эйри' },
-    { key: 'eiry-historical',  label: 'Эйри (ист.)' },
-    { key: 'eiry-all',         label: 'Эйри (все направл.)' },
+    // Критерии оптимальности (учебник).
+    { key: 'eiry-historical',  label: 'Эйри (1)' },
+    { key: 'eiry-reduced',     label: 'Эйри (2)' },
     { key: 'eiry-kavraisky',   label: 'Эйри–Каврайского' },
     { key: 'jordan-all',       label: 'Иордан' },
-    { key: 'jordan-area',      label: 'Иордан (площади)' },
     { key: 'jordan-kavraisky', label: 'Иордан–Каврайского' },
-    { key: 'chebyshev',        label: 'Чебышёв' },
+    { key: 'klingach',         label: 'Клингач' },
+    { key: 'konusova',         label: 'Конусова (угол)' },
 ];
 const KINDS = [
     { key: 'heatmap',  label: 'Тепловая карта' },
@@ -111,7 +114,7 @@ const KINDS = [
 const statusEl = document.getElementById('status');
 const probeEl  = document.getElementById('probe');
 
-let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap', levels: null, tol: 1e-3 };
+let state = { proj: PROJECTIONS[0].code, character: 'angles', kind: 'heatmap', levels: null, tol: 1e-3, clamp: 'saturate' };
 let current = null;   // { map, distortion }
 
 // Регистрация равнопромежуточной проекции.
@@ -146,6 +149,7 @@ function distortionOptions() {
         character: state.character,
         kind: state.kind,
         levels: state.levels ?? undefined,
+        clamp: state.clamp,
 
         // Тепловая карта
         colorRamp: 'viridis',
@@ -230,6 +234,16 @@ function applyTol() {
     document.getElementById('tol-val').textContent = state.tol.toExponential(1);
     current?.distortion.setTolerance(state.tol);
 }
+const CLAMPS = [
+    { key: 'saturate', label: 'Обрезка' },
+    { key: 'repeat',   label: 'Повтор узора' },
+];
+
+function changeClamp(c) {
+    state.clamp = c;
+    current?.distortion.setClamp?.(c);
+    statusEl.textContent = 'клампинг: ' + (c === 'repeat' ? 'повтор' : 'обрезка');
+}
 function changeKind(k) {
     state.kind = k;
     current?.distortion.setKind(k);
@@ -279,6 +293,10 @@ function onProbe(e) {
         buttons('char-buttons', CHARACTERS, 'key', state.character, (k) => {
             setActive('char-buttons', 'key', k);
             changeCharacter(k);
+        });
+        buttons('clamp-buttons', CLAMPS, 'key', state.clamp, (c) => {
+            setActive('clamp-buttons', 'key', c);
+            changeClamp(c);
         });
         buttons('kind-buttons', KINDS, 'key', state.kind, (k) => {
             setActive('kind-buttons', 'key', k);

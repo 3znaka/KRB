@@ -153,6 +153,16 @@ export class DistortionFieldLayer extends HeatmapLayer {
                 position: [a.lon, a.lat],
                 iconUrl: null,
                 title: String(+a.value.toPrecision(3)),
+                titleStyle: {
+                    // Белая подложка у подписи — читается на любом фоне (как у изолиний).
+                    backgroundColor: 'rgba(255,255,255,0.85)',
+                    color: '#1e3a8a',
+                    fontWeight: '600',
+                    fontSize: '11px',
+                    padding: '1px 3px',
+                    borderRadius: '3px',
+                    fontFamily: 'sans-serif',
+                },
             } as any));
         }
         this._labelLayer = layer;

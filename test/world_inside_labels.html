@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Подписи внутри полигонов — labelMode: 'inside'</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; background: #eef2f5; }
+    .panel {
+        position: absolute; z-index: 950; top: 12px; left: 12px;
+        background: rgba(255,255,255,0.94); border: 1px solid #ddd; border-radius: 6px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.22); padding: 10px 12px;
+        font: 12px/1.5 system-ui, sans-serif; color: #333; width: 280px;
+    }
+    .panel h3 { margin: 0 0 6px; font-size: 14px; }
+    .panel label { display: block; margin: 6px 0; }
+    .panel .hint { color: #777; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel">
+    <h3>labelMode: 'inside'</h3>
+    <label>
+        Режим подписей:
+        <select id="mode">
+            <option value="inside">inside — внутри полигона</option>
+            <option value="point">point — в точке (как раньше)</option>
+        </select>
+    </label>
+    <label><input id="dbg" type="checkbox" /> показать кривые (диагностика)</label>
+    <pre id="explain" style="white-space:pre-wrap;font:11px/1.4 monospace;margin:6px 0 0;color:#333">кликни по полосе — здесь появится причина</pre>
+    <div class="hint">
+        Размер шрифта — titleStyle.fontSize (11px), зазор — labelOptions.gap (2.2 em);
+        меняются в коде примера. Подписи пересчитываются, когда карта успокоилась:
+        при зуме прячутся и появляются заново; при панорамировании и повороте
+        сохраняются.
+    </div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [
+        new KRB.Tile({
+            texture: 'demo',
+            attributionTitle: 'OpenStreetMap · EliteGIS',
+            minZoom: 1, maxZoom: 10, minNativeZoom: 1, maxNativeZoom: 17, crs: 'EPSG:3857',
+        }),
+    ],
+    view: new KRB.View({ centerLonLat: [20, 25], zoom: 1.8, minZoom: 1, maxZoom: 8 }),
+});
+window.map = map;
+
+// Текущие настройки — меняются панелью справа.
+const settings = { mode: 'inside', fontSize: 15, gap: 5, margin: 2 };
+
+const titleStyle = () => ({
+    fontSize: `${settings.fontSize}px`,
+    fontFamily: 'sans-serif',
+    fontWeight: '600',
+    color: '#1a1a1a',
+    textShadow: '0 0 3px #fff, 0 0 3px #fff',
+});
+
+// Страны из world.geojson. Режим подписи задаётся для всех полигонов через
+// defaultPolygonLabelMode; размер шрифта — через titleStyle (defaultTitleStyle
+// здесь не нужен: используем polygonToOptions, который вызывается на каждый полигон).
+const world = new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    titleField: 'name',
+    defaultFillColor: '#a8d5ba',
+    defaultFillOpacity: 0.55,
+    defaultStrokeColor: '#4a6f5a',
+    defaultStrokeWidth: 1,
+    defaultPolygonLabelMode: settings.mode,
+    defaultPolygonLabelOptions: { gap: settings.gap, margin: settings.margin },
+    polygonToOptions: () => ({ titleStyle: titleStyle() }),
+});
+
+// Загружаем данные и добавляем слой на карту (GeoJSONLayer.addTo(map)).
+let worldData = null;
+fetch('world.geojson')
+    .then(r => r.json())
+    .then(data => { worldData = data; world.setData(data); world.addTo(map); })
+    .catch(err => console.error('world.geojson:', err));
+
+// ── Панель управления ─────────────────────────────────────────────────
+// Режим переключается на лету у уже созданных полигонов (setLabelMode) и
+// для будущих — через defaultPolygonLabelMode слоя. Размер шрифта и зазор
+// задаются при создании слоя: чтобы применить их, перезагрузите страницу.
+// ── Диагностика: кривые полос как обычные полилинии карты ───────────
+// Кривые в экранных координатах переводим в lon/lat через map.screenToLonLat
+// и добавляем как KRB.Polyline. Перерисовка — когда карта успокоилась.
+let debugLines = [];
+
+function clearDebug() {
+    for (const pl of debugLines) pl.remove?.();
+    debugLines = [];
+}
+
+function drawDebug() {
+    clearDebug();
+    if (!document.getElementById('dbg').checked) return;
+    const colors = ['#e53935', '#1e88e5', '#43a047', '#fb8c00'];
+    for (const obj of world.getObjects()) {
+        const dbg = obj.getPolygonLabelDebug?.();
+        if (!dbg || !dbg.curves) continue;
+        dbg.curves.forEach((segs, i) => {
+            // Опорные точки кривой: начало каждого сегмента и конец последнего.
+            const pts = segs.map(s => s.p0).concat([segs[segs.length - 1].p3]);
+            const lonLat = pts.map(p => map.screenToLonLat(p.x, p.y)).filter(Boolean);
+            if (lonLat.length < 2) return;
+            const pl = new KRB.Polyline({
+                positions: lonLat,
+                crs: 'EPSG:4326',
+                color: colors[i % colors.length],
+                width: 3,
+                // Клик по полосе — отчёт, почему подпись полигона не вывелась.
+                onClick: () => showExplain(obj, `полоса ${i}`),
+            });
+            pl.addTo(map);
+            debugLines.push(pl);
+        });
+    }
+}
+
+// Отчёт «почему не вывелась подпись» — выводится в панель по клику на полосу.
+function showExplain(polygon, what) {
+    const rep = polygon.explainPolygonLabel?.() ?? { reason: 'нет данных' };
+    const box = document.getElementById('explain');
+    const bands = (rep.bands || []).map(b =>
+        `  полоса ${b.band}: наклон ${b.tilt}°, от (${b.from}) до (${b.to})`).join('\n');
+    box.textContent =
+        `Клик: ${what}\n` +
+        `Подпись: "${polygon._title}"\n` +
+        `Причина: ${rep.reason}\n` +
+        (bands ? `Полосы:\n${bands}` : '') +
+        (rep.groups ? `\nГруппы после переноса:\n${JSON.stringify(rep.groups, null, 1)}` : '');
+    console.log('[explain]', { polygon: polygon._title, rep });
+}
+
+document.getElementById('dbg').addEventListener('change', drawDebug);
+map.on('idle', drawDebug);
+
+document.getElementById('mode').addEventListener('change', (e) => {
+    settings.mode = e.target.value;
+    world.defaultPolygonLabelMode = settings.mode;
+    for (const obj of world.getObjects()) obj.setLabelMode?.(settings.mode);
+});
+
+</script>
+</body>
+</html>

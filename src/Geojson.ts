@@ -148,6 +148,9 @@ export class GeoJSONLayer extends Layer {
     public defaultPolygonMinZoom = -Infinity;
     public defaultPolygonMaxZoom = Infinity;
     public defaultPolygonExtruded = false;
+    /** Режим подписи полигонов по умолчанию: 'point' | 'inside' (см. PolygonOptions.labelMode). */
+    public defaultPolygonLabelMode: 'point' | 'inside' = 'point';
+    public defaultPolygonLabelOptions: Record<string, number> | null = null;
     public defaultPolygonHeight = 0;
     public defaultPolygonMinHeight = 0;
 
@@ -252,6 +255,8 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygonMinZoom = o.defaultPolygonMinZoom ?? -Infinity;
         this.defaultPolygonMaxZoom = o.defaultPolygonMaxZoom ?? Infinity;
         this.defaultPolygonExtruded = o.defaultPolygonExtruded ?? false;
+        this.defaultPolygonLabelMode = o.defaultPolygonLabelMode ?? 'point';
+        this.defaultPolygonLabelOptions = o.defaultPolygonLabelOptions ?? null;
         this.defaultPolygonHeight = o.defaultPolygonHeight ?? 0;
         this.defaultPolygonMinHeight = o.defaultPolygonMinHeight ?? 0;
 

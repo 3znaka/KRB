@@ -106,6 +106,8 @@ export const ShapesMixin = {
             titleMaxZoom: this._asNumber(props.titleMaxZoom),
             titleAllowOverflow: props.titleAllowOverflow,
             titlePriority: this._asNumber(props.titlePriority),
+            labelMode: props.labelMode ?? this.defaultPolygonLabelMode,
+            labelOptions: props.labelOptions ?? this.defaultPolygonLabelOptions ?? undefined,
             tooltip: this._getTooltip(props),
             tooltipOnHover: this.tooltipOnHover,
         };

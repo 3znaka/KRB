@@ -16,6 +16,21 @@ export type AltitudeMode = 'clampToGround' | 'absolute';
 export type FillPatternFit = 'tile' | 'bounds';
 export type FillPatternSource = string | HTMLImageElement | HTMLCanvasElement | null;
 
+export type PolygonLabelMode = 'point' | 'inside';
+
+export interface PolygonInsideLabelOptions {
+    /** Зазор между строками, em. По умолчанию 35/16. */
+    gap?: number;
+    /** Положение группы строк по высоте полигона, 0..1. По умолчанию 0.5. */
+    center?: number;
+    /** Отступ от границы полигона, em. По умолчанию 25/16. */
+    margin?: number;
+    /** Степень сглаживания линий, 0..100. По умолчанию 46. */
+    smoothing?: number;
+    /** Число строк; по умолчанию — число слов в подписи. */
+    count?: number;
+}
+
 export interface PolygonOptions {
     rings: PolygonRing[];
     crs?: string;
@@ -65,6 +80,15 @@ export interface PolygonOptions {
     titleMaxZoom?: number;
     titleAllowOverflow?: boolean;
     titlePriority?: number;
+    /**
+     * Где рисовать подпись полигона:
+     *  - 'point'  — в точке (центроид / visual center), по умолчанию;
+     *  - 'inside' — вдоль линий внутри полигона (картографическая разрядка);
+     *    если не помещается — откат на 'point', если и там не помещается — подпись скрыта.
+     */
+    labelMode?: PolygonLabelMode;
+    /** Настройки раскладки для labelMode 'inside' (все расстояния — в em от размера шрифта). */
+    labelOptions?: PolygonInsideLabelOptions;
     onClick?: (event: MouseEvent, polygon: any) => void;
     onHover?: (hovered: boolean) => void;
     tooltip?: string;

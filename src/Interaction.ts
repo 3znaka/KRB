@@ -371,6 +371,9 @@ result.push({
     /** Raycast Р С‘Р В· РЎвЂљР ВµР С”РЎС“РЎвЂ°Р ВµР С–Р С• NDC: Р Р†Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ Р Р†Р ВµРЎР‚РЎвЂ¦Р Р…РЎР‹РЎР‹ Р В·Р В°Р С—Р С‘РЎРѓРЎРЉ Р С‘Р В»Р С‘ null (Р Т‘Р В»РЎРЏ hover-РЎвЂ Р С‘Р С”Р В»Р В°). */
     private _raycast(): { entry: Entry; hit: any } | null {
         this._raycaster.setFromCamera(this._mouseNDC, this._map.camera);
+        // Тонкие линии (Polyline/Line2) по умолчанию почти не попадают под курсор:
+        // порог raycast задаём в мировых единицах, соразмерно удалению камеры.
+        if (this._raycaster.params?.Line) this._raycaster.params.Line.threshold = this._lineHitThreshold();
         const meshes = this._collectMeshes(true);
         if (meshes.length === 0) return null;
 
@@ -380,6 +383,22 @@ result.push({
             if (entry) return { entry, hit };
         }
         return null;
+    }
+
+    /** Порог попадания по линии: ~6 px на экране, пересчитанный в мировые единицы на расстоянии камеры. */
+    private _lineHitThreshold(): number {
+        const cam: any = this._map.camera;
+        const canvas = this._map.renderer?.domElement;
+        const H = canvas?.clientHeight || 1;
+        const PX = 6;
+        if (cam.isOrthographicCamera) {
+            const worldH = (cam.top - cam.bottom) / (cam.zoom || 1);
+            return (PX / H) * worldH;
+        }
+        const dist = cam.position.length() || 1;
+        const fovRad = (cam.fov * Math.PI) / 180;
+        const worldH = 2 * dist * Math.tan(fovRad / 2);
+        return (PX / H) * worldH;
     }
 
     private _applyHover(newEntry: Entry | null): void {

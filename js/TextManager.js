@@ -1,5 +1,9 @@
 // TextManager.ts
 import { THREE } from './js_TP/tpb.js';
+/** Подписи, раскладываемые по кривой (буквы отдельно): line-curved и polygon-curved. */
+function isCurvedType(type) {
+    return type === 'line-curved' || type === 'polygon-curved';
+}
 // =====================================================================
 // Пространственный индекс
 // =====================================================================
@@ -315,7 +319,7 @@ export class TextManager {
             }
         }
         const type = source.getLabelType ? source.getLabelType() : 'point';
-        const isCurved = type === 'line-curved';
+        const isCurved = isCurvedType(type);
         const icon = (!isCurved && source.getIcon) ? source.getIcon() : null;
         const iconStyle = icon ? this._resolveIconStyle(icon) : null;
         const hasIcon = !!iconStyle;
@@ -447,13 +451,13 @@ export class TextManager {
         label.source = newSource;
         label._cachedText = newText;
         label._cachedStyle = { ...newStyle };
-        if (prevSource !== newSource && newType !== 'line-curved') {
+        if (prevSource !== newSource && !isCurvedType(newType)) {
             label._chosenT = null;
             label._chosenIsFlipped = false;
         }
         Object.assign(el.style, newStyle);
         this._applyHalo(newStyle, el);
-        if (newType === 'line-curved') {
+        if (isCurvedType(newType)) {
             label._fontSize = parseFloat(newStyle.fontSize) || 12;
             return;
         }
@@ -564,7 +568,7 @@ export class TextManager {
                 }
                 continue;
             }
-            if (!fade || label.source.getLabelType() === 'line-curved') {
+            if (!fade || isCurvedType(label.source.getLabelType())) {
                 toRemove.push(label);
                 continue;
             }
@@ -742,7 +746,7 @@ export class TextManager {
         }
         el.style.opacity = '0';
         el.style.display = 'none';
-        if (label.source.getLabelType() === 'line-curved') {
+        if (isCurvedType(label.source.getLabelType())) {
             label._chosenT = null;
             label._chosenIsFlipped = false;
             label._pendingChosenT = null;
@@ -752,7 +756,7 @@ export class TextManager {
     _hideAllLineLabels() {
         for (let i = 0; i < this.labels.length; i++) {
             const label = this.labels[i];
-            if (label.source.getLabelType() !== 'line-curved')
+            if (!isCurvedType(label.source.getLabelType()))
                 continue;
             const el = label.element;
             if (label._hideTimeout) {
@@ -769,6 +773,8 @@ export class TextManager {
             label._chosenT = null;
             label._pendingChosenT = null;
             label._pendingChosenIsFlipped = false;
+            label._polyLayout = null;
+            label._polyFallback = null;
         }
     }
     _computeAnchor(label, rotationDeg, anchorOverride) {
@@ -1202,7 +1208,7 @@ export class TextManager {
                 continue;
             }
             const type = src.getLabelType();
-            if (type === 'line-curved')
+            if (isCurvedType(type))
                 continue;
             if (label._staleAt != null) {
                 label.hiddenByPriority = true;
@@ -1329,8 +1335,10 @@ export class TextManager {
                 lbl._chosenAnchor = null;
             }
         }
-        if (placeLines)
+        if (placeLines) {
             this._placeLineLabels(zoom);
+            this._placePolygonLabels(zoom);
+        }
         const visibleSet = new Set(sorted);
         // Подписи с наложением видимы без очереди: добавляем те, что прошли проверку видимости.
         for (const lbl of this._overlapFree)
@@ -1339,7 +1347,7 @@ export class TextManager {
         if (placeLines) {
             for (let i = 0; i < this.labels.length; i++) {
                 const lbl = this.labels[i];
-                if (lbl.source.getLabelType() !== 'line-curved')
+                if (!isCurvedType(lbl.source.getLabelType()))
                     continue;
                 if (!lbl.hiddenByPriority)
                     visibleSet.add(lbl);
@@ -1347,7 +1355,7 @@ export class TextManager {
         }
         for (let i = 0; i < this.labels.length; i++) {
             const lbl = this.labels[i];
-            const isCurved = lbl.source.getLabelType() === 'line-curved';
+            const isCurved = isCurvedType(lbl.source.getLabelType());
             if (isCurved && !placeLines) {
                 const zb = lbl.source.getTextZoomBounds();
                 const stillValid = lbl._chosenT != null &&
@@ -1364,6 +1372,77 @@ export class TextManager {
             const shouldBeVisible = visibleSet.has(lbl) && !lbl.hiddenByPriority;
             this._setLabelVisible(lbl, shouldBeVisible);
         }
+    }
+    /**
+     * Пересчёт раскладки polygon-curved. Вызывается только в «тихом» состоянии
+     * камеры (placeLines), как и размещение line-curved: во время движения
+     * последняя раскладка сохраняется, а не пересчитывается.
+     */
+    _placePolygonLabels(zoom) {
+        for (let i = 0; i < this.labels.length; i++) {
+            const label = this.labels[i];
+            const src = label.source;
+            if (src.getLabelType() !== 'polygon-curved')
+                continue;
+            const zb = src.getTextZoomBounds();
+            if (zoom < zb.min || zoom > zb.max || !src.isVisible()) {
+                label._polyLayout = null;
+                label._polyFallback = null;
+                label.hiddenByPriority = true;
+                continue;
+            }
+            const layout = src.getPolygonCharLayout ? src.getPolygonCharLayout() : null;
+            if (layout) {
+                label._polyLayout = layout;
+                label._polyFallback = null;
+                label.hiddenByPriority = false;
+            }
+            else {
+                // Внутри не помещается — откат на точку (если она есть), иначе пустота.
+                label._polyLayout = null;
+                label._polyFallback = src.getPolygonFallbackPosition
+                    ? src.getPolygonFallbackPosition() : null;
+                label.hiddenByPriority = label._polyFallback == null;
+            }
+        }
+    }
+    /** Рендер polygon-curved: буквы по раскладке, при откате — текст в точке. */
+    _applyPolygonCurvedLabel(label, shouldBeVisible) {
+        const src = label.source;
+        const layout = label._polyLayout;
+        const fb = label._polyFallback;
+        if (!shouldBeVisible || (!layout && !fb)) {
+            if (label.element.style.display !== 'none')
+                this._setLabelVisible(label, false);
+            this._clearLineChars(label);
+            return;
+        }
+        if (layout) {
+            // Буквы выводятся в координатах полигона уже с учётом строк.
+            const flat = [];
+            for (const line of layout.lines)
+                for (const c of line)
+                    flat.push(c);
+            this._renderLineChars(label, flat);
+            // ВРЕМЕННАЯ ДИАГНОСТИКА: видна ли подпись, и где первая буква.
+            if (flat.length && !globalThis.__plcLogged?.[label.stableId]) {
+                (globalThis.__plcLogged ??= {})[label.stableId] = true;
+                console.log('[polyLabel]', src.getText?.(), { n: flat.length, x0: flat[0].x, y0: flat[0].y, display: label.element.style.display, opacity: label.element.style.opacity, childCount: label.element.children.length });
+            }
+            label.element.style.transform = 'translate3d(0,0,0)';
+            this._setLabelVisible(label, true);
+            return;
+        }
+        // Откат: обычная точечная подпись.
+        this._clearLineChars(label);
+        const fbPos = fb;
+        const a = this._computeAnchor(label, 0, null);
+        const transform = `translate3d(${fbPos.x + a.dx + a.offX}px, ${fbPos.y + a.dy + a.offY}px, 0)`;
+        if (label.element.__lastTransform !== transform) {
+            label.element.style.transform = transform;
+            label.element.__lastTransform = transform;
+        }
+        this._setLabelVisible(label, true);
     }
     _placeLineLabels(zoom) {
         const lineLabels = [];
@@ -1450,7 +1529,7 @@ export class TextManager {
             const label = this.labels[i];
             const src = label.source;
             const type = src.getLabelType();
-            const isCurved = type === 'line-curved';
+            const isCurved = isCurvedType(type);
             const zb = src.getTextZoomBounds();
             const sourceVisible = src.isVisible() && zoom >= zb.min && zoom <= zb.max;
             const shouldBeVisible = sourceVisible && !label.hiddenByPriority;
@@ -1479,6 +1558,11 @@ export class TextManager {
                     }
                     this._setLabelVisible(label, false);
                 }
+            }
+            // ── Полигоны внутри (polygon-curved) ───────────────────────
+            if (type === 'polygon-curved') {
+                this._applyPolygonCurvedLabel(label, shouldBeVisible);
+                continue;
             }
             // ── Кривые (line-curved) ───────────────────────────────────
             if (isCurved) {

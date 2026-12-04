@@ -15,6 +15,17 @@ import {
 } from './PolygonUtils.js';
 
 import { polygonArea, polygonPerimeter, type LonLat as GeoLonLat } from './Geodesy.js';
+import { buildLabeledCurves, explainLabel } from './PolygonLabelCurves.js';
+import type { PolygonInsideLabelOptions } from './PolygonUtils.js';
+
+/** Копирует только заданные (не undefined) поля: undefined не должен затирать умолчания. */
+function pickDefined<T extends object>(o: T): Partial<T> {
+    const out: Partial<T> = {};
+    for (const k of Object.keys(o) as Array<keyof T>) {
+        if (o[k] !== undefined) out[k] = o[k];
+    }
+    return out;
+}
 
 import { PolygonLODMixin, type PolygonLOD } from './PolygonLOD.js';
 import { PolygonGeometryMixin, type PolygonGeometry } from './PolygonGeometry.js';
@@ -179,6 +190,35 @@ export class Polygon extends SpatialObject implements GeoJSONExportable {
     _lastDiscreteZoom = -1;
 
     _centroidScreenPos: { x: number; y: number } | null = null;
+
+    // ── Подпись внутри полигона (labelMode 'inside') ──
+    _labelMode: 'point' | 'inside' = 'point';
+    _labelOptions: PolygonInsideLabelOptions | null = null;
+    _polyLabelCache: { sig: string; layout: any } | null = null;
+    /** Диагностика: контур (экранный), по которому строили подпись, и кривые полос. */
+    _polyDebug: { ring: Array<{ x: number; y: number }>; curves: any[] | null } | null = null;
+
+    /**
+     * ДИАГНОСТИКА: контур полигона в экранных координатах и кривые, по которым
+     * строятся буквы подписи (labelMode 'inside'). Кривые — массив полос, каждая
+     * полоса — массив сегментов Безье {p0, c1, c2, p3}.
+     */
+    getPolygonLabelDebug(): { ring: Array<{ x: number; y: number }>; curves: any[] | null } | null {
+        this.getPolygonCharLayout();
+        return this._polyDebug;
+    }
+
+    /** ДИАГНОСТИКА: почему подпись полигона не выведена (см. explainLabel). */
+    explainPolygonLabel(): any {
+        const rings = this.getScreenPolygonRings(96);
+        if (!rings || !rings.length) return { reason: 'полигон вне кадра или нет экранного контура' };
+        return explainLabel(rings[0], {
+            text: this._title,
+            fontSize: this._polyFontSize(),
+            measureText: (ch: string) => this._polyMeasure(ch, this._polyFontSize()),
+            ...(this._labelOptions ?? {}),
+        });
+    }
     /** Экранная позиция устарела — пересчитать при следующем getScreenPosition(). */
     _screenPosDirty = true;
     _strokePositionsArray: number[] = [];
@@ -244,6 +284,8 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
 
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
+        this._labelMode = options.labelMode === 'inside' ? 'inside' : 'point';
+        this._labelOptions = options.labelOptions ? pickDefined(options.labelOptions) : null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titleAlign = options.titleAlign ?? 'center';
@@ -387,7 +429,112 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         this._lastCentroidHeightUpdateTime = 0;
     }
 
-    getLabelType(): 'polygon' { return 'polygon'; }
+    getLabelType(): 'polygon' | 'polygon-curved' {
+        return this._labelMode === 'inside' ? 'polygon-curved' : 'polygon';
+    }
+
+    /** Текущий режим подписи: 'point' (в точке) или 'inside' (внутри, по кривым). */
+    getLabelMode(): 'point' | 'inside' { return this._labelMode; }
+
+    /** Переключает режим подписи на лету. */
+    setLabelMode(mode: 'point' | 'inside'): this {
+        if (this._labelMode === mode) return this;
+        this._labelMode = mode;
+        this._polyLabelCache = null;
+        this._reattachLabel();
+        return this;
+    }
+
+    /** Перепривязывает подпись к TextManager (после смены типа источника). */
+    _reattachLabel(): void {
+        const map = (this as any)._map;
+        const tm = map?.textManager;
+        if (!tm || !this._title) return;
+        if (this._textLabel) tm.removeLabel(this._textLabel);
+        this._textLabel = tm.addLabel(this);
+    }
+
+    /**
+     * Раскладка букв внутри полигона (labelMode 'inside'). Берётся из грубой экранной
+     * проекции контура (getScreenPolygonRings), а не по узлам полигона. Кэшируется по
+     * сигнатуре камеры; TextManager вызывает этот метод только в «тихом» состоянии.
+     */
+    getPolygonCharLayout(): { lines: Array<Array<{ char: string; x: number; y: number; w: number; angle: number }>> } | null {
+        if (this._labelMode !== 'inside' || !this._title) return null;
+        const fs = this._polyFontSize();
+        const sig = this._polyCameraSignature();
+        if (this._polyLabelCache && this._polyLabelCache.sig === sig) {
+            return this._polyLabelCache.layout;
+        }
+        // Экранная проекция контура. 24 точки на кольцо слишком грубо для вытянутых стран
+        // (Чили) — граница уезжала за контур; 96 точек держат форму без лишней нагрузки.
+        const rings = this.getScreenPolygonRings(96);
+        let layout: { lines: any[][] } | null = null;
+        // Внешний контур должен содержать >= 3 точек; иначе (полигон вне кадра/вырожден) — без раскладки.
+        if (rings && rings.length && rings[0].length >= 3) {
+            // Берём внешний контур: дырки первой версии не вычитаются из области подписи.
+            const ring = rings[0];
+            const measure = (ch: string) => this._polyMeasure(ch, fs);
+            let res: { labels: any[] } = { labels: [] };
+            try {
+                res = buildLabeledCurves(ring, {
+                    text: this._title,
+                    fontSize: fs,
+                    measureText: measure,
+                    ...(this._labelOptions ?? {}),
+                });
+            } catch {
+                // Вырожденный контур — не ломаем кадр: подпись уходит на откат (точку).
+                res = { labels: [] };
+            }
+            if (res.labels && res.labels.length) {
+                layout = {
+                    lines: res.labels.map(l => l.chars.map(c => ({
+                        char: c.ch, x: c.x, y: c.y, w: measure(c.ch), angle: c.angle * 180 / Math.PI,
+                    }))),
+                };
+            }
+            this._polyDebug = { ring, curves: (res as any).curves ?? null };
+        } else {
+            this._polyDebug = null;
+        }
+        this._polyLabelCache = { sig, layout };
+        return layout;
+    }
+
+    /** Точка отката для labelMode 'inside': обычная позиция подписи-точки. */
+    getPolygonFallbackPosition(): { x: number; y: number } | null {
+        return this.getScreenPosition();
+    }
+
+    _polyFontSize(): number {
+        const st: any = this._titleStyle ?? {};
+        return parseFloat(st.fontSize ?? '') || 12;
+    }
+
+    _polyMeasure(ch: string, fs: number): number {
+        const st: any = this._titleStyle ?? {};
+        const font = `${st.fontStyle || 'normal'} ${st.fontWeight || 'normal'} ${fs}px ${st.fontFamily || 'sans-serif'}`;
+        const cache = ((Polygon as any)._measureCache ??= new Map<string, number>());
+        const key = font + '|' + ch;
+        let w = cache.get(key);
+        if (w === undefined) {
+            const ctx = ((Polygon as any)._measureCtx ??= document.createElement('canvas').getContext('2d'));
+            ctx.font = font;
+            w = ctx.measureText(ch).width;
+            cache.set(key, w);
+        }
+        return w;
+    }
+
+    _polyCameraSignature(): string {
+        const map = (this as any)._map;
+        if (!map) return '';
+        const c = map.camera.position, q = map.camera.quaternion, wp = map.worldGroup.position;
+        return [c.x, c.y, c.z, q.x, q.y, q.z, q.w, wp.x, wp.y, wp.z, map.continuousZoom,
+            map.renderer.domElement.clientWidth, map.renderer.domElement.clientHeight]
+            .map(v => Number(v).toFixed(3)).join('|');
+    }
 
     getScreenPosition(): { x: number; y: number } | null {
         if (!this._isVisible) return null;

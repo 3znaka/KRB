@@ -5,6 +5,49 @@
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
 import { DEFAULT_FILL_PATTERN_SCALE, approxVisualCenter } from './PolygonUtils.js';
+/**
+ * Sutherland-Hodgman: обрезает замкнутый контур прямоугольником [0,W]x[0,H].
+ * Нужен, чтобы контур полигона, частично вышедшего за экран, описывал только
+ * видимую часть (для размещения подписи внутри полигона).
+ */
+function clipRingToRect(ring, W, H) {
+    const clipEdge = (pts, inside, cross) => {
+        const out = [];
+        for (let i = 0; i < pts.length; i++) {
+            const cur = pts[i], prev = pts[(i + pts.length - 1) % pts.length];
+            const curIn = inside(cur), prevIn = inside(prev);
+            if (curIn) {
+                if (!prevIn)
+                    out.push(cross(prev, cur));
+                out.push(cur);
+            }
+            else if (prevIn) {
+                out.push(cross(prev, cur));
+            }
+        }
+        return out;
+    };
+    const xCross = (x0) => (a, b) => {
+        const t = (x0 - a.x) / (b.x - a.x);
+        return { x: x0, y: a.y + t * (b.y - a.y) };
+    };
+    const yCross = (y0) => (a, b) => {
+        const t = (y0 - a.y) / (b.y - a.y);
+        return { x: a.x + t * (b.x - a.x), y: y0 };
+    };
+    let pts = ring;
+    pts = clipEdge(pts, p => p.x >= 0, xCross(0));
+    if (!pts.length)
+        return pts;
+    pts = clipEdge(pts, p => p.x <= W, xCross(W));
+    if (!pts.length)
+        return pts;
+    pts = clipEdge(pts, p => p.y >= 0, yCross(0));
+    if (!pts.length)
+        return pts;
+    pts = clipEdge(pts, p => p.y <= H, yCross(H));
+    return pts;
+}
 /** Temp-РІРµРєС‚РѕСЂ РґР»СЏ РїРµСЂРµСЃС‡С‘С‚Р° РІРµСЂС€РёРЅ (Р±РµР· Р°Р»Р»РѕРєР°С†РёР№ РЅР° РєР°РґСЂ). */
 const _v3 = new THREE.Vector3();
 /** Temp-вектор для вершин обводки на глобусе. */
@@ -791,61 +834,47 @@ export const PolygonUpdateMixin = {
         for (let r = 0; r < ringStarts.length; r++) {
             const start = ringStarts[r];
             const end = (r + 1 < ringStarts.length) ? ringStarts[r + 1] : contourCount;
-            const ring = [];
-            let allVisible = true;
             const vertexCount = end - start;
             if (vertexCount < 3)
                 continue;
-            // Равномерно семплируем контур: проверка подписи не нуждается в
-            // каждом из тысяч денсифицированных узлов. Сетка сохраняет общую
-            // форму и остаётся достаточно точной для размещения текста.
+            // Равномерная выборка по индексу вершин (прежний вариант).
+            const ring = [];
             const sampleCount = Math.min(vertexCount, Math.max(8, maxPointsPerRing | 0));
             for (let sample = 0; sample < sampleCount; sample++) {
                 const i = start + Math.floor(sample * vertexCount / sampleCount);
                 const wc = this._worldCoords[i];
                 const y = (this._cachedHeights[i] ?? 0) + altitude;
-                // На глобусе `_worldCoords` — только плоские координаты для
-                // LOD/UV. Видимая геометрия строится по `_vertexLonLat` на
-                // эллипсоиде; проектируем эти же lon/lat, иначе проверка
-                // вписанности сравнивает подпись с другим (плоским) контуром.
                 let worldPoint = null;
                 if (map.globe && map.surface && this._vertexLonLat?.[i]
                     && typeof map.projectSurfaceVertex === 'function') {
                     worldPoint = map.projectSurfaceVertex(this._vertexLonLat[i], 'EPSG:4326', y, null, v);
                     if (worldPoint && worldPoint !== v)
                         v.copy(worldPoint);
-                    // projectSurfaceVertex возвращает мировую координату,
-                    // уже включающую worldGroup transform. Не прибавляем wgPos.
                 }
                 else {
                     v.set(wc[0] + wgPos.x, y + wgPos.y, wc[1] + wgPos.z);
                     worldPoint = v;
                 }
-                if (!worldPoint) {
-                    allVisible = false;
+                if (!worldPoint)
                     continue;
-                }
-                // Проверяем и горизонт глобуса: не соединяем видимые точки
-                // через невидимый участок контура на обратной стороне Земли.
                 if (map.globe && typeof map.isWorldPointOccluded === 'function'
-                    && map.isWorldPointOccluded(v)) {
-                    allVisible = false;
+                    && map.isWorldPointOccluded(v))
                     continue;
-                }
                 v.project(map.camera);
-                if (!(v.z > -1 && v.z < 1)) {
-                    allVisible = false;
+                if (!(v.z > -1 && v.z < 1))
                     continue;
-                }
                 ring.push({
                     x: (v.x * 0.5 + 0.5) * W,
                     y: (-v.y * 0.5 + 0.5) * H,
                 });
             }
-            if (!allVisible)
-                return null;
-            if (ring.length >= 3)
-                out.push(ring);
+            // Частичная видимость: видимые точки образуют контур, обрезанная часть
+            // клипуется по прямоугольнику экрана (clipRingToRect).
+            if (ring.length >= 3) {
+                const clipped = clipRingToRect(ring, W, H);
+                if (clipped.length >= 3)
+                    out.push(clipped);
+            }
         }
         return out.length ? out : null;
     },

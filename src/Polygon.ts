@@ -461,10 +461,24 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
      * проекции контура (getScreenPolygonRings), а не по узлам полигона. Кэшируется по
      * сигнатуре камеры; TextManager вызывает этот метод только в «тихом» состоянии.
      */
+    /**
+     * Экранные прямоугольники чужих подписей (выставляет TextManager перед раскладкой).
+     * Раскладка inside2 обходит их, чтобы не перекрывать маркеры и линии.
+     */
+    _polyObstacles: Array<{ minX: number; minY: number; maxX: number; maxY: number }> | null = null;
+
+    setPolygonObstacles(obstacles: Array<{ minX: number; minY: number; maxX: number; maxY: number }> | null): void {
+        this._polyObstacles = obstacles && obstacles.length ? obstacles : null;
+    }
+
     getPolygonCharLayout(): { lines: Array<Array<{ char: string; x: number; y: number; w: number; angle: number }>> } | null {
         if (this._labelMode === 'point' || !this._title) return null;
         const fs = this._polyFontSize();
-        const sig = this._polyCameraSignature();
+        // Препятствия входят в сигнатуру: появление/уход чужой подписи пересчитывает раскладку.
+        const obsSig = this._polyObstacles
+            ? this._polyObstacles.map(o => [o.minX, o.minY, o.maxX, o.maxY].map(v => Math.round(v)).join(',')).join(';')
+            : '';
+        const sig = this._polyCameraSignature() + '#' + obsSig;
         if (this._polyLabelCache && this._polyLabelCache.sig === sig) {
             return this._polyLabelCache.layout;
         }
@@ -485,6 +499,8 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
                     fontSize: fs,
                     measureText: measure,
                     ...(this._labelOptions ?? {}),
+                    ...(this._labelMode === 'inside2' && this._polyObstacles
+                        ? { obstacles: this._polyObstacles } : {}),
                 });
             } catch {
                 res = { labels: [] };
@@ -525,24 +541,40 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         if (!canvas) return null;
         const W = canvas.clientWidth, H = canvas.clientHeight;
         if (!(W > 0) || !(H > 0)) return null;
-        // Высота плоскости: средняя высота вершин контура (в мировых единицах).
+        const ndcX = (sx / W) * 2 - 1;
+        const ndcY = -(sy / H) * 2 + 1;
+        const cam = map.camera;
+        const wp = map.worldGroup.position;
+
+        // Глобус: точка лежит на эллипсоиде, плоскости y = const нет.
+        // Пересекаем луч камеры с поверхностью глобуса через surface.raycast (как CoreInput).
+        if (map.globe && map.surface && typeof map.surface.raycast === 'function') {
+            const rc = this._globeRaycaster || (this._globeRaycaster = new THREE.Raycaster());
+            rc.setFromCamera({ x: ndcX, y: ndcY } as any, cam);
+            const hit = new THREE.Vector3();
+            const got = map.surface.raycast(rc, hit, map.worldGroup);
+            if (!got) return null;
+            // hit уже в мировых координатах (с учётом worldGroup) — переводим в относительные.
+            return { x: hit.x - wp.x, y: hit.y - wp.y, z: hit.z - wp.z };
+        }
+
+        // Плоская карта: пересечение с горизонтальной плоскостью y = planeY.
         let hSum = 0, hK = 0;
         for (let i = 0; i < (this._cachedHeights?.length ?? 0); i++) {
             hSum += this._cachedHeights[i] ?? 0; hK++;
         }
         const planeY = (hK ? hSum / hK : 0) + ((this as any)._altitude ?? 0);
-        const ndcX = (sx / W) * 2 - 1;
-        const ndcY = -(sy / H) * 2 + 1;
-        const cam = map.camera;
         const ray = new THREE.Raycaster();
         ray.setFromCamera({ x: ndcX, y: ndcY } as any, cam);
         const o = ray.ray.origin, d = ray.ray.direction;
         if (Math.abs(d.y) < 1e-9) return null;
         const t = (planeY - o.y) / d.y;
         if (!(t > 0)) return null;
-        const wp = map.worldGroup.position;
         return { x: o.x + d.x * t - wp.x, y: planeY, z: o.z + d.z * t - wp.z };
     }
+
+    /** Переиспользуемый raycaster для глобуса (без аллокаций на каждую букву). */
+    _globeRaycaster: any = null;
 
     /**
      * Проекция мировой точки буквы в экран для текущей камеры. Используется

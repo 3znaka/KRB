@@ -906,10 +906,10 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
                if (label._hasIcon) {
     const iconEl = el.querySelector('.krb-icon') as HTMLElement | null;
     if (iconEl) {
+        // Замер в un-rotated системе контейнера: снимаем rotate у контейнера и
+        // держим translate(offset) у иконки — он входит в её реальную позицию.
         const savedLabelTx = el.style.transform;
-        const savedIconTx  = iconEl.style.transform;
         el.style.transform = 'none';
-        iconEl.style.transform = 'none';   // снять rotate, чтобы anchor-фракция считалась от un-rotated bbox
         try {
             const labelRect = el.getBoundingClientRect();
             const iconRect  = iconEl.getBoundingClientRect();
@@ -920,7 +920,6 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
             label._iconAnchorY = iconTop  + ay * iconRect.height;
         } finally {
             el.style.transform = savedLabelTx;
-            iconEl.style.transform = savedIconTx;
         }
     }
 }
@@ -1548,6 +1547,23 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
      * последняя раскладка сохраняется, а не пересчитывается.
      */
     _placePolygonLabels(zoom: number): void {
+        // Препятствия для inside2: экранные прямоугольники уже размещённых точечных
+        // и линейных подписей (сетка заполнена в основном цикле _updateVisibility).
+        // Подписи полигонов сами в сетку не попадают, поэтому не мешают друг другу
+        // через препятствия — они обходят только чужие маркеры и полилинии.
+        // Учитываем и полилинии (line-curved): их bbox по буквам уже в сетке (_placeLineLabels).
+        // Пропускаем только подписи полигонов — у них своя раскладка, а не препятствие.
+        const obstacles: LabelBBox[] = [];
+        for (let i = 0; i < this.labels.length; i++) {
+            const other = this.labels[i];
+            if (other.hiddenByPriority || !other._bbox) continue;
+            if (other.source.getLabelType() === 'polygon-curved') continue;
+            obstacles.push(other._bbox);
+        }
+        for (const lbl of this._overlapFree) {
+            if (lbl._bbox && !lbl.hiddenByPriority) obstacles.push(lbl._bbox);
+        }
+
         for (let i = 0; i < this.labels.length; i++) {
             const label = this.labels[i];
             const src = label.source as any;
@@ -1559,6 +1575,7 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
                 label.hiddenByPriority = true;
                 continue;
             }
+            if (src.setPolygonObstacles) src.setPolygonObstacles(obstacles);
             const layout = src.getPolygonCharLayout ? src.getPolygonCharLayout() : null;
             if (layout) {
                 label._polyLayout = layout;

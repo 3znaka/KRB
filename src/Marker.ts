@@ -167,7 +167,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     }
 
         this._iconSize = options.size ?? options.iconSize ?? [16, 16];
-        this._anchor = options.anchor ?? [0.5, 1.0];
+        this._anchor = options.anchor ?? [0.5, 0.5];
         this._rotation = options.rotate ?? options.rotation ?? 0;
         this._iconPriority = options.iconPriority ?? null;
         this._minZoom = options.minZoom ?? -Infinity;

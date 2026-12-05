@@ -10,6 +10,13 @@ import type {
 } from './GeoJSONExportable.js';
 import { douglasPeuckerIndices, simplifyRingIndices } from './Simplify.js';
 import { applyGapMaskToMaterial } from './PolygonUtils.js';
+import { VectorLineLabelSource } from './LineLabelSource.js';
+
+/**
+ * Порядок отрисовки полилиний: выше всех полигонов (POLYGON_RENDER_ORDER: 900–903),
+ * ниже подписей. Единая точка, чтобы не разъезжались значения.
+ */
+export const POLYLINE_RENDER_ORDER = 950;
 import { pathLength, type LonLat as GeoLonLat } from './Geodesy.js';
 
 export type LonLat = [number, number];
@@ -233,9 +240,11 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
         // Глобус: включаем проверку глубины, чтобы эллипсоидный окклюдер
         // (WorldSurface.createOccluder, depth-only) закрывал обратную сторону.
         // Без этого линия рисуется поверх окклюдера. Явные флаги пользователя не трогаем.
+        // Глобус: без depth-теста и записи глубины — линия всегда поверх полигонов
+        // (порядок задаёт renderOrder). Окклюзию за горизонтом проверяем в _update.
         if (map.globe === true && !this._depthFlagsExplicit) {
-            this._depthTest = true;
-            this._depthWrite = true;
+            this._depthTest = false;
+            this._depthWrite = false;
         }
 
         this._projectedCache = null;
@@ -258,7 +267,9 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
             color: this._color,
             linewidth: this._width,
             opacity: this._opacity,
-            transparent: this._opacity < 1,
+            // transparent всегда: прозрачная очередь рисуется ПОСЛЕ непрозрачных полигонов
+            // (очередь важнее renderOrder), поэтому линии гарантированно поверх полигонов.
+            transparent: true,
             depthTest: this._depthTest,
             depthWrite: this._depthWrite,
             resolution: new THREE.Vector2(canvas.width, canvas.height),
@@ -270,7 +281,8 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
         
         this._line = new Line2(this._geometry, this._material);
         this._line.position.copy(this._localOrigin);
-        this._line.renderOrder = 999;
+        // Явный порядок: полилинии строго поверх полигонов (их renderOrder 900–903).
+        this._line.renderOrder = POLYLINE_RENDER_ORDER;
         map.worldGroup.add(this._line);
 
         const initialBucket = this._simplify
@@ -344,6 +356,80 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
     }
 
     getLabelType(): 'line' { return 'line'; }
+
+    /**
+     * Подпись вдоль линии (titlePlacement 'along') — тот же механизм, что у векторных
+     * тайлов: VectorLineLabelSource (буквы по кривой, выбор позиции по коллизиям).
+     * Регистрируем не самого Polyline, а источник с геометрией линии в координатах
+     * worldGroup. Для 'center' остаётся обычная точечная подпись.
+     */
+    _makeAlongLabelSource(): any | null {
+        const map = this._map;
+        if (!map || !this._title) return null;
+        const pts = this._absPositions;
+        if (!pts || pts.length < 2) return null;
+        // Группа-«пустышка» с нулевым смещением: точки уже относительно worldGroup.
+        const group = { position: { x: 0, y: 0, z: 0 } };
+        const self = this;
+        // Точки читаются лениво, при каждом обращении: геометрия Polyline меняется
+        // при зуме (упрощение) и при setPositions — подпись следует за актуальной линией.
+        const lineData = {
+            get points() { return self._labelPointsRelWorld(); },
+            text: this._displayTitleForLine(),
+            // Видимость читаем лениво: при attach _isVisible ещё false, а объект затем показывается.
+            get visible() { return self._isVisible !== false; },
+            priority: this._titlePriority ?? 0,
+            zoomBounds: { min: this._titleMinZoom ?? -Infinity, max: this._titleMaxZoom ?? Infinity },
+            textColor: this._titleStyle?.color,
+            fontSize: this._titleStyle?.fontSize,
+            fontFamily: this._titleStyle?.fontFamily,
+            fontWeight: this._titleStyle?.fontWeight,
+            textShadow: this._titleStyle?.textShadow,
+            textTransform: this._titleStyle?.textTransform,
+            textFontStyle: this._titleStyle?.fontStyle,
+            textLetterSpacing: this._titleStyle?.letterSpacing,
+            placement: 'along',
+        };
+        return new VectorLineLabelSource(map, lineData, group, {
+            textStroke: (this._titleStyle as any)?.textStroke ?? '',
+            textFilter: (this._titleStyle as any)?.textFilter ?? '',
+        });
+    }
+
+    /** Точки линии относительно worldGroup (x, y, z) — актуальные, без кэша устаревших данных. */
+    _labelPointsRelWorld(): Array<{ x: number; y: number; z: number }> {
+        const map = this._map;
+        const pts = this._absPositions;
+        if (!map || !pts || pts.length < 2) return [];
+        const wgPos = map.worldGroup.position;
+        const globe = this._globeWorldPoints;
+        const useGlobe = !!globe && globe.length === pts.length;
+        const out: Array<{ x: number; y: number; z: number }> = new Array(pts.length);
+        for (let i = 0; i < pts.length; i++) {
+            if (useGlobe) {
+                const g = globe![i];
+                out[i] = { x: g.x - wgPos.x, y: g.y - wgPos.y, z: g.z - wgPos.z };
+                continue;
+            }
+            const [ax, az] = pts[i];
+            const y = this._cachedHeights ? (this._cachedHeights[i] ?? 0) : 0;
+            out[i] = { x: ax, y, z: az };
+        }
+        return out;
+    }
+
+    /** Источник подписи: 'along' — VectorLineLabelSource, иначе сам объект (как у всех). */
+    protected _createTextLabelSource(tm: any): any {
+        if (this._titlePlacement !== 'along') return super._createTextLabelSource(tm);
+        const src = this._makeAlongLabelSource();
+        return src ? tm.addLabel(src) : null;
+    }
+
+    _displayTitleForLine(): string {
+        const tm: any = this._map?.textManager;
+        if (tm?._displayText) return tm._displayText(this);
+        return this._title;
+    }
 
     override getTitleVerticalAlign(): PolylineTitleAlignV {
         return this._titleVerticalAlign || 'center';
@@ -628,11 +714,7 @@ private _getFullLineData(): SimplifiedLineData {
         this._opacity = v;
         if (this._material) {
             this._material.opacity = v;
-            const transparent = v < 1;
-            if (this._material.transparent !== transparent) {
-                this._material.transparent = transparent;
-                this._material.needsUpdate = true;
-            }
+            // transparent остаётся true: очередь transparent даёт порядок «поверх полигонов».
         }
         return this;
     }
@@ -932,6 +1014,23 @@ private _getFullLineData(): SimplifiedLineData {
             if (changed || !this._screenData.valid) {
                 this._labelLastCompute = performance.now();
                 this._computeScreenData();
+            }
+        }
+
+        // Глобус: линия целиком за горизонтом (все вершины закрыты) — не рисуем.
+        // Depth-теста нет, поэтому окклюзию обеспечиваем здесь, по координатам.
+        if (map.globe && typeof map.isWorldPointOccluded === 'function' && this._globeWorldPoints) {
+            const pts = this._globeWorldPoints;
+            let anyVisible = false;
+            for (let i = 0; i < pts.length && !anyVisible; i++) {
+                if (!map.isWorldPointOccluded(pts[i])) anyVisible = true;
+            }
+            if (!anyVisible) {
+                this._line.visible = false;
+                this._isVisible = false;
+                this._screenData.valid = false;
+                this._labelPrefixSums = null;
+                return;
             }
         }
 

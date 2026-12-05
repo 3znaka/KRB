@@ -121,10 +121,25 @@ function polyLength(pts) {
     return L;
 }
 
+// Пересекает ли полоса кривой (с учётом половины высоты букв) хоть одно препятствие
+// (экранный прямоугольник чужой подписи). Препятствия — { minX, minY, maxX, maxY }.
+function curveHitsObstacles(pts, half, obstacles) {
+    if (!obstacles || !obstacles.length) return false;
+    const { up, down } = bandEdges(pts, half);
+    const all = pts.concat(up, down);
+    for (const ob of obstacles) {
+        for (const p of all) {
+            if (p.x >= ob.minX - half && p.x <= ob.maxX + half &&
+                p.y >= ob.minY - half && p.y <= ob.maxY + half) return true;
+        }
+    }
+    return false;
+}
+
 // Самая длинная допустимая кривая на высоте y (по всем внутренним отрезкам и изгибам).
 // Возвращает null, если ни один вариант не вмещает текст. Кривая проверяется целиком
 // вместе с полосой высоты букв (env.halfPx), а пересечение с уже выбранными строками
-// отсекается в pickLines.
+// отсекается в pickLines. Кривые, пересекающие чужие подписи (env.obstacles), отбрасываются.
 function longestCurveAtHeight(ring, y, env, line) {
     const textWidth = line.textWidth;
     const textChars = line.nChars;
@@ -144,6 +159,7 @@ function longestCurveAtHeight(ring, y, env, line) {
         for (const bend of bends) {
             const pts = curvePoints(left, right, y, bend, 40);
             if (!curveInside(pts, ring, env.halfPx)) continue;
+            if (curveHitsObstacles(pts, env.halfPx, env.obstacles)) continue;
             const L = polyLength(pts);
             if (L < textWidth) continue;
             // Трекинг этой линии: при слишком плотной раскладке буквы накладываются.
@@ -218,6 +234,8 @@ export function buildStraightLabels(ring, options) {
         maxBendPx: opt.bend * fontSize,
         lengthPriority: Math.max(0, Math.min(1, opt.lengthPriority)),
         minTrackingPx: opt.minTracking * fontSize,
+        // Экранные прямоугольники чужих подписей (маркеры, линии): строки их обходят.
+        obstacles: Array.isArray(options && options.obstacles) ? options.obstacles : null,
     };
     const widthOf = opt.measureText ? opt.measureText : (ch => 0.6 * fontSize);
     const bb = ringBBox(ring);

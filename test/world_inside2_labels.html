@@ -33,6 +33,7 @@
         </select>
     </label>
     <label><input id="dbg" type="checkbox" /> показать линии подписей (диагностика)</label>
+
     <div class="hint">
         inside2: строки делят высоту полигона примерно поровну (1 строка — по центру,
         2 — на 1/3 и 2/3 и т.д.), каждая — прямая или слегка выгнутая вверх/вниз,
@@ -47,6 +48,7 @@ import * as KRB from '../js/KRB.js';
 
 const map = new KRB.Map({
     target: 'map',
+    globe: true,
     layers: [
         new KRB.Tile({
             texture: 'demo',
@@ -74,7 +76,7 @@ const world = new KRB.GeoJSONLayer({
     titleField: 'fullName',
     defaultFillColor: '#a8d5ba',
     
-    defaultFillOpacity: 0.55,
+    defaultFillOpacity: 0.9,
     defaultStrokeColor: '#4a6f5a',
     defaultStrokeWidth: 1,
     defaultPolygonLabelMode: settings.mode,
@@ -91,6 +93,61 @@ fetch('../data/polygon.geojson')
     .then(r => r.json())
     .then(data => { worldData = data; world.setData(data); world.addTo(map); })
     .catch(err => console.error('polygon.geojson:', err));
+
+// Точки (маркеры с подписью name) и линии (полилинии с подписью class) из data/.
+// Подписи точек и линий учитываются при раскладке inside2, поэтому полигоны их обходят.
+// Декларативные стили (style.by + cases): размер подписи и значок по классу
+// населённого пункта (adm_group: Города / Пгт / Пст).
+const POINT_CLASS_STYLE = {
+    by: 'adm_group',
+    point: {
+        cases: {
+            'Города': { shape: 'star',   size: 16, fill: '#7a1f1f', stroke: '#ffffff', strokeWidth: 1,
+                        titleStyle: { fontSize: '16px', fontWeight: 'bold', color: '#1a1a1a', textShadow: '0 0 3px #fff, 0 0 3px #fff' } },
+            'Пгт':    { shape: 'square', size: 11, fill: '#1e5aa8', stroke: '#ffffff', strokeWidth: 1,
+                        titleStyle: { fontSize: '13px', color: '#1a1a1a', textShadow: '0 0 3px #fff, 0 0 3px #fff' } },
+            'Пст':    { shape: 'circle', size: 7,  fill: '#2e7d32', stroke: '#ffffff', strokeWidth: 1,
+                        titleStyle: { fontSize: '10px', color: '#333', textShadow: '0 0 2px #fff, 0 0 2px #fff' } },
+        },
+        default: { shape: 'circle', size: 7, fill: '#666' },
+    },
+};
+
+// Классы дорог (class): цвет и толщина по иерархии.
+const LINE_CLASS_STYLE = {
+    by: 'class',
+    line: {
+        cases: {
+            'Автомагистрали':  { color: '#b71c1c', width: 5,   titlePlacement: 'along' },
+            'Магистральные':   { color: '#e65100', width: 3.5, titlePlacement: 'along' },
+            'Основные':        { color: '#f9a825', width: 2.5, titlePlacement: 'along' },
+            'Второстепенные':  { color: '#90a4ae', width: 1.2, titlePlacement: 'along' },
+        },
+        default: { color: '#9e9e9e', width: 1, titlePlacement: 'along' },
+    },
+};
+
+const points = new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    titleField: 'name',
+    defaultPolygonLabelMode: 'point',
+    // Геопривязка точки — центр значка (по умолчанию слой ставит низ иконки [0.5, 1]).
+    defaultAnchor: [0.5, 0.5],
+    style: POINT_CLASS_STYLE,
+});
+const lines = new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    titleField: 'class',
+    style: LINE_CLASS_STYLE,
+});
+fetch('../data/point.geojson')
+    .then(r => r.json())
+    .then(data => { points.setData(data); points.addTo(map); })
+    .catch(err => console.error('point.geojson:', err));
+fetch('../data/line.geojson')
+    .then(r => r.json())
+    .then(data => { lines.setData(data); lines.addTo(map); })
+    .catch(err => console.error('line.geojson:', err));
 
 // ── Диагностика: линии подписей как обычные полилинии карты ──────────
 let debugLines = [];
@@ -134,6 +191,8 @@ document.getElementById('mode').addEventListener('change', (e) => {
     world.defaultPolygonLabelMode = settings.mode;
     for (const obj of world.getObjects()) obj.setLabelMode?.(settings.mode);
 });
+
+
 
 </script>
 </body>

@@ -76,8 +76,12 @@ export class SpatialObject {
         this._resolveTitleOffset();
         this._onAttached(map);
         if (this._title && map.textManager) {
-            this._textLabel = map.textManager.addLabel(this);
+            this._textLabel = this._createTextLabelSource(map.textManager);
         }
+    }
+    /** Источник подписи для TextManager; переопределяется объектами с иной подписью (Polyline 'along'). */
+    _createTextLabelSource(tm) {
+        return tm.addLabel(this);
     }
     remove() {
         this._teardown();
@@ -333,11 +337,11 @@ export class SpatialObject {
                 tm.removeLabel(this._textLabel);
                 this._textLabel = null;
                 if (this._title)
-                    this._textLabel = tm.addLabel(this);
+                    this._textLabel = this._createTextLabelSource(tm);
             }
         }
         else if (this._title) {
-            this._textLabel = tm.addLabel(this);
+            this._textLabel = this._createTextLabelSource(tm);
         }
     }
     // ================================================================

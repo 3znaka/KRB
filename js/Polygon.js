@@ -392,17 +392,48 @@ export class Polygon extends SpatialObject {
      */
     _polyObstacles = null;
     setPolygonObstacles(obstacles) {
-        this._polyObstacles = obstacles && obstacles.length ? obstacles : null;
+        const next = obstacles && obstacles.length ? obstacles : null;
+        // Сравниваем длину: TextManager передаёт НОВЫЙ массив на каждый проход, поэтому
+        // по ссылке кэш раскладки сбрасывался каждый раз, хотя содержимое то же.
+        // Отдельная проверка элементов — в сигнатуре (она округляет до пикселя).
+        if (!next && !this._polyObstacles)
+            return;
+        if (!next || !this._polyObstacles || next.length !== this._polyObstacles.length) {
+            // Другой набор — пересчитываем сигнатуру при следующей раскладке.
+            this._polyObstacles = next;
+            this._polyObstaclesSig = null;
+            return;
+        }
+        // Тот же по длине: содержимое могло сдвинуться — обновляем числовой хэш.
+        this._polyObstacles = next;
+        this._polyObstaclesSig = this._hashObstacles(next);
     }
+    /** Компактный 32-битный хэш реальных прямоугольников (целые пиксели). */
+    _hashObstacles(list) {
+        let h = 2166136261;
+        for (let i = 0; i < list.length; i++) {
+            const o = list[i];
+            const v = [o.minX, o.minY, o.maxX, o.maxY];
+            for (let k = 0; k < 4; k++) {
+                h ^= (v[k] | 0);
+                h = Math.imul(h, 16777619);
+            }
+        }
+        return (h >>> 0).toString(36) + ':' + list.length;
+    }
+    /** Сигнатура препятствий, считается один раз на набор (не на каждый вызов раскладки). */
+    _polyObstaclesSig = null;
     getPolygonCharLayout() {
         if (this._labelMode === 'point' || !this._title)
             return null;
         const fs = this._polyFontSize();
         // Препятствия входят в сигнатуру: появление/уход чужой подписи пересчитывает раскладку.
-        const obsSig = this._polyObstacles
-            ? this._polyObstacles.map(o => [o.minX, o.minY, o.maxX, o.maxY].map(v => Math.round(v)).join(',')).join(';')
-            : '';
-        const sig = this._polyCameraSignature() + '#' + obsSig;
+        if (this._polyObstaclesSig == null) {
+            this._polyObstaclesSig = this._polyObstacles
+                ? this._hashObstacles(this._polyObstacles)
+                : '';
+        }
+        const sig = this._polyCameraSignature() + '#' + this._polyObstaclesSig;
         if (this._polyLabelCache && this._polyLabelCache.sig === sig) {
             return this._polyLabelCache.layout;
         }
@@ -410,10 +441,13 @@ export class Polygon extends SpatialObject {
         // сохраняются в МИРОВЫХ координатах: каждая буква переводится обратно
         // через обратную проекцию экрана в мир. Затем TextManager каждый кадр
         // проецирует их заново (как line-curved), а не берёт кэш экранных точек.
-        const rings = this.getScreenPolygonRings(96);
+        // Экран↔мир для вершин контура: мировая позиция буквы получается
+        // интерполяцией по треугольнику кольца — без raycast по поверхности
+        // (на глобусе это было главной стоимостью раскладки).
+        const pairs = this.getScreenRingPairs(96);
+        const ring = pairs ? pairs.map(p => ({ x: p.x, y: p.y })) : null;
         let layout = null;
-        if (rings && rings.length && rings[0].length >= 3) {
-            const ring = rings[0];
+        if (ring && ring.length >= 3) {
             const measure = (ch) => this._polyMeasure(ch, fs);
             let res = { labels: [] };
             const build = this._labelMode === 'inside2' ? buildStraightLabels : buildLabeledCurves;
@@ -433,13 +467,15 @@ export class Polygon extends SpatialObject {
             if (res.labels && res.labels.length) {
                 layout = {
                     lines: res.labels.map(l => l.chars.map(c => {
-                        const world = this._screenToWorldOnPlane(c.x, c.y);
+                        const world = this._screenToWorldOnPlane(c.x, c.y)
+                            ?? this._interpolateWorldFromRing(pairs, c.x, c.y);
                         return {
                             char: c.ch,
                             x: world ? world.x : c.x,
                             y: world ? world.y : c.y,
                             z: world ? world.z : 0,
-                            w: measure(c.ch),
+                            // Ширину уже измерила build(); заново не меряем.
+                            w: c.w ?? measure(c.ch),
                             angle: c.angle,
                             worldBase: !!world,
                         };
@@ -478,7 +514,7 @@ export class Polygon extends SpatialObject {
         if (map.globe && map.surface && typeof map.surface.raycast === 'function') {
             const rc = this._globeRaycaster || (this._globeRaycaster = new THREE.Raycaster());
             rc.setFromCamera({ x: ndcX, y: ndcY }, cam);
-            const hit = new THREE.Vector3();
+            const hit = this._globeHitVec || (this._globeHitVec = new THREE.Vector3());
             const got = map.surface.raycast(rc, hit, map.worldGroup);
             if (!got)
                 return null;
@@ -486,15 +522,21 @@ export class Polygon extends SpatialObject {
             return { x: hit.x - wp.x, y: hit.y - wp.y, z: hit.z - wp.z };
         }
         // Плоская карта: пересечение с горизонтальной плоскостью y = planeY.
-        let hSum = 0, hK = 0;
-        for (let i = 0; i < (this._cachedHeights?.length ?? 0); i++) {
-            hSum += this._cachedHeights[i] ?? 0;
-            hK++;
+        // Высота плоскости — один раз на проход (кэш по _polyLabelCache), без пересчёта на букву.
+        let planeY = this._planeYCache;
+        if (planeY == null || this._planeYCacheKey !== this._cachedHeights) {
+            let hSum = 0, hK = 0;
+            for (let i = 0; i < (this._cachedHeights?.length ?? 0); i++) {
+                hSum += this._cachedHeights[i] ?? 0;
+                hK++;
+            }
+            planeY = (hK ? hSum / hK : 0) + (this._altitude ?? 0);
+            this._planeYCache = planeY;
+            this._planeYCacheKey = this._cachedHeights;
         }
-        const planeY = (hK ? hSum / hK : 0) + (this._altitude ?? 0);
-        const ray = new THREE.Raycaster();
-        ray.setFromCamera({ x: ndcX, y: ndcY }, cam);
-        const o = ray.ray.origin, d = ray.ray.direction;
+        const rc = this._planeRaycaster || (this._planeRaycaster = new THREE.Raycaster());
+        rc.setFromCamera({ x: ndcX, y: ndcY }, cam);
+        const o = rc.ray.origin, d = rc.ray.direction;
         if (Math.abs(d.y) < 1e-9)
             return null;
         const t = (planeY - o.y) / d.y;
@@ -502,8 +544,51 @@ export class Polygon extends SpatialObject {
             return null;
         return { x: o.x + d.x * t - wp.x, y: planeY, z: o.z + d.z * t - wp.z };
     }
+    /**
+     * Мировая позиция точки, заданной в экране, по кольцу «экран ↔ мир».
+     * Перебор треугольников (веер от первой вершины) с барицентрическими
+     * координатами — арифметика без raycast, дёшево для десятков букв.
+     */
+    _interpolateWorldFromRing(pairs, sx, sy) {
+        const n = pairs.length;
+        let best = null;
+        let bestScore = Infinity;
+        const p0 = pairs[0];
+        for (let i = 1; i < n - 1; i++) {
+            const p1 = pairs[i], p2 = pairs[i + 1];
+            const den = (p1.y - p2.y) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.y - p2.y);
+            if (Math.abs(den) < 1e-12)
+                continue;
+            const a = ((p1.y - p2.y) * (sx - p2.x) + (p2.x - p1.x) * (sy - p2.y)) / den;
+            const b = ((p2.y - p0.y) * (sx - p2.x) + (p0.x - p2.x) * (sy - p2.y)) / den;
+            const c = 1 - a - b;
+            if (a < 0 || b < 0 || c < 0)
+                continue;
+            return {
+                x: a * p0.wx + b * p1.wx + c * p2.wx,
+                y: a * p0.wy + b * p1.wy + c * p2.wy,
+                z: a * p0.wz + b * p1.wz + c * p2.wz,
+            };
+        }
+        // Точка вне веера (выпуклость кольца): берём ближайшую вершину — лучше, чем без мира.
+        for (let i = 0; i < n; i++) {
+            const p = pairs[i];
+            const d = (p.x - sx) ** 2 + (p.y - sy) ** 2;
+            if (d < bestScore) {
+                bestScore = d;
+                best = { x: p.wx, y: p.wy, z: p.wz };
+            }
+        }
+        return best;
+    }
+    /** Переиспользуемые объекты для обратной проекции букв (без аллокаций на каждую букву). */
+    _planeRaycaster = null;
+    _planeYCache = null;
+    _planeYCacheKey = null;
     /** Переиспользуемый raycaster для глобуса (без аллокаций на каждую букву). */
     _globeRaycaster = null;
+    /** Переиспользуемая точка попадания луча по глобусу. */
+    _globeHitVec = null;
     /**
      * Проекция мировой точки буквы в экран для текущей камеры. Используется
      * TextManager каждый кадр для polygon-curved, чтобы буквы следовали за миром.

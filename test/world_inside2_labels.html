@@ -33,6 +33,10 @@
         </select>
     </label>
     <label><input id="dbg" type="checkbox" /> показать линии подписей (диагностика)</label>
+    <label><input id="prof" type="checkbox" /> замер производительности</label>
+    <label><button id="profCopy" type="button">Скопировать отчёт</button>
+        <button id="profReset" type="button">Сброс</button></label>
+    <pre id="profOut" class="hint" style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;margin-top:6px;display:none"></pre>
 
     <div class="hint">
         inside2: строки делят высоту полигона примерно поровну (1 строка — по центру,
@@ -191,6 +195,185 @@ document.getElementById('mode').addEventListener('change', (e) => {
     world.defaultPolygonLabelMode = settings.mode;
     for (const obj of world.getObjects()) obj.setLabelMode?.(settings.mode);
 });
+
+// ═══════════════════════════════════════════════════════════════════
+// ДИАГНОСТИКА ПРОИЗВОДИТЕЛЬНОСТИ
+// ═══════════════════════════════════════════════════════════════════
+// Оборачивает ключевые методы подписей счётчиками и собирает отчёт:
+//   calls — сколько раз вызван, total/avg/max — мс, self — время без вложенных замеров.
+// Отчёт копируется одной кнопкой (без DevTools).
+const prof = { on: false, wraps: [], stats: new Map(), depth: 0 };
+
+// Простая корректная реализация self: стек активных замеров.
+prof.stack = [];
+function profInstall(proto, methods, prefix) {
+    if (!proto) return;
+    let patched = false;
+    for (const [key, label] of methods) {
+        const orig = proto[key];
+        if (typeof orig !== 'function') continue;
+        proto[key] = function (...args) {
+            const st = prof.stats.get(prefix + label);
+            if (!prof.on || !st) return orig.apply(this, args);
+            const t0 = performance.now();
+            const node = { label: prefix + label, child: 0 };
+            prof.stack.push(node);
+            try { return orig.apply(this, args); }
+            finally {
+                prof.stack.pop();
+                const dt = performance.now() - t0;
+                st.calls++;
+                st.total += dt;
+                st.self += dt - node.child;
+                if (dt > st.max) {
+                    st.max = dt;
+                    try { st.maxInfo = String(this?.getText?.() ?? this?._title ?? '').slice(0, 32); }
+                    catch { st.maxInfo = ''; }
+                }
+                const parent = prof.stack[prof.stack.length - 1];
+                if (parent) parent.child += dt;
+            }
+        };
+        patched = true;
+    }
+    return patched;
+}
+
+function installProfiling() {
+    const TM = Object.getPrototypeOf(map.textManager);
+    const pg = world.getObjects().find(o => typeof o.getPolygonCharLayout === 'function');
+    const PG = pg ? Object.getPrototypeOf(pg) : null;
+    const pl = lines.getObjects?.().find(o => typeof o._computeScreenData === 'function');
+    const PL = pl ? Object.getPrototypeOf(pl) : null;
+    const LLS = pl ? Object.getPrototypeOf(Object.getPrototypeOf(pl)) : null; // SpatialObject
+
+    // Заготовки записей, чтобы профиль не "терял" пустые методы.
+    for (const lbl of [
+        'TM:update', 'TM:_updateVisibility', 'TM:_flushMeasurements', 'TM:_applyTransforms',
+        'TM:_placeLineLabels', 'TM:_placePolygonLabels', 'TM:_applyPolygonCurvedLabel',
+        'TM:_getLabelCorners', 'TM:_fitsInsidePolygon', 'TM:_renderLineChars',
+        'PG:getPolygonCharLayout', 'PG:getScreenPolygonRings', 'PG:_screenToWorldOnPlane',
+        'PG:_worldCharToScreen', 'PG:_polyCameraSignature',
+        'PL:_computeScreenData', 'PL:_update', 'PL:_applyPositions',
+        'LLS:src._computeScreenData', 'LLS:src.getCandidates', 'LLS:src.getCharLayoutAtT',
+        'PG:_interpolateWorldFromRing', 'PG:setPolygonObstacles',
+    ]) prof.stats.set(lbl, { label: lbl, calls: 0, total: 0, self: 0, max: 0, maxInfo: '' });
+
+    profInstall(TM, [
+        ['update', 'update'],
+        ['_updateVisibility', '_updateVisibility'],
+        ['_flushMeasurements', '_flushMeasurements'],
+        ['_applyTransforms', '_applyTransforms'],
+        ['_placeLineLabels', '_placeLineLabels'],
+        ['_placePolygonLabels', '_placePolygonLabels'],
+        ['_applyPolygonCurvedLabel', '_applyPolygonCurvedLabel'],
+        ['_getLabelCorners', '_getLabelCorners'],
+        ['_fitsInsidePolygon', '_fitsInsidePolygon'],
+        ['_renderLineChars', '_renderLineChars'],
+    ], 'TM:');
+    if (PG) profInstall(PG, [
+        ['getPolygonCharLayout', 'getPolygonCharLayout'],
+        ['getScreenPolygonRings', 'getScreenPolygonRings'],
+        ['getScreenRingPairs', 'getScreenRingPairs'],
+        ['_interpolateWorldFromRing', '_interpolateWorldFromRing'],
+        ['setPolygonObstacles', 'setPolygonObstacles'],
+        ['_screenToWorldOnPlane', '_screenToWorldOnPlane'],
+        ['_worldCharToScreen', '_worldCharToScreen'],
+        ['_polyCameraSignature', '_polyCameraSignature'],
+    ], 'PG:');
+    if (PL) profInstall(PL, [
+        ['_computeScreenData', '_computeScreenData'],
+        ['_update', '_update'],
+        ['_applyPositions', '_applyPositions'],
+    ], 'PL:');
+    // Отдельная метка для источника подписи линии (VectorLineLabelSource): одноимённый
+    // _computeScreenData раньше сливался с Polyline в одну строку.
+    if (map.textManager?.labels) {
+        const lineSrc = map.textManager.labels.find(l => l.source?.getLabelType?.() === 'line-curved')?.source;
+        const proto = lineSrc ? Object.getPrototypeOf(lineSrc) : null;
+        profInstall(proto, [
+            ['_computeScreenData', 'src._computeScreenData'],
+            ['getCandidates', 'src.getCandidates'],
+            ['getCharLayoutAtT', 'src.getCharLayoutAtT'],
+        ], 'LLS:');
+    }
+}
+
+function profReport() {
+    const rows = [...prof.stats.values()]
+        .filter(s => s.calls > 0)
+        .sort((a, b) => b.self - a.self)
+        .map(s => ({
+            method: s.label,
+            calls: s.calls,
+            totalMs: +s.total.toFixed(1),
+            selfMs: +s.self.toFixed(1),
+            avgMs: +(s.total / s.calls).toFixed(2),
+            maxMs: +s.max.toFixed(1),
+            worst: s.maxInfo,
+        }));
+    const tm = map.textManager;
+    const labels = tm.labels;
+    const byType = {};
+    for (const l of labels) {
+        const t = l.source.getLabelType?.() ?? '?';
+        byType[t] = (byType[t] ?? 0) + 1;
+    }
+    return {
+        generatedAt: new Date().toISOString(),
+        globe: map.globe === true,
+        zoom: +map.continuousZoom.toFixed(2),
+        labels: { total: labels.length, byType },
+        frames: prof.frames,
+        rows,
+    };
+}
+
+function profRender() {
+    const out = document.getElementById('profOut');
+    if (!prof.on) { out.style.display = 'none'; return; }
+    const rep = profReport();
+    out.style.display = 'block';
+    out.textContent = rep.rows.map(r =>
+        `${r.selfMs.toString().padStart(8)} self ${String(r.calls).padStart(5)}x avg ${r.avgMs.toFixed(2)} max ${r.maxMs.toFixed(1)}  ${r.method}`
+    ).join('\n') + `\n\ntype: ${JSON.stringify(rep.labels.byType)}`;
+}
+
+document.getElementById('prof').addEventListener('change', (e) => {
+    prof.on = e.target.checked;
+    if (prof.on) {
+        installProfiling();
+        profReset();
+    }
+    profRender();
+});
+
+function profReset() {
+    for (const s of prof.stats.values()) {
+        s.calls = 0; s.total = 0; s.self = 0; s.max = 0; s.maxInfo = '';
+    }
+    prof.frames = 0;
+}
+
+document.getElementById('profReset').addEventListener('click', () => { profReset(); profRender(); });
+
+document.getElementById('profCopy').addEventListener('click', async () => {
+    const text = JSON.stringify(profReport(), null, 2);
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+    }
+    console.log(text);
+});
+
+// Обновляем панель раз в 500 мс, считая кадры для честного "мс на кадр".
+setInterval(() => {
+    if (!prof.on) return;
+    prof.frames = (prof.frames ?? 0) + 1;
+    profRender();
+}, 500);
 
 
 

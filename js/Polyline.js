@@ -874,10 +874,15 @@ export class Polyline extends SpatialObject {
         }
         // Глобус: линия целиком за горизонтом (все вершины закрыты) — не рисуем.
         // Depth-теста нет, поэтому окклюзию обеспечиваем здесь, по координатам.
+        // Проверяем до 12 равномерно выбранных вершин: полный перебор сотен точек
+        // на кадр не нужен — достаточно понять, есть ли видимая часть.
         if (map.globe && typeof map.isWorldPointOccluded === 'function' && this._globeWorldPoints) {
             const pts = this._globeWorldPoints;
+            const n = pts.length;
+            const samples = Math.min(n, 12);
             let anyVisible = false;
-            for (let i = 0; i < pts.length && !anyVisible; i++) {
+            for (let s = 0; s < samples && !anyVisible; s++) {
+                const i = samples === 1 ? 0 : Math.round(s * (n - 1) / (samples - 1));
                 if (!map.isWorldPointOccluded(pts[i]))
                     anyVisible = true;
             }

@@ -52,8 +52,53 @@ const _v3 = new THREE.Vector3();
 /** Temp-вектор для вершин обводки на глобусе. */
 const _strokeV = new THREE.Vector3();
 
+/**
+ * Клип кольца пар «экран ↔ мир» по прямоугольнику экрана (Сазерленд–Ходжмен).
+ * Мировая координата на пересечении интерполируется — иначе буква у края экрана
+ * получила бы мир от неверных концов отрезка.
+ */
+function clipPairsToRect(
+    ring: Array<{ x: number; y: number; wx: number; wy: number; wz: number }>,
+    W: number, H: number,
+): Array<{ x: number; y: number; wx: number; wy: number; wz: number }> {
+    type P = { x: number; y: number; wx: number; wy: number; wz: number };
+    const lerp = (a: P, b: P, t: number): P => ({
+        x: a.x + t * (b.x - a.x),
+        y: a.y + t * (b.y - a.y),
+        wx: a.wx + t * (b.wx - a.wx),
+        wy: a.wy + t * (b.wy - a.wy),
+        wz: a.wz + t * (b.wz - a.wz),
+    });
+    const clipEdge = (pts: P[], inside: (p: P) => boolean, tOf: (a: P, b: P) => number): P[] => {
+        const out: P[] = [];
+        if (!pts.length) return out;
+        for (let i = 0; i < pts.length; i++) {
+            const cur = pts[i], prev = pts[(i + pts.length - 1) % pts.length];
+            const curIn = inside(cur), prevIn = inside(prev);
+            if (curIn) {
+                if (!prevIn) out.push(lerp(prev, cur, tOf(prev, cur)));
+                out.push(cur);
+            } else if (prevIn) {
+                out.push(lerp(prev, cur, tOf(prev, cur)));
+            }
+        }
+        return out;
+    };
+    let pts = ring;
+    pts = clipEdge(pts, p => p.x >= 0, (a, b) => (0 - a.x) / (b.x - a.x));
+    if (!pts.length) return pts;
+    pts = clipEdge(pts, p => p.x <= W, (a, b) => (W - a.x) / (b.x - a.x));
+    if (!pts.length) return pts;
+    pts = clipEdge(pts, p => p.y >= 0, (a, b) => (0 - a.y) / (b.y - a.y));
+    if (!pts.length) return pts;
+    pts = clipEdge(pts, p => p.y <= H, (a, b) => (H - a.y) / (b.y - a.y));
+    return pts;
+}
+
 export interface PolygonUpdate {
     _update(_mapArg?: any): void;
+    getScreenRingPairs(maxPointsPerRing?: number):
+        Array<{ x: number; y: number; wx: number; wy: number; wz: number }> | null;
     _updateHeights(): boolean;
     _vertexLonLatOf(i: number): [number, number] | null;
     _centroidLonLat(): [number, number] | null;
@@ -883,6 +928,72 @@ getVisualCenter(this: Polygon): LonLat | null {
             }
         }
         return out.length ? out : null;
+    },
+
+    /**
+     * Внешнее кольцо полигона в виде пар «экранная точка — мировая точка».
+     * Нужно раскладке подписи: чтобы привязать букву к миру, достаточно
+     * интерполировать между вершинами кольца (без raycast по поверхности).
+     * Возвращает null, если контур недоступен.
+     */
+    getScreenRingPairs(this: Polygon, maxPointsPerRing = 96):
+        Array<{ x: number; y: number; wx: number; wy: number; wz: number }> | null {
+        const map = (this as any)._map;
+        if (!map || !this._worldCoords.length) return null;
+        const wgPos = map.worldGroup.position;
+        const canvas = map.renderer?.domElement;
+        if (!canvas) return null;
+        const W = canvas.clientWidth, H = canvas.clientHeight;
+        if (!(W > 0) || !(H > 0)) return null;
+        const v = map.getVec3?.() ?? new THREE.Vector3();
+        const altitude = (this as any)._altitude;
+
+        const contourCount = Math.min(
+            this._contourVertexCount || this._worldCoords.length,
+            this._worldCoords.length,
+        );
+        const ringStarts = (this._ringStartIndices ?? []).filter((s: number) => s < contourCount);
+        if (!ringStarts.length) return null;
+
+        const start = ringStarts[0];
+        const end = (1 < ringStarts.length) ? ringStarts[1] : contourCount;
+        const vertexCount = end - start;
+        if (vertexCount < 3) return null;
+
+        const out: Array<{ x: number; y: number; wx: number; wy: number; wz: number }> = [];
+        const sampleCount = Math.min(vertexCount, Math.max(8, maxPointsPerRing | 0));
+        for (let sample = 0; sample < sampleCount; sample++) {
+            const i = start + Math.floor(sample * vertexCount / sampleCount);
+            const wc = this._worldCoords[i];
+            const y = (this._cachedHeights[i] ?? 0) + altitude;
+
+            let wp: any = null;
+            if (map.globe && map.surface && this._vertexLonLat?.[i]
+                && typeof map.projectSurfaceVertex === 'function') {
+                wp = map.projectSurfaceVertex(this._vertexLonLat[i], 'EPSG:4326', y, null, v);
+                if (wp && wp !== v) v.copy(wp);
+            } else {
+                v.set(wc[0] + wgPos.x, y + wgPos.y, wc[1] + wgPos.z);
+                wp = v;
+            }
+            if (!wp) continue;
+            if (map.globe && typeof map.isWorldPointOccluded === 'function'
+                && map.isWorldPointOccluded(v)) continue;
+
+            const wx = v.x, wy = v.y, wz = v.z;
+            v.project(map.camera);
+            if (!(v.z > -1 && v.z < 1)) continue;
+            out.push({
+                x: (v.x * 0.5 + 0.5) * W,
+                y: (-v.y * 0.5 + 0.5) * H,
+                wx, wy, wz,
+            });
+        }
+        // Клип по экрану (как getScreenPolygonRings): раскладка считает по ВИДИМОЙ части
+        // полигона, иначе при полигоне, перекрывающем экран, строки выбираются
+        // по его полной высоте и уезжают за пределы кадра.
+        const clipped = clipPairsToRect(out, W, H);
+        return clipped.length >= 3 ? clipped : null;
     },
 
     getScreenBBox(this: Polygon): { minX: number; minY: number; maxX: number; maxY: number;

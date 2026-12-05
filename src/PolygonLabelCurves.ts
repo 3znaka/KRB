@@ -560,7 +560,8 @@ function placeLine(m, ring, env, tracking) {
 
     const glyphs = placed.map(p => {
         const c = pointAtLength(path, p.s);
-        return { ch: p.ch, x: c.x, y: c.y, angle: c.ang };
+        // w — уже измеренная ширина: вызывающий не измеряет букву повторно.
+        return { ch: p.ch, x: c.x, y: c.y, angle: c.ang, w: p.w };
     });
     return { glyphs, complete: true };
 }

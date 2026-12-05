@@ -91,10 +91,17 @@ function bandEdges(pts, half) {
 }
 
 // Вся полоса строки (центр + оба края высотой буквы) внутри полигона?
+// Быстрый отсев: если центр кривой вне bbox кольца — сразу нет.
 function curveInside(pts, ring, half) {
     const { up, down } = bandEdges(pts, half);
-    for (const p of pts.concat(up, down)) {
-        if (!pointInPolygon(p.x, p.y, ring)) return false;
+    // Ранний выход на первом же выпавшем пробнике: большинство кандидатов отсеивается
+    // на первых точках, а не после проверки всей полосы.
+    for (let i = 0; i < pts.length; i++) {
+        if (!pointInPolygon(pts[i].x, pts[i].y, ring)) return false;
+    }
+    for (let i = 0; i < up.length; i++) {
+        if (!pointInPolygon(up[i].x, up[i].y, ring)) return false;
+        if (!pointInPolygon(down[i].x, down[i].y, ring)) return false;
     }
     return true;
 }
@@ -125,12 +132,29 @@ function polyLength(pts) {
 // (экранный прямоугольник чужой подписи). Препятствия — { minX, minY, maxX, maxY }.
 function curveHitsObstacles(pts, half, obstacles) {
     if (!obstacles || !obstacles.length) return false;
-    const { up, down } = bandEdges(pts, half);
-    const all = pts.concat(up, down);
+    // Грубый bbox кривой + полоса: если прямоугольники не пересекаются — сразу мимо.
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    minX -= half; minY -= half; maxX += half; maxY += half;
     for (const ob of obstacles) {
-        for (const p of all) {
+        // Пересечение bbox: большинство препятствий отсеивается без перебора точек.
+        if (ob.maxX < minX || ob.minX > maxX || ob.maxY < minY || ob.minY > maxY) continue;
+        const { up, down } = bandEdges(pts, half);
+        for (const p of up) {
             if (p.x >= ob.minX - half && p.x <= ob.maxX + half &&
                 p.y >= ob.minY - half && p.y <= ob.maxY + half) return true;
+        }
+        for (const p of down) {
+            if (p.x >= ob.minX - half && p.x <= ob.maxX + half &&
+                p.y >= ob.minY - half && p.y <= ob.maxY + half) return true;
+        }
+        for (const p of pts) {
+            if (p.x >= ob.minX && p.x <= ob.maxX && p.y >= ob.minY && p.y <= ob.maxY) return true;
         }
     }
     return false;
@@ -157,16 +181,16 @@ function longestCurveAtHeight(ring, y, env, line) {
             bends.push(-b);
         }
         for (const bend of bends) {
-            const pts = curvePoints(left, right, y, bend, 40);
-            if (!curveInside(pts, ring, env.halfPx)) continue;
-            if (curveHitsObstacles(pts, env.halfPx, env.obstacles)) continue;
+            const pts = curvePoints(left, right, y, bend, 32);
+            // Дешёвые проверки первыми: длина и трекинг отсеивают большинство вариантов
+            // до дорогой pointInPolygon по всем точкам кривой.
             const L = polyLength(pts);
             if (L < textWidth) continue;
-            // Трекинг этой линии: при слишком плотной раскладке буквы накладываются.
-            // Такие линии не берём, выбираем другую.
             const nChars = textChars;
             const tracking = nChars > 1 ? (L - textWidth) / (nChars - 1) : 0;
             if (tracking < env.minTrackingPx) continue;
+            if (!curveInside(pts, ring, env.halfPx)) continue;
+            if (curveHitsObstacles(pts, env.halfPx, env.obstacles)) continue;
             if (!best || L > best.L) best = { pts, L, bend, y };
         }
     }
@@ -179,27 +203,92 @@ function longestCurveAtHeight(ring, y, env, line) {
 //   lengthPriority = 1 — только самые длинные (длина важнее равномерности);
 //   lengthPriority = 0 — любые допустимые (равномерность важнее длины).
 // Уже занятые строки не пересекаем (нужен зазор gapPx).
+// Быстрая проверка «кандидат слишком близко к уже выбранным строкам».
+// Сначала bbox (отсекает большинство), затем прореженные точки вместо полного
+// двойного перебора (раньше 33×33 на каждую пару).
+function nearPicked(c, picks, minDist) {
+    if (!picks.length) return false;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of c.pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    for (const picked of picks) {
+        const q = picked._bbox;
+        if (q && (q.maxX + minDist < minX || q.minX - minDist > maxX ||
+                  q.maxY + minDist < minY || q.minY - minDist > maxY)) continue;
+        if (minDistanceThinned(c.pts, picked.pts, minDist) < minDist) return true;
+    }
+    return false;
+}
+
+// Расстояние между ломаными по прореженным точкам: достаточно для проверки зазора.
+function minDistanceThinned(a, b, limit) {
+    const stepA = Math.max(1, Math.floor(a.length / 8));
+    const stepB = Math.max(1, Math.floor(b.length / 8));
+    let best = Infinity;
+    for (let i = 0; i < a.length; i += stepA) {
+        const p = a[i];
+        for (let j = 0; j < b.length; j += stepB) {
+            const q = b[j];
+            const d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < best) {
+                best = d;
+                if (best <= limit) return best;   // уже меньше зазора — дальше не ищем
+            }
+        }
+    }
+    return best;
+}
+
 function pickLines(ring, N, bb, env, lines) {
     const H = bb.maxY - bb.minY;
     const picks = [];
-    const step = Math.max(1, H / 200);
+    // Двухфазный скан: грубый (40 шагов) находит лучшую высоту, затем уточнение
+    // вокруг неё (12 шагов). Полный перебор 200 высот на строку давал 30–90 мс.
+    const coarseStep = Math.max(1, H / 40);
+    const minDist = env.gapPx + 2 * env.halfPx;
     for (let i = 0; i < N; i++) {
         const target = bb.minY + H * (i + 1) / (N + 1);
         const cands = [];
-        for (let y = bb.minY + step; y < bb.maxY; y += step) {
+        let bestY = null;
+        let bestScanLen = -1;
+        for (let y = bb.minY + coarseStep; y < bb.maxY; y += coarseStep) {
             const c = longestCurveAtHeight(ring, y, env, lines[i]);
             if (!c) continue;
-            // Кривая не должна сближаться с уже выбранными строками: иначе буквы наложатся.
-            // Зазор — gapPx между краями букв (полуширина каждой строки — halfPx).
-            const minDist = env.gapPx + 2 * env.halfPx;
-            if (picks.some(p => minDistance(c.pts, p.pts) < minDist)) continue;
+            if (nearPicked(c, picks, minDist)) continue;
             cands.push(c);
+            if (c.L > bestScanLen) { bestScanLen = c.L; bestY = y; }
+        }
+        // Уточнение вокруг лучшей высоты (полшага в обе стороны, 12 проб).
+        if (bestY != null) {
+            const fineStep = Math.max(0.5, coarseStep / 12);
+            const lo = Math.max(bb.minY + fineStep, bestY - coarseStep);
+            const hi = Math.min(bb.maxY - fineStep, bestY + coarseStep);
+            for (let y = lo; y <= hi; y += fineStep) {
+                const c = longestCurveAtHeight(ring, y, env, lines[i]);
+                if (!c) continue;
+                if (nearPicked(c, picks, minDist)) continue;
+                cands.push(c);
+            }
         }
         if (!cands.length) return null;
         const bestLen = Math.max(...cands.map(c => c.L));
         const near = cands.filter(c => c.L >= bestLen * env.lengthPriority);
         near.sort((a, b) => Math.abs(a.y - target) - Math.abs(b.y - target));
-        picks.push(near[0]);
+        const chosen = near[0];
+        // Bbox выбранной строки — для быстрого отсева при выборе следующих строк.
+        let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+        for (const p of chosen.pts) {
+            if (p.x < bx0) bx0 = p.x;
+            if (p.x > bx1) bx1 = p.x;
+            if (p.y < by0) by0 = p.y;
+            if (p.y > by1) by1 = p.y;
+        }
+        chosen._bbox = { minX: bx0, minY: by0, maxX: bx1, maxY: by1 };
+        picks.push(chosen);
     }
     return picks;
 }
@@ -283,7 +372,8 @@ export function buildStraightLabels(ring, options) {
             const w = info.widths[k];
             const s = cursor + w / 2;
             const at = pointAtLengthPts(pts, s);
-            chars.push({ ch: info.chars[k], x: at.x, y: at.y, angle: at.ang });
+            // w — уже измеренная ширина: вызывающий не измеряет букву повторно.
+            chars.push({ ch: info.chars[k], x: at.x, y: at.y, angle: at.ang, w });
             cursor = s + w / 2 + tracking;
         }
         labels.push({ line: i, text: info.text, chars });

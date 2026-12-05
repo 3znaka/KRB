@@ -1612,14 +1612,22 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
                 // Экранные точки строки в текущей камере.
                 const pts: Array<{ x: number; y: number } | null> = line.map((c: any) =>
                     c.worldBase && src._worldCharToScreen ? src._worldCharToScreen(c) : { x: c.x, y: c.y });
-                for (let k = 0; k < line.length; k++) {
+                const n = line.length;
+                for (let k = 0; k < n; k++) {
                     const c: any = line[k];
                     const s = pts[k];
                     if (!s) continue; // буква за камерой/вне кадра — пропускаем
-                    // Угол — касательная в экране по соседям строки (поворот камеры учтён).
-                    const a = pts[Math.max(0, k - 1)] ?? s;
-                    const b = pts[Math.min(line.length - 1, k + 1)] ?? s;
-                    const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+                    // Касательная по широкому окну (не по соседним буквам): при сильном
+                    // наклоне камеры база между соседями слишком коротка, и угол «дрожит».
+                    const win = Math.max(1, Math.min(3, n - 1));
+                    let lo = k - win, hi = k + win;
+                    while (lo > 0 && !pts[lo]) lo--;
+                    while (hi < n - 1 && !pts[hi]) hi++;
+                    const a = pts[lo] ?? s;
+                    const b = pts[hi] ?? s;
+                    let dx = b.x - a.x, dy = b.y - a.y;
+                    if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) { dx = 1; dy = 0; }
+                    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
                     flat.push({ char: c.char, x: s.x, y: s.y, w: c.w, angle });
                 }
             }

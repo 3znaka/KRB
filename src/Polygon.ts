@@ -16,6 +16,7 @@ import {
 
 import { polygonArea, polygonPerimeter, type LonLat as GeoLonLat } from './Geodesy.js';
 import { buildLabeledCurves, explainLabel } from './PolygonLabelCurves.js';
+import { buildStraightLabels } from './PolygonLabelStraight.js';
 import type { PolygonInsideLabelOptions } from './PolygonUtils.js';
 
 /** Копирует только заданные (не undefined) поля: undefined не должен затирать умолчания. */
@@ -192,7 +193,7 @@ export class Polygon extends SpatialObject implements GeoJSONExportable {
     _centroidScreenPos: { x: number; y: number } | null = null;
 
     // ── Подпись внутри полигона (labelMode 'inside') ──
-    _labelMode: 'point' | 'inside' = 'point';
+    _labelMode: 'point' | 'inside' | 'inside2' = 'point';
     _labelOptions: PolygonInsideLabelOptions | null = null;
     _polyLabelCache: { sig: string; layout: any } | null = null;
     /** Диагностика: контур (экранный), по которому строили подпись, и кривые полос. */
@@ -213,7 +214,7 @@ export class Polygon extends SpatialObject implements GeoJSONExportable {
         const rings = this.getScreenPolygonRings(96);
         if (!rings || !rings.length) return { reason: 'полигон вне кадра или нет экранного контура' };
         return explainLabel(rings[0], {
-            text: this._title,
+            text: this._displayTitle(),
             fontSize: this._polyFontSize(),
             measureText: (ch: string) => this._polyMeasure(ch, this._polyFontSize()),
             ...(this._labelOptions ?? {}),
@@ -284,7 +285,8 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
 
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
-        this._labelMode = options.labelMode === 'inside' ? 'inside' : 'point';
+        this._titleCaps = options.titleCaps ?? null;
+        this._labelMode = options.labelMode === 'inside' || options.labelMode === 'inside2' ? options.labelMode : 'point';
         this._labelOptions = options.labelOptions ? pickDefined(options.labelOptions) : null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
@@ -430,14 +432,14 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
     }
 
     getLabelType(): 'polygon' | 'polygon-curved' {
-        return this._labelMode === 'inside' ? 'polygon-curved' : 'polygon';
+        return this._labelMode === 'point' ? 'polygon' : 'polygon-curved';
     }
 
-    /** Текущий режим подписи: 'point' (в точке) или 'inside' (внутри, по кривым). */
-    getLabelMode(): 'point' | 'inside' { return this._labelMode; }
+    /** Текущий режим подписи: 'point' (в точке), 'inside' (кривые) или 'inside2' (прямые). */
+    getLabelMode(): 'point' | 'inside' | 'inside2' { return this._labelMode; }
 
     /** Переключает режим подписи на лету. */
-    setLabelMode(mode: 'point' | 'inside'): this {
+    setLabelMode(mode: 'point' | 'inside' | 'inside2'): this {
         if (this._labelMode === mode) return this;
         this._labelMode = mode;
         this._polyLabelCache = null;
@@ -460,38 +462,47 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
      * сигнатуре камеры; TextManager вызывает этот метод только в «тихом» состоянии.
      */
     getPolygonCharLayout(): { lines: Array<Array<{ char: string; x: number; y: number; w: number; angle: number }>> } | null {
-        if (this._labelMode !== 'inside' || !this._title) return null;
+        if (this._labelMode === 'point' || !this._title) return null;
         const fs = this._polyFontSize();
         const sig = this._polyCameraSignature();
         if (this._polyLabelCache && this._polyLabelCache.sig === sig) {
             return this._polyLabelCache.layout;
         }
-        // Экранная проекция контура. 24 точки на кольцо слишком грубо для вытянутых стран
-        // (Чили) — граница уезжала за контур; 96 точек держат форму без лишней нагрузки.
+        // Раскладка строится по экранному контуру (как и раньше), но буквы
+        // сохраняются в МИРОВЫХ координатах: каждая буква переводится обратно
+        // через обратную проекцию экрана в мир. Затем TextManager каждый кадр
+        // проецирует их заново (как line-curved), а не берёт кэш экранных точек.
         const rings = this.getScreenPolygonRings(96);
         let layout: { lines: any[][] } | null = null;
-        // Внешний контур должен содержать >= 3 точек; иначе (полигон вне кадра/вырожден) — без раскладки.
         if (rings && rings.length && rings[0].length >= 3) {
-            // Берём внешний контур: дырки первой версии не вычитаются из области подписи.
             const ring = rings[0];
             const measure = (ch: string) => this._polyMeasure(ch, fs);
             let res: { labels: any[] } = { labels: [] };
+            const build = this._labelMode === 'inside2' ? buildStraightLabels : buildLabeledCurves;
             try {
-                res = buildLabeledCurves(ring, {
-                    text: this._title,
+                res = build(ring, {
+                    text: this._displayTitle(),
                     fontSize: fs,
                     measureText: measure,
                     ...(this._labelOptions ?? {}),
                 });
             } catch {
-                // Вырожденный контур — не ломаем кадр: подпись уходит на откат (точку).
                 res = { labels: [] };
             }
             if (res.labels && res.labels.length) {
                 layout = {
-                    lines: res.labels.map(l => l.chars.map(c => ({
-                        char: c.ch, x: c.x, y: c.y, w: measure(c.ch), angle: c.angle * 180 / Math.PI,
-                    }))),
+                    lines: res.labels.map(l => l.chars.map(c => {
+                        const world = this._screenToWorldOnPlane(c.x, c.y);
+                        return {
+                            char: c.ch,
+                            x: world ? world.x : c.x,
+                            y: world ? world.y : c.y,
+                            z: world ? world.z : 0,
+                            w: measure(c.ch),
+                            angle: c.angle,
+                            worldBase: !!world,
+                        };
+                    })),
                 };
             }
             this._polyDebug = { ring, curves: (res as any).curves ?? null };
@@ -502,9 +513,63 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         return layout;
     }
 
+    /**
+     * Обратная проекция экранной точки на горизонтальную плоскость полигона
+     * (y = высота вершин контура ≈ центр полигона). Возвращает мировую точку
+     * {x, y, z} или null. Нужна, чтобы привязать букву к миру.
+     */
+    _screenToWorldOnPlane(sx: number, sy: number): { x: number; y: number; z: number } | null {
+        const map = (this as any)._map;
+        if (!map) return null;
+        const canvas = map.renderer?.domElement;
+        if (!canvas) return null;
+        const W = canvas.clientWidth, H = canvas.clientHeight;
+        if (!(W > 0) || !(H > 0)) return null;
+        // Высота плоскости: средняя высота вершин контура (в мировых единицах).
+        let hSum = 0, hK = 0;
+        for (let i = 0; i < (this._cachedHeights?.length ?? 0); i++) {
+            hSum += this._cachedHeights[i] ?? 0; hK++;
+        }
+        const planeY = (hK ? hSum / hK : 0) + ((this as any)._altitude ?? 0);
+        const ndcX = (sx / W) * 2 - 1;
+        const ndcY = -(sy / H) * 2 + 1;
+        const cam = map.camera;
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera({ x: ndcX, y: ndcY } as any, cam);
+        const o = ray.ray.origin, d = ray.ray.direction;
+        if (Math.abs(d.y) < 1e-9) return null;
+        const t = (planeY - o.y) / d.y;
+        if (!(t > 0)) return null;
+        const wp = map.worldGroup.position;
+        return { x: o.x + d.x * t - wp.x, y: planeY, z: o.z + d.z * t - wp.z };
+    }
+
+    /**
+     * Проекция мировой точки буквы в экран для текущей камеры. Используется
+     * TextManager каждый кадр для polygon-curved, чтобы буквы следовали за миром.
+     */
+    _worldCharToScreen(c: { x: number; y: number; z: number }): { x: number; y: number } | null {
+        const map = (this as any)._map;
+        if (!map) return null;
+        const canvas = map.renderer?.domElement;
+        if (!canvas) return null;
+        const W = canvas.clientWidth, H = canvas.clientHeight;
+        const wp = map.worldGroup.position;
+        const v = new THREE.Vector3(c.x + wp.x, c.y + wp.y, c.z + wp.z).project(map.camera);
+        if (!(v.z > -1 && v.z < 1)) return null;
+        return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    }
+
     /** Точка отката для labelMode 'inside': обычная позиция подписи-точки. */
     getPolygonFallbackPosition(): { x: number; y: number } | null {
         return this.getScreenPosition();
+    }
+
+    /** Текст подписи для вывода и измерения: тот же, что у DOM (с учётом капителей). */
+    _displayTitle(): string {
+        const tm: any = (this as any)._map?.textManager;
+        if (tm?._displayText) return tm._displayText(this);
+        return this._title;
     }
 
     _polyFontSize(): number {

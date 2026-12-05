@@ -1,5 +1,19 @@
 /** PolygonUtils.ts — типы, константы и чистые вспомогательные функции для полигонов. */
 import { THREE } from './js_TP/tpb.js';
+/**
+ * Приводит стиль подписи к каноническому виду: textFontStyle → fontStyle.
+ * Явно заданный fontStyle имеет приоритет над алиасом.
+ */
+export function resolveTitleStyle(style) {
+    if (!style)
+        return {};
+    const out = { ...style };
+    if (out.fontStyle === undefined && out.textFontStyle !== undefined) {
+        out.fontStyle = out.textFontStyle;
+    }
+    delete out.textFontStyle;
+    return out;
+}
 export const POLYGON_RENDER_ORDER = {
     BOTTOM: 900, SIDE: 901, TOP: 902, STROKE: 903,
 };

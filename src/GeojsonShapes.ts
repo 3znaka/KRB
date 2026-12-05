@@ -119,6 +119,7 @@ export const ShapesMixin = {
             titleOffset: this._parsePair(props.titleOffset) ?? undefined,
             titleAlign: props.titleAlign,
             titleStyle: props.titleStyle,
+            titleCaps: props.titleCaps ?? this.defaultTitleCaps ?? undefined,
             titleMinZoom: this._asNumber(props.titleMinZoom),
             titleMaxZoom: this._asNumber(props.titleMaxZoom),
             titleAllowOverflow: props.titleAllowOverflow,

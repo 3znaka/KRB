@@ -103,6 +103,7 @@ export class Marker extends SpatialObject {
         this._title = options.title ?? '';
         this._titleAlign = options.titleAlign ?? 'center';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._userTitleOffset = options.titleOffset ? [...options.titleOffset] : null;

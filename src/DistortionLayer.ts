@@ -65,6 +65,8 @@ export interface DistortionLegendConfig extends LegendOptions {
 }
 
 export interface DistortionLayerOptions {
+    /** Капители подписей объекта; не задано — глобальная настройка карты. */
+    titleCaps?: boolean;
     /** Характер: 'angles' | 'area' | 'total' | 'shape' | 'scale' (или русские синонимы). */
     character?: DistortionCharacter;
     /** Вид: 'heatmap' (тепловая карта) или 'canvas' (точки по допуску). По умолчанию 'heatmap'. */
@@ -193,6 +195,7 @@ export class Distortion extends SpatialObject {
     constructor(options: DistortionLayerOptions = {}) {
         super();
         this._opts = { ...options };
+        this._titleCaps = options.titleCaps ?? null;
         this._metric = resolveCharacter(options.character);
         this._opts.kind = options.kind ?? 'heatmap';
     }

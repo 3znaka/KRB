@@ -27,6 +27,7 @@ export class HeatmapLayer extends SpatialObject {
             throw new Error('HeatmapLayer: options.field должен быть функцией (lon, lat) → number|null');
         }
         this._opts = { ...options };
+        this._titleCaps = options.titleCaps ?? null;
         this._field = options.field;
         this._grid = null;
         this._asyncToken = 0;

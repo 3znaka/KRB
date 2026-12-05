@@ -29,6 +29,8 @@ import {
 export type FieldFn = (lon: number, lat: number) => number | null;
 
 export interface HeatmapLayerOptions {
+    /** Капители подписей объекта; не задано — глобальная настройка карты. */
+    titleCaps?: boolean;
     /** Источник значений: `(lon, lat) → number | null`. */
     field: FieldFn;
     /** Границы сетки в градусах. По умолчанию весь мир −180..180 / −85..85. */
@@ -83,6 +85,7 @@ export class HeatmapLayer extends SpatialObject {
             throw new Error('HeatmapLayer: options.field должен быть функцией (lon, lat) → number|null');
         }
         this._opts = { ...options };
+        this._titleCaps = options.titleCaps ?? null;
         this._field = options.field;
         this._grid = null;
         this._asyncToken = 0;

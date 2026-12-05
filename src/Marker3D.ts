@@ -36,6 +36,7 @@ export interface Marker3DOptions {
     maxZoom?: number;
     title?: string;
     titleStyle?: Record<string, string | number>;
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titlePlacement?: TitlePlacement;
@@ -174,6 +175,7 @@ this._crsCode = options.crs ?? null;
 
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titlePlacement = options.titlePlacement ?? 'top';

@@ -615,9 +615,11 @@ export interface GeoJSONLayerOptions {
     defaultPolygonMaxZoom?: number;
     defaultPolygonExtruded?: boolean;
     /** Режим подписи полигонов по умолчанию: 'point' (в точке) | 'inside' (внутри, по кривым). */
-    defaultPolygonLabelMode?: 'point' | 'inside';
+    defaultPolygonLabelMode?: 'point' | 'inside' | 'inside2';
     /** Настройки раскладки для labelMode 'inside' (gap, center, margin, smoothing, count). */
     defaultPolygonLabelOptions?: Record<string, number>;
+    /** Капители подписей объектов слоя по умолчанию; свойство feature переопределяет. */
+    defaultTitleCaps?: boolean;
     defaultPolygonHeight?: number;
     defaultPolygonMinHeight?: number;
 

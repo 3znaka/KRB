@@ -176,6 +176,7 @@ export class IsolineLayer extends SpatialObject {
         if (!options?.grid)
             throw new Error('IsolineLayer: options.grid required');
         this._grid = options.grid;
+        this._titleCaps = options.titleCaps ?? null;
         this._crsCode = options.crs ?? null;
         this._crs = null;
         this._params = { ...DEFAULTS, ...(options.params ?? {}) };

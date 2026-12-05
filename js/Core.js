@@ -469,6 +469,9 @@ export class KrbMap {
         this._controlsDampingWasEnabled = true;
         this._dynamicLayers = [];
         this.textManager = new TextManager(this);
+        // Капители: глобально для всех подписей карты (по умолчанию выключены).
+        if (options.titleCaps)
+            this.textManager.setTitleCaps(true);
         this.popupManager = new PopupManager(this);
         this.interaction = new InteractionManager(this);
         this._tileManagers = this._rasterLayers.map((layer) => new TileManager(this, layer));

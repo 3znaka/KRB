@@ -66,7 +66,7 @@ class VectorPointLabelSource {
             fontWeight: o.fontWeight || 'normal',
             textShadow: o.textShadow || '',
             textTransform: o.textTransform || '',
-            fontStyle: o.textFontStyle || '',
+            fontStyle: o.fontStyle || o.textFontStyle || '',
             letterSpacing: o.textLetterSpacing || '',
             // NEW:
             webkitTextStroke: o.textStroke || '',
@@ -286,7 +286,7 @@ export const VectorTileLabelsMixin = {
                     worldY: this._map.globe === true ? (pt.y ?? 0) + group.position.y : 0,
                     textColor: pt.textColor, fontSize: pt.fontSize, fontFamily: pt.fontFamily,
                     fontWeight: pt.fontWeight, textShadow: pt.textShadow, textTransform: pt.textTransform,
-                    textFontStyle: pt.textFontStyle, textLetterSpacing: pt.textLetterSpacing,
+                    fontStyle: pt.fontStyle ?? pt.textFontStyle, textLetterSpacing: pt.textLetterSpacing,
                     textOffset: pt.textOffset, textAlign: pt.textAlign,
                     textVerticalAlign: pt.textVerticalAlign, priority: pt.priority,
                     zoomBounds: pt.zoomBounds,

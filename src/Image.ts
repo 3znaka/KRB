@@ -48,6 +48,7 @@ export interface ImageOptions {
     polygonOffset?: number;
     title?: string;
     titleStyle?: Record<string, string | number>;
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titleAlign?: ImageTitleAlign;
@@ -157,6 +158,7 @@ this._userData = options.userData ?? {};
 
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titleAlign = options.titleAlign ?? 'center';

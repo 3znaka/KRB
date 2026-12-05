@@ -83,6 +83,7 @@ export interface PointCloudOptions {
     depthWrite?: boolean;
     title?: string;
     titleStyle?: Record<string, string | number>;
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titleOffset?: [number, number];
@@ -308,6 +309,7 @@ export class PointCloud extends SpatialObject {
 
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._userTitleOffset = options.titleOffset

@@ -99,6 +99,7 @@ export class Marker3D extends SpatialObject {
         this._isModel = !!this._modelUrl;
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titlePlacement = options.titlePlacement ?? 'top';

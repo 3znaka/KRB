@@ -957,7 +957,7 @@ function snapshotStyle(layerStyle, props, zoom, geomType) {
         'textColor', 'fontSize', 'fontFamily', 'fontWeight', 'textShadow',
         'textOffset', 'textAlign', 'textVerticalAlign', 'textPriority',
         'textZoomMin', 'textZoomMax', 'textPlacement', 'textTransform',
-        'textFontStyle', 'textLetterSpacing', 'textMinSegmentLength'
+        'fontStyle', 'textFontStyle', 'textLetterSpacing', 'textMinSegmentLength'
     ];
     const out = {};
     for (const k of keys) {
@@ -1410,7 +1410,7 @@ textPoints.push({
     fontSize: resolveNumber(layerStyle.fontSize, props, styleZoom, 12, geomType) + 'px',
                         fontFamily: resolveString(layerStyle.fontFamily, props, styleZoom, 'sans-serif', geomType),
                         fontWeight: resolveString(layerStyle.fontWeight, props, styleZoom, 'normal', geomType),
-                        textFontStyle: resolveString(layerStyle.textFontStyle, props, styleZoom, '', geomType),
+                        fontStyle: resolveString(layerStyle.fontStyle ?? layerStyle.textFontStyle, props, styleZoom, '', geomType),
                         textTransform: resolveString(layerStyle.textTransform, props, styleZoom, '', geomType),
                         textLetterSpacing: resolveString(layerStyle.textLetterSpacing, props, styleZoom, '', geomType),
                         textShadow: resolveString(layerStyle.textShadow, props, styleZoom, '', geomType),
@@ -1688,7 +1688,7 @@ renderOrder: semanticOrder - 0.5,
         fontSize: resolveNumber(layerStyle.fontSize, props, styleZoom, 12, geomType) + 'px',
                             fontFamily: resolveString(layerStyle.fontFamily, props, styleZoom, 'sans-serif', geomType),
                             fontWeight: resolveString(layerStyle.fontWeight, props, styleZoom, 'normal', geomType),
-                            textFontStyle: resolveString(layerStyle.textFontStyle, props, styleZoom, '', geomType),
+                            fontStyle: resolveString(layerStyle.fontStyle ?? layerStyle.textFontStyle, props, styleZoom, '', geomType),
                             textTransform: resolveString(layerStyle.textTransform, props, styleZoom, '', geomType),
                             textLetterSpacing: resolveString(layerStyle.textLetterSpacing, props, styleZoom, '', geomType),
                             textShadow: resolveString(layerStyle.textShadow, props, styleZoom, '', geomType),

@@ -16,7 +16,35 @@ export type AltitudeMode = 'clampToGround' | 'absolute';
 export type FillPatternFit = 'tile' | 'bounds';
 export type FillPatternSource = string | HTMLImageElement | HTMLCanvasElement | null;
 
-export type PolygonLabelMode = 'point' | 'inside';
+export type PolygonLabelMode = 'point' | 'inside' | 'inside2';
+
+/**
+ * Стиль подписи. Все поля необязательны; остальные CSS-свойства передаются как есть.
+ * `fontStyle` — начертание (normal | italic | oblique). Старое имя `textFontStyle`
+ * (тайловые стили) поддерживается как алиас, см. resolveTitleStyle.
+ */
+export interface TitleStyle {
+    fontFamily?: string;
+    fontWeight?: string | number;
+    fontStyle?: string;
+    fontSize?: string | number;
+    color?: string;
+    [cssProp: string]: string | number | undefined;
+}
+
+/**
+ * Приводит стиль подписи к каноническому виду: textFontStyle → fontStyle.
+ * Явно заданный fontStyle имеет приоритет над алиасом.
+ */
+export function resolveTitleStyle(style: Record<string, any> | null | undefined): TitleStyle {
+    if (!style) return {};
+    const out: Record<string, any> = { ...style };
+    if (out.fontStyle === undefined && out.textFontStyle !== undefined) {
+        out.fontStyle = out.textFontStyle;
+    }
+    delete out.textFontStyle;
+    return out as TitleStyle;
+}
 
 export interface PolygonInsideLabelOptions {
     /** Зазор между строками, em. По умолчанию 35/16. */
@@ -29,6 +57,21 @@ export interface PolygonInsideLabelOptions {
     smoothing?: number;
     /** Число строк; по умолчанию — число слов в подписи. */
     count?: number;
+    /** Только для 'inside2': максимальный изгиб строки, em. По умолчанию 4. */
+    bend?: number;
+    /**
+     * Только для 'inside2': приоритет длины над равномерностью, 0..1.
+     * 1 — брать только самые длинные варианты (длина важнее);
+     * 0 — любые допустимые варианты, выбирается ближайший к равномерному делению.
+     * По умолчанию 0.97.
+     */
+    lengthPriority?: number;
+    /**
+     * Только для 'inside2': минимальный трекинг (межбуквенный интервал), em.
+     * Линия, где трекинг меньше этого значения (буквы сходятся), отбрасывается.
+     * 0 — буквы не накладываются; по умолчанию 0.
+     */
+    minTracking?: number;
 }
 
 export interface PolygonOptions {
@@ -75,7 +118,9 @@ export interface PolygonOptions {
     title?: string;
     titleOffset?: [number, number];
     titleAlign?: TitleAlign;
-    titleStyle?: Record<string, string | number>;
+    titleStyle?: TitleStyle;
+    /** Капители для этой подписи: true/false переопределяет настройку карты; не задано — глобальная. */
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titleAllowOverflow?: boolean;

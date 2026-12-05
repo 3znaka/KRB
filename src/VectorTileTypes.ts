@@ -124,7 +124,12 @@ export interface WorkerTextPoint {
     /** Глобус: геодезическая нормаль в точке. */
     normal?: [number, number, number];
     textColor?: string; fontSize?: string; fontFamily?: string; fontWeight?: string;
-    textShadow?: string; textTransform?: string; textFontStyle?: string; textLetterSpacing?: string;
+    textShadow?: string; textTransform?: string;
+    /** Начертание: normal | italic | oblique. Канонически `fontStyle`. */
+    fontStyle?: string;
+    /** @deprecated Используйте `fontStyle`; оставлено как алиас для совместимости. */
+    textFontStyle?: string;
+    textLetterSpacing?: string;
     textOffset?: [number, number]; textAlign?: string; textVerticalAlign?: string;
     priority?: number; zoomBounds?: { min: number; max: number };
 properties?: Record<string, any>;

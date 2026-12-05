@@ -19,6 +19,8 @@ export type SurfacePolygonCoord = [number, number] | [number, number, number];
 export type SurfacePolygonRing = SurfacePolygonCoord[];
 
 export interface SurfacePolygonOptions {
+    /** Капители подписей объекта; не задано — глобальная настройка карты. */
+    titleCaps?: boolean;
     rings: SurfacePolygonRing[];
     crs?: string;
     /** Заливка (цвет с альфой). */
@@ -86,6 +88,7 @@ export class SurfacePolygon extends SpatialObject {
 
     constructor(options: SurfacePolygonOptions) {
         super();
+        this._titleCaps = options.titleCaps ?? null;
 
         if (!options.rings?.[0] || options.rings[0].length < 3) {
             throw new Error('SurfacePolygon: rings[0] must contain at least 3 points');

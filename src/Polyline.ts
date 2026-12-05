@@ -43,6 +43,7 @@ export interface PolylineOptions {
     titleOffset?: [number, number];
     titleAlign?: PolylineTitleAlignH;
     titleStyle?: Record<string, string | number>;
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titlePlacement?: PolylineTitlePlacement;
@@ -205,6 +206,7 @@ export class Polyline extends SpatialObject implements GeoJSONExportable {
         this._title = options.title ?? '';
         this._titleAlign = options.titleAlign ?? 'center';
         this._titleStyle = options.titleStyle ?? {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titlePlacement = options.titlePlacement ?? 'center';

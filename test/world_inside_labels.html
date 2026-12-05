@@ -58,7 +58,7 @@ const map = new KRB.Map({
 window.map = map;
 
 // Текущие настройки — меняются панелью справа.
-const settings = { mode: 'inside', fontSize: 15, gap: 5, margin: 2 };
+const settings = { mode: 'inside', fontSize: 15, gap: 5, margin: 1 };
 
 const titleStyle = () => ({
     fontSize: `${settings.fontSize}px`,
@@ -73,7 +73,7 @@ const titleStyle = () => ({
 // здесь не нужен: используем polygonToOptions, который вызывается на каждый полигон).
 const world = new KRB.GeoJSONLayer({
     crs: 'EPSG:4326',
-    titleField: 'name',
+    titleField: 'fullName',
     defaultFillColor: '#a8d5ba',
     defaultFillOpacity: 0.55,
     defaultStrokeColor: '#4a6f5a',
@@ -85,7 +85,7 @@ const world = new KRB.GeoJSONLayer({
 
 // Загружаем данные и добавляем слой на карту (GeoJSONLayer.addTo(map)).
 let worldData = null;
-fetch('world.geojson')
+fetch('../data/polygon.geojson')
     .then(r => r.json())
     .then(data => { worldData = data; world.setData(data); world.addTo(map); })
     .catch(err => console.error('world.geojson:', err));

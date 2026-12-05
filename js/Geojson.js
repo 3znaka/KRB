@@ -105,6 +105,8 @@ export class GeoJSONLayer extends Layer {
     /** Режим подписи полигонов по умолчанию: 'point' | 'inside' (см. PolygonOptions.labelMode). */
     defaultPolygonLabelMode = 'point';
     defaultPolygonLabelOptions = null;
+    /** Капители для подписей объектов слоя по умолчанию (null — глобальная настройка карты). */
+    defaultTitleCaps = null;
     defaultPolygonHeight = 0;
     defaultPolygonMinHeight = 0;
     defaultPolygon3DPrimitiveType = 'box';
@@ -196,6 +198,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygonExtruded = o.defaultPolygonExtruded ?? false;
         this.defaultPolygonLabelMode = o.defaultPolygonLabelMode ?? 'point';
         this.defaultPolygonLabelOptions = o.defaultPolygonLabelOptions ?? null;
+        this.defaultTitleCaps = o.defaultTitleCaps ?? null;
         this.defaultPolygonHeight = o.defaultPolygonHeight ?? 0;
         this.defaultPolygonMinHeight = o.defaultPolygonMinHeight ?? 0;
         this.defaultPolygon3DPrimitiveType = o.defaultPolygon3DPrimitiveType ?? 'box';

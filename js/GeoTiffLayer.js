@@ -70,6 +70,7 @@ export class GeoTiffLayer extends SpatialObject {
             : (Number.isFinite(options.elevationOffset) ? options.elevationOffset : 0);
         this._title = options.title || '';
         this._titleStyle = options.titleStyle || {};
+        this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
         this._titleAlign = options.titleAlign || 'center';

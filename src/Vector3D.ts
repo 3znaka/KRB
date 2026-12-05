@@ -103,6 +103,7 @@ export interface Vector3DOptions {
     titleEnd?: string;
     titlePlacement?: TitleRole;
     titleStyle?: Record<string, string | number>;
+    titleCaps?: boolean;
     titleMinZoom?: number;
     titleMaxZoom?: number;
     titleAlign?: TitleAlignH;
@@ -306,6 +307,7 @@ private _pathDestroyListeners = new Set<() => void>();
         super();
 
         if (options.zoomInterpolate) this.setZoomInterpolations(options.zoomInterpolate);
+        this._titleCaps = options.titleCaps ?? null;
         this._properties = options.properties ?? {};
         this._userData = options.userData ?? {};
         if (!options.positions || options.positions.length < 2) {

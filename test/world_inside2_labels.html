@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Подписи внутри полигонов — labelMode: 'inside2'</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; background: #eef2f5; }
+    .panel {
+        position: absolute; z-index: 950; top: 12px; left: 12px;
+        background: rgba(255,255,255,0.94); border: 1px solid #ddd; border-radius: 6px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.22); padding: 10px 12px;
+        font: 12px/1.5 system-ui, sans-serif; color: #333; width: 280px;
+    }
+    .panel h3 { margin: 0 0 6px; font-size: 14px; }
+    .panel label { display: block; margin: 6px 0; }
+    .panel .hint { color: #777; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel">
+    <h3>labelMode: 'inside2'</h3>
+    <label>
+        Режим подписей:
+        <select id="mode">
+            <option value="inside2">inside2 — прямые внутри полигона</option>
+            <option value="inside">inside — кривые внутри полигона</option>
+            <option value="point">point — в точке (как раньше)</option>
+        </select>
+    </label>
+    <label><input id="dbg" type="checkbox" /> показать линии подписей (диагностика)</label>
+    <div class="hint">
+        inside2: строки делят высоту полигона примерно поровну (1 строка — по центру,
+        2 — на 1/3 и 2/3 и т.д.), каждая — прямая или слегка выгнутая вверх/вниз,
+        целиком внутри полигона. Размер шрифта — 15px, зазор — 1 em, отступ — 1 em,
+        изгиб — до 4 em, приоритет длины — 0.97 (1 — длина важнее равномерности,
+        0 — равномерность важнее). Меняются в коде примера.
+    </div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [
+        new KRB.Tile({
+            texture: 'demo',
+            attributionTitle: 'OpenStreetMap · EliteGIS',
+            minZoom: 1, maxZoom: 10, minNativeZoom: 1, maxNativeZoom: 17, crs: 'EPSG:3857',
+        }),
+    ],
+    view: new KRB.View({ centerLonLat: [20, 25], zoom: 1.8, minZoom: 1, maxZoom: 8 }),
+});
+window.map = map;
+
+// Текущие настройки.
+const settings = { mode: 'inside2', fontSize: 13, gap: 1, margin: 1, bend: 0.7, lengthPriority: 0.94,  };
+
+const titleStyle = () => ({
+    fontSize: `${settings.fontSize}px`,
+    fontFamily: 'sans-serif',
+    fontWeight: 'normal',
+    color: '#1a1a1a',
+    textShadow: '0 0 3px #fff, 0 0 3px #fff',
+});
+
+const world = new KRB.GeoJSONLayer({
+    crs: 'EPSG:4326',
+    titleField: 'fullName',
+    defaultFillColor: '#a8d5ba',
+    
+    defaultFillOpacity: 0.55,
+    defaultStrokeColor: '#4a6f5a',
+    defaultStrokeWidth: 1,
+    defaultPolygonLabelMode: settings.mode,
+    defaultTitleCaps: true,
+    defaultPolygonLabelOptions: {
+        gap: settings.gap, margin: settings.margin, bend: settings.bend,
+        lengthPriority: settings.lengthPriority,
+    },
+    polygonToOptions: () => ({ titleStyle: titleStyle() }),
+});
+
+let worldData = null;
+fetch('../data/polygon.geojson')
+    .then(r => r.json())
+    .then(data => { worldData = data; world.setData(data); world.addTo(map); })
+    .catch(err => console.error('polygon.geojson:', err));
+
+// ── Диагностика: линии подписей как обычные полилинии карты ──────────
+let debugLines = [];
+
+function clearDebug() {
+    for (const pl of debugLines) pl.remove?.();
+    debugLines = [];
+}
+
+function drawDebug() {
+    clearDebug();
+    if (!document.getElementById('dbg').checked) return;
+    const colors = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00897b'];
+    for (const obj of world.getObjects()) {
+        const dbg = obj.getPolygonLabelDebug?.();
+        if (!dbg || !dbg.curves) continue;
+        dbg.curves.forEach((segs, i) => {
+            // Для inside2 кривая — массив точек; для inside — массив сегментов Безье.
+            const pts = Array.isArray(segs) && segs.length && segs[0].p0
+                ? segs.map(s => s.p0).concat([segs[segs.length - 1].p3])
+                : segs;
+            const lonLat = pts.map(p => map.screenToLonLat(p.x, p.y)).filter(Boolean);
+            if (lonLat.length < 2) return;
+            const pl = new KRB.Polyline({
+                positions: lonLat,
+                crs: 'EPSG:4326',
+                color: colors[i % colors.length],
+                width: 3,
+            });
+            pl.addTo(map);
+            debugLines.push(pl);
+        });
+    }
+}
+
+document.getElementById('dbg').addEventListener('change', drawDebug);
+map.on('idle', drawDebug);
+
+document.getElementById('mode').addEventListener('change', (e) => {
+    settings.mode = e.target.value;
+    world.defaultPolygonLabelMode = settings.mode;
+    for (const obj of world.getObjects()) obj.setLabelMode?.(settings.mode);
+});
+
+</script>
+</body>
+</html>

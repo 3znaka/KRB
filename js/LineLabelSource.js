@@ -47,7 +47,7 @@ export class VectorLineLabelSource {
             fontWeight: d.fontWeight || 'normal',
             textShadow: d.textShadow || '',
             textTransform: d.textTransform || '',
-            fontStyle: d.textFontStyle || '',
+            fontStyle: d.fontStyle || d.textFontStyle || '',
             letterSpacing: d.textLetterSpacing || '',
             // NEW:
             webkitTextStroke: this.textStroke || '',

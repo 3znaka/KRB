@@ -10,6 +10,7 @@ import { GeoJSONExporter } from './GeoJSONExporter.js';
 import type { GeoJSONExportOptions } from './GeoJSONExporter.js';
 import type { CrsLike, GeoJSONExportable } from './GeoJSONExportable.js';
 import { Downloader } from './Downloader.js';
+import { resolveTitleStyle } from './PolygonUtils.js';
 import type { DownloadOptions } from './Downloader.js';
 
 export type TitleAlignH = 'left' | 'center' | 'right';
@@ -233,13 +234,26 @@ isVisible(): boolean {
 
     getText(): string { return this._title; }
 
+    /** Капители для этого объекта: true/false переопределяет глобальную настройку, null — глобальная. */
+    _titleCaps: boolean | null = null;
+
+    setTitleCaps(on: boolean | null): this {
+        if (this._titleCaps === on) return this;
+        this._titleCaps = on;
+        this._refreshTextLabel();
+        return this;
+    }
+
+    getTitleCaps(): boolean | null { return this._titleCaps; }
+
     getTextStyle(): Record<string, string | number> {
+        // resolveTitleStyle: алиас textFontStyle → fontStyle (канонический ключ).
         return Object.assign({
             fontFamily: 'sans-serif',
             color: '#333',
             fontSize: '12px',
             textAlign: this._titleAlign,
-        }, this._titleStyle);
+        }, resolveTitleStyle(this._titleStyle) as Record<string, string | number>);
     }
 
     getTextZoomBounds(): { min: number; max: number } {

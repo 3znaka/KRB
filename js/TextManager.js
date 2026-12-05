@@ -101,6 +101,42 @@ export class TextManager {
         if (typeof max === 'number' && max > 0)
             this.maxLabels = max;
     }
+    /**
+     * Капители: все подписи выводятся заглавными буквами. Глобальная настройка;
+     * источник может переопределить её своим getTitleCaps() (true/false).
+     */
+    titleCaps = false;
+    setTitleCaps(on) {
+        if (this.titleCaps === !!on)
+            return;
+        this.titleCaps = !!on;
+        // Текст уже созданных подписей пересчитываем при следующем проходе.
+        for (const lbl of this.labels) {
+            if (lbl.source)
+                this._updateLabelSource(lbl, lbl.source, false);
+        }
+        this._dirty = true;
+    }
+    /** Включены ли капители для источника: override объекта, иначе глобальная настройка. */
+    _capsOn(source) {
+        const caps = source.getTitleCaps ? source.getTitleCaps() : null;
+        return caps == null ? this.titleCaps : !!caps;
+    }
+    /** Текст подписи для вывода: с учётом капителей. Раскладка (inside/inside2) меряет этот же текст. */
+    _displayText(source) {
+        const raw = source.getText ? source.getText() : '';
+        return this._capsOn(source) ? raw.toLocaleUpperCase('ru') : raw;
+    }
+    /**
+     * Стиль подписи для DOM: источниковый getTextStyle() плюс textTransform при капителях.
+     * Текст уже заглавный (_displayText), поэтому CSS-преобразование дублирует его, а не меняет.
+     */
+    _displayStyle(source) {
+        const style = source.getTextStyle ? source.getTextStyle() : {};
+        if (this._capsOn(source))
+            return { ...style, textTransform: 'uppercase' };
+        return style;
+    }
     getDebugStats() {
         let visible = 0, hidden = 0, icons = 0;
         for (const l of this.labels) {
@@ -323,8 +359,8 @@ export class TextManager {
         const icon = (!isCurved && source.getIcon) ? source.getIcon() : null;
         const iconStyle = icon ? this._resolveIconStyle(icon) : null;
         const hasIcon = !!iconStyle;
-        const initialText = source.getText ? source.getText() : '';
-        const initialStyle = source.getTextStyle ? source.getTextStyle() : {};
+        const initialText = this._displayText(source);
+        const initialStyle = this._displayStyle(source);
         const el = document.createElement('div');
         el.className = 'krb-text-label';
         Object.assign(el.style, {
@@ -445,9 +481,9 @@ export class TextManager {
         const el = label.element;
         const newType = newSource.getLabelType ? newSource.getLabelType() : 'point';
         const oldText = label._cachedText;
-        const newText = newSource.getText ? newSource.getText() : '';
+        const newText = this._displayText(newSource);
         const oldStyle = label._cachedStyle;
-        const newStyle = newSource.getTextStyle ? newSource.getTextStyle() : {};
+        const newStyle = this._displayStyle(newSource);
         label.source = newSource;
         label._cachedText = newText;
         label._cachedStyle = { ...newStyle };
@@ -1358,7 +1394,11 @@ export class TextManager {
             const isCurved = isCurvedType(lbl.source.getLabelType());
             if (isCurved && !placeLines) {
                 const zb = lbl.source.getTextZoomBounds();
-                const stillValid = lbl._chosenT != null &&
+                // Прочная раскладка: line-curved держит _chosenT, polygon-curved — _polyLayout/_polyFallback.
+                const hasLayout = lbl._chosenT != null
+                    || lbl._polyLayout != null
+                    || lbl._polyFallback != null;
+                const stillValid = hasLayout &&
                     lbl.source.isVisible() &&
                     zoom >= zb.min && zoom <= zb.max;
                 if (!stillValid) {
@@ -1418,17 +1458,26 @@ export class TextManager {
             return;
         }
         if (layout) {
-            // Буквы выводятся в координатах полигона уже с учётом строк.
+            // Буквы хранятся в мировых координатах и проецируются заново каждый
+            // кадр (как line-curved): при панораме/повороте они остаются на своих
+            // местах в мире. Раскладку пересчитываем только в тихом состоянии.
             const flat = [];
-            for (const line of layout.lines)
-                for (const c of line)
-                    flat.push(c);
-            this._renderLineChars(label, flat);
-            // ВРЕМЕННАЯ ДИАГНОСТИКА: видна ли подпись, и где первая буква.
-            if (flat.length && !globalThis.__plcLogged?.[label.stableId]) {
-                (globalThis.__plcLogged ??= {})[label.stableId] = true;
-                console.log('[polyLabel]', src.getText?.(), { n: flat.length, x0: flat[0].x, y0: flat[0].y, display: label.element.style.display, opacity: label.element.style.opacity, childCount: label.element.children.length });
+            for (const line of layout.lines) {
+                // Экранные точки строки в текущей камере.
+                const pts = line.map((c) => c.worldBase && src._worldCharToScreen ? src._worldCharToScreen(c) : { x: c.x, y: c.y });
+                for (let k = 0; k < line.length; k++) {
+                    const c = line[k];
+                    const s = pts[k];
+                    if (!s)
+                        continue; // буква за камерой/вне кадра — пропускаем
+                    // Угол — касательная в экране по соседям строки (поворот камеры учтён).
+                    const a = pts[Math.max(0, k - 1)] ?? s;
+                    const b = pts[Math.min(line.length - 1, k + 1)] ?? s;
+                    const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+                    flat.push({ char: c.char, x: s.x, y: s.y, w: c.w, angle });
+                }
             }
+            this._renderLineChars(label, flat);
             label.element.style.transform = 'translate3d(0,0,0)';
             this._setLabelVisible(label, true);
             return;

@@ -116,6 +116,7 @@ export class PathFollower extends SpatialObject {
         // Заголовок
         this._title = o.title ?? '';
         this._titleStyle = o.titleStyle ?? {};
+        this._titleCaps = o.titleCaps ?? null;
         this._titleAlign = o.titleAlign ?? 'center';
         this._titleVerticalAlign = o.titleVerticalAlign ?? 'bottom';
         this._userTitleOffset = o.titleOffset ?? null;

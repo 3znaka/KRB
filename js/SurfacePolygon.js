@@ -31,6 +31,7 @@ export class SurfacePolygon extends SpatialObject {
     _projectedRingsCache = null;
     constructor(options) {
         super();
+        this._titleCaps = options.titleCaps ?? null;
         if (!options.rings?.[0] || options.rings[0].length < 3) {
             throw new Error('SurfacePolygon: rings[0] must contain at least 3 points');
         }

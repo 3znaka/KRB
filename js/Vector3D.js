@@ -82,6 +82,7 @@ export class Vector3D extends SpatialObject {
         super();
         if (options.zoomInterpolate)
             this.setZoomInterpolations(options.zoomInterpolate);
+        this._titleCaps = options.titleCaps ?? null;
         this._properties = options.properties ?? {};
         this._userData = options.userData ?? {};
         if (!options.positions || options.positions.length < 2) {

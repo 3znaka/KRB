@@ -215,6 +215,8 @@ export interface IsolineHachureOptions {
 }
 
 export interface IsolineLayerOptions {
+    /** Капители подписей объекта; не задано — глобальная настройка карты. */
+    titleCaps?: boolean;
     /** Растр: { width, height, values, lonAt/latAt не нужны — есть origin/resolution в CRS файла }. */
     grid: {
         width: number;
@@ -301,6 +303,7 @@ export class IsolineLayer extends SpatialObject {
         super();
         if (!options?.grid) throw new Error('IsolineLayer: options.grid required');
         this._grid = options.grid;
+        this._titleCaps = options.titleCaps ?? null;
         this._crsCode = options.crs ?? null;
         this._crs = null;
         this._params = { ...DEFAULTS, ...(options.params ?? {}) };

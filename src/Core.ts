@@ -82,6 +82,8 @@ radius?: number;
      layers?: any[];                     // только тайловые конфиги 
     objectLayers?: MapObjectLayer[];    // явный список объектных слоёв
     graticule?: Graticule | GraticuleOptions | false;  // удобство для сетки
+    /** Капители: все подписи карты выводятся заглавными буквами. По умолчанию false. */
+    titleCaps?: boolean;
 
 dragRuler?: boolean;
     panInertia?: boolean;
@@ -650,6 +652,8 @@ this.controls.update();
         this._dynamicLayers = [];
 
         this.textManager = new TextManager(this);
+        // Капители: глобально для всех подписей карты (по умолчанию выключены).
+        if (options.titleCaps) this.textManager.setTitleCaps(true);
         this.popupManager = new PopupManager(this);
         this.interaction = new InteractionManager(this);
 

@@ -103,6 +103,7 @@ export class Distortion extends SpatialObject {
     constructor(options = {}) {
         super();
         this._opts = { ...options };
+        this._titleCaps = options.titleCaps ?? null;
         this._metric = resolveCharacter(options.character);
         this._opts.kind = options.kind ?? 'heatmap';
     }

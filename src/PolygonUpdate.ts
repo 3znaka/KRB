@@ -75,12 +75,17 @@ function clipPairsToRect(
         for (let i = 0; i < pts.length; i++) {
             const cur = pts[i], prev = pts[(i + pts.length - 1) % pts.length];
             const curIn = inside(cur), prevIn = inside(prev);
-            if (curIn) {
-                if (!prevIn) out.push(lerp(prev, cur, tOf(prev, cur)));
-                out.push(cur);
-            } else if (prevIn) {
-                out.push(lerp(prev, cur, tOf(prev, cur)));
+            if (curIn === prevIn) {
+                if (curIn) out.push(cur);
+                continue;
             }
+            // Ребро пересекает границу: точка пересечения. Защита от вырожденного ребра.
+            let t = tOf(prev, cur);
+            if (!Number.isFinite(t)) t = 0;
+            t = Math.max(0, Math.min(1, t));
+            const x = lerp(prev, cur, t);
+            if (curIn) { out.push(x); out.push(cur); }
+            else out.push(x);
         }
         return out;
     };
@@ -725,17 +730,26 @@ _updateCentroidScreenPos(this: Polygon): void {
         worldY += this._avgNodeHeight;
         worldY += this._minHeight + (this._extruded ? this._height : 0);
 
+        // Точка подписи режима 'point': при спокойной камере она пересчитывается по
+        // видимой части полигона (см. Polygon._updateLabelAnchorIfStable) и хранится
+        // в WGS-84. Тогда подпись/диаграмма остаётся в кадре, даже если центр уехал.
+        const labelLL = (this as any)._labelAnchorLonLat as [number, number] | null;
+
         // ГЛОБУС: центр полигона лежит на ЭЛЛИПСОИДЕ, а `_centroidWorld`
         // хранит плоскую пару (x, z). Берём настоящую мировую точку центра
         // через его lon/lat — иначе подпись висит в плоскости экватора.
         let px = worldX, py = worldY + wgPos.y, pz = worldZ;
         if (map.globe && typeof map.projectSurfacePoint === 'function') {
-            const ll = this._centroidLonLat();
+            const ll = labelLL ?? this._centroidLonLat();
             if (ll) {
                 const v = map.getVec3();
                 const surf = map.projectSurfacePoint(ll, 'EPSG:4326', worldY, v);
                 if (surf) { px = surf.x; py = surf.y; pz = surf.z; }
             }
+        } else if (labelLL && typeof map.project === 'function') {
+            // Плоская карта: найденная точка подписи → плоские мировые (x, z).
+            const xy = map.project(labelLL, 'EPSG:4326');
+            if (xy) { px = xy[0]; pz = xy[1]; py = worldY + wgPos.y; }
         }
 
         // Глобус: центр за горизонтом (обратная сторона) — подпись скрываем так же,
@@ -982,13 +996,19 @@ getVisualCenter(this: Polygon): LonLat | null {
 
             const wx = v.x, wy = v.y, wz = v.z;
             v.project(map.camera);
-            if (!(v.z > -1 && v.z < 1)) continue;
+            if (!(v.z > -1 && v.z < 1)) { (this as any)._dbgDepthOut = ((this as any)._dbgDepthOut | 0) + 1; continue; }
             out.push({
                 x: (v.x * 0.5 + 0.5) * W,
                 y: (-v.y * 0.5 + 0.5) * H,
                 wx, wy, wz,
             });
         }
+        // Диагностика: сколько вершин отсеяно по глубине / по горизонту.
+        (this as any)._dbgRing = {
+            samples: sampleCount, kept: out.length,
+            depthOut: (this as any)._dbgDepthOut | 0,
+        };
+        (this as any)._dbgDepthOut = 0;
         // Клип по экрану (как getScreenPolygonRings): раскладка считает по ВИДИМОЙ части
         // полигона, иначе при полигоне, перекрывающем экран, строки выбираются
         // по его полной высоте и уезжают за пределы кадра.

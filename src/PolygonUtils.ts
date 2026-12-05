@@ -16,7 +16,7 @@ export type AltitudeMode = 'clampToGround' | 'absolute';
 export type FillPatternFit = 'tile' | 'bounds';
 export type FillPatternSource = string | HTMLImageElement | HTMLCanvasElement | null;
 
-export type PolygonLabelMode = 'point' | 'inside' | 'inside2';
+export type PolygonLabelMode = 'point' | 'inside';
 
 /**
  * Стиль подписи. Все поля необязательны; остальные CSS-свойства передаются как есть.
@@ -57,17 +57,17 @@ export interface PolygonInsideLabelOptions {
     smoothing?: number;
     /** Число строк; по умолчанию — число слов в подписи. */
     count?: number;
-    /** Только для 'inside2': максимальный изгиб строки, em. По умолчанию 4. */
+    /** Максимальный изгиб строки, em. По умолчанию 4. */
     bend?: number;
     /**
-     * Только для 'inside2': приоритет длины над равномерностью, 0..1.
+     * Приоритет длины над равномерностью, 0..1.
      * 1 — брать только самые длинные варианты (длина важнее);
      * 0 — любые допустимые варианты, выбирается ближайший к равномерному делению.
      * По умолчанию 0.97.
      */
     lengthPriority?: number;
     /**
-     * Только для 'inside2': минимальный трекинг (межбуквенный интервал), em.
+     * Минимальный трекинг (межбуквенный интервал), em.
      * Линия, где трекинг меньше этого значения (буквы сходятся), отбрасывается.
      * 0 — буквы не накладываются; по умолчанию 0.
      */
@@ -128,7 +128,7 @@ export interface PolygonOptions {
     /**
      * Где рисовать подпись полигона:
      *  - 'point'  — в точке (центроид / visual center), по умолчанию;
-     *  - 'inside' — вдоль линий внутри полигона (картографическая разрядка);
+     *  - 'inside' — строками внутри полигона (по центру или поровну по высоте);
      *    если не помещается — откат на 'point', если и там не помещается — подпись скрыта.
      */
     labelMode?: PolygonLabelMode;

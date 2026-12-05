@@ -48,6 +48,8 @@ export interface MarkerOptions {
     onClick?: (event: MouseEvent, marker: Marker) => void;
     title?: string;
     titleAlign?: TitleAlign;
+    /** Перенос многострочной подписи по пробелам (по умолчанию true). */
+    titleWrap?: boolean;
     titleStyle?: Record<string, string | number>;
     titleCaps?: boolean;
     titleMinZoom?: number;
@@ -181,6 +183,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         this._tooltipText = options.tooltip ?? '';
         this._title = options.title ?? '';
         this._titleAlign = options.titleAlign ?? 'center';
+        this._titleWrap = options.titleWrap ?? true;
         this._titleStyle = options.titleStyle ?? {};
         this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
@@ -504,7 +507,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         }
     }
 
-    private _defaultClickAction(): void {
+    protected _defaultClickAction(): void {
         if (this._map && this._crs) {
             const [lon, lat] = this._crs.toLonLat(this._coord);
             this._map.moveCameraToSlow(lon, lat, 0.3);

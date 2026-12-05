@@ -78,6 +78,8 @@ export interface LabelSource {
     getScreenPosition?(): LabelScreenPoint | null;
     getTitleOffset?(): [number, number] | null;
     getTitleAlign?(): TitleAlignH;
+    /** Перенос точечной подписи по пробелам (по умолчанию true). */
+    getTitleWrap?(): boolean;
     getTitleVerticalAlign?(): TitleAlignV;
     getTitleVariableAnchor?(): VariableAnchor[] | null;
     getLabelPosition?(): IconPosition;
@@ -110,6 +112,11 @@ export interface LabelSource {
 /** Подписи, раскладываемые по кривой (буквы отдельно): line-curved и polygon-curved. */
 function isCurvedType(type: LabelType): boolean {
     return type === 'line-curved' || type === 'polygon-curved';
+}
+
+/** Подпись выводится целым текстом (не по буквам): точка и полигон в режиме point. */
+function isPlainTitle(type: LabelType): boolean {
+    return type === 'point' || type === 'polygon';
 }
 
 export interface Label {
@@ -256,6 +263,8 @@ export class TextManager {
 
     _stableFrameCount = 0;
     _wasStable = false;
+    _prevStable = false;
+    _stableEpoch = 0;
 
     _stableRefPos: any = null;
     _stableRefQ: any = null;
@@ -298,7 +307,7 @@ export class TextManager {
         return caps == null ? this.titleCaps : !!caps;
     }
 
-    /** Текст подписи для вывода: с учётом капителей. Раскладка (inside/inside2) меряет этот же текст. */
+    /** Текст подписи для вывода: с учётом капителей. Раскладка (inside) меряет этот же текст. */
     _displayText(source: any): string {
         const raw: string = source.getText ? source.getText() : '';
         return this._capsOn(source) ? raw.toLocaleUpperCase('ru') : raw;
@@ -603,15 +612,17 @@ _setupIcon(el: HTMLDivElement, iconStyle: any, icon: IconOptions | null): void {
             if (initialText) {
                 const textSpan = document.createElement('span');
                 textSpan.className = 'krb-text';
-                textSpan.style.whiteSpace = type === 'point' ? 'pre-line' : 'nowrap';
-                textSpan.textContent = type === 'point'
-                    ? this._wrapPointText(initialText, el.style.fontSize)
+                textSpan.style.whiteSpace = isPlainTitle(type) ? 'pre-line' : 'nowrap';
+                textSpan.textContent = isPlainTitle(type)
+                    ? this._pointLabelText(source, initialText, el.style.fontSize)
                     : initialText;
                 el.appendChild(textSpan);
             }
-        } else if (type === 'point') {
+        } else if (isPlainTitle(type)) {
             el.style.whiteSpace = 'pre-line';
-            el.textContent = this._wrapPointText(initialText, el.style.fontSize);
+            // Многострочная подпись выравнивается по центру.
+            el.style.textAlign = 'center';
+            el.textContent = this._pointLabelText(source, initialText, el.style.fontSize);
         } else if (!isCurved) {
             el.textContent = initialText;
         }
@@ -749,7 +760,7 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
                     el.appendChild(textSpan);
                 }
                 textSpan.textContent = newType === 'point'
-                    ? this._wrapPointText(newText, el.style.fontSize)
+                    ? this._pointLabelText(newSource, newText, el.style.fontSize)
                     : newText;
             } else if (textSpan) {
                 textSpan.remove();
@@ -758,7 +769,8 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
     } else if (textChanged || (newType === 'point' && fontChanged)) {
         if (newType === 'point') {
             el.style.whiteSpace = 'pre-line';
-            el.textContent = this._wrapPointText(newText, el.style.fontSize);
+            el.style.textAlign = 'center';
+            el.textContent = this._pointLabelText(newSource, newText, el.style.fontSize);
         } else {
             el.textContent = newText;
         }
@@ -828,6 +840,12 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
         if (changed || toRemove.length > 0) this._dirty = true;
     }
 
+    /** Текст точечной подписи с учётом опции переноса (wrap по умолчанию включён). */
+    _pointLabelText(source: any, text: string, fontSize: string | number): string {
+        const wrap = source?.getTitleWrap ? source.getTitleWrap() !== false : true;
+        return wrap ? this._wrapPointText(text, fontSize) : text;
+    }
+
     _wrapPointText(text: string, fontSize: string | number): string {
         if (!text || text.indexOf(' ') === -1) return text;
         const words = text.split(/\s+/).filter(w => w.length > 0);
@@ -838,8 +856,6 @@ _updateLabelSource(label: Label, newSource: LabelSource, refreshIcon = false): v
         const wordWidths = words.map(w => w.length * charWidth);
         const totalSingleLineWidth = wordWidths.reduce((s, w) => s + w, 0) +
             (words.length - 1) * spaceWidth;
-        const maxSingleLineWidth = 160;
-        if (totalSingleLineWidth <= maxSingleLineWidth) return text;
         const lineHeight = fontPx * 1.2;
         let targetLines = Math.max(2, Math.round(Math.sqrt(totalSingleLineWidth / lineHeight)));
         targetLines = Math.min(targetLines, 5);
@@ -1343,6 +1359,10 @@ if (!anchorOverride
 
         const isStable = this._stableFrameCount >= STABLE_FRAMES;
         this._wasStable = isStable;
+        // Эпоха стабильности: растёт на каждом переходе «движется → стабильно».
+        // Позиции подписи/диаграммы полигонов пересчитываются один раз на эпоху.
+        if (isStable && !this._prevStable) this._stableEpoch = (this._stableEpoch ?? 0) + 1;
+        this._prevStable = isStable;
 
         if (isStable && !wasStable) this._dirty = true;
 
@@ -1547,7 +1567,7 @@ _updateVisibility(zoom: number, placeLines: boolean): void {
      * последняя раскладка сохраняется, а не пересчитывается.
      */
     _placePolygonLabels(zoom: number): void {
-        // Препятствия для inside2: экранные прямоугольники уже размещённых точечных
+        // Препятствия для подписей полигонов: экранные прямоугольники уже размещённых
         // и линейных подписей (сетка заполнена в основном цикле _updateVisibility).
         // Подписи полигонов сами в сетку не попадают, поэтому не мешают друг другу
         // через препятствия — они обходят только чужие маркеры и полилинии.

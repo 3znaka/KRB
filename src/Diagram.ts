@@ -405,9 +405,36 @@ export class Diagram extends Marker {
 
     // ── Полигон и Fit ──
     getParentPolygon(): Polygon | null { return this._parentPolygon; }
+
+    /**
+     * Клик по умолчанию: диаграмма может стоять не в исходной точке, поэтому
+     * для диаграммы полигона — fitTo к bounds полигона-владельца, а не к позиции маркера.
+     */
+    protected override _defaultClickAction(): void {
+        const poly = this._parentPolygon;
+        if (poly && this._map) {
+            this._map.fitTo(poly);
+            return;
+        }
+        super._defaultClickAction();
+    }
     setParentPolygon(p: Polygon | null): this {
         this._parentPolygon = p;
         return this;
+    }
+
+    /**
+     * Диаграмма, привязанная к полигону, стоит в точке подписи полигона
+     * (она ищется по видимой части — см. Polygon._updateLabelAnchorIfStable).
+     * Так диаграмма не уезжает за кадр и не расходится с подписью.
+     */
+    override getScreenPosition(): { x: number; y: number } | null {
+        const poly = this._parentPolygon;
+        if (poly && typeof (poly as any).getDiagramScreenPosition === 'function') {
+            // С полигоном позиция только подтверждённая (внутри полигона) — иначе не показываем.
+            return (poly as any).getDiagramScreenPosition() ?? null;
+        }
+        return super.getScreenPosition();
     }
 
     getFitToPolygon(): boolean { return this._fitToPolygon; }
@@ -452,6 +479,22 @@ export class Diagram extends Marker {
                 this._applyHidden();
                 return;
             }
+        }
+        // Диаграмма у полигона стоит в ТОЧКЕ ПОДПИСИ полигона, а не в визуальном
+        // центре: иначе при выносе центра за кадр диаграмма пропадала бы, хотя
+        // видимая часть полигона на экране есть. Проверки видимости по центроиду
+        // (в Marker._update) здесь не применяем.
+        if (this._parentPolygon) {
+            const m = this._map;
+            // Диаграмма — в СВОЕЙ точке (центр видимой части), отдельной от подписи.
+            const pos = (this._parentPolygon as any).getDiagramScreenPosition?.();
+            if (!m || !pos) {
+                this._applyHidden();
+                return;
+            }
+            (this as any)._lastScreenPos = pos;
+            (this as any)._isVisible = true;
+            return;
         }
         super._update(map);
     }

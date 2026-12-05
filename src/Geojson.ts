@@ -149,7 +149,7 @@ export class GeoJSONLayer extends Layer {
     public defaultPolygonMaxZoom = Infinity;
     public defaultPolygonExtruded = false;
     /** Режим подписи полигонов по умолчанию: 'point' | 'inside' (см. PolygonOptions.labelMode). */
-    public defaultPolygonLabelMode: 'point' | 'inside' | 'inside2' = 'point';
+    public defaultPolygonLabelMode: 'point' | 'inside' = 'point';
     public defaultPolygonLabelOptions: Record<string, number> | null = null;
     /** Капители для подписей объектов слоя по умолчанию (null — глобальная настройка карты). */
     public defaultTitleCaps: boolean | null = null;

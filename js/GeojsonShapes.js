@@ -148,6 +148,8 @@ export const ShapesMixin = {
             clusterable: false,
         });
         this.add(d);
+        // Обратная ссылка: подпись полигона смещается от диаграммы (у неё приоритет).
+        polygon.setCartodiagram?.(d);
         this.onEachDiagram?.(feature, d);
     },
     _addCartodiagram3D(feature, props, polygon) {

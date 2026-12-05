@@ -4,7 +4,6 @@ import { THREE } from './js_TP/tpb.js';
 import { SpatialObject } from './SpatialObject.js';
 import { DEFAULT_FILL_PATTERN_SCALE, } from './PolygonUtils.js';
 import { polygonArea, polygonPerimeter } from './Geodesy.js';
-import { buildLabeledCurves, explainLabel } from './PolygonLabelCurves.js';
 import { buildStraightLabels } from './PolygonLabelStraight.js';
 /** Копирует только заданные (не undefined) поля: undefined не должен затирать умолчания. */
 function pickDefined(o) {
@@ -159,17 +158,30 @@ export class Polygon extends SpatialObject {
         this.getPolygonCharLayout();
         return this._polyDebug;
     }
-    /** ДИАГНОСТИКА: почему подпись полигона не выведена (см. explainLabel). */
+    /** ДИАГНОСТИКА: почему подпись полигона не выведена. */
     explainPolygonLabel() {
-        const rings = this.getScreenPolygonRings(96);
-        if (!rings || !rings.length)
+        const pairs = this.getScreenRingPairs(96);
+        if (!pairs || pairs.length < 3)
             return { reason: 'полигон вне кадра или нет экранного контура' };
-        return explainLabel(rings[0], {
-            text: this._displayTitle(),
-            fontSize: this._polyFontSize(),
-            measureText: (ch) => this._polyMeasure(ch, this._polyFontSize()),
-            ...(this._labelOptions ?? {}),
-        });
+        const ring = pairs.map(p => ({ x: p.x, y: p.y }));
+        const fs = this._polyFontSize();
+        let res = { labels: [] };
+        try {
+            res = buildStraightLabels(ring, {
+                text: this._displayTitle(),
+                fontSize: fs,
+                measureText: (ch) => this._polyMeasure(ch, fs),
+                ...(this._labelOptions ?? {}),
+                ...(this._polyObstacles ? { obstacles: this._polyObstacles } : {}),
+            });
+        }
+        catch (err) {
+            return { reason: 'ошибка раскладки', error: String(err) };
+        }
+        if (res.labels && res.labels.length) {
+            return { ok: true, lines: res.labels.length, reason: null };
+        }
+        return { reason: res.failReason ?? 'строка не помещается внутрь полигона' };
     }
     /** Экранная позиция устарела — пересчитать при следующем getScreenPosition(). */
     _screenPosDirty = true;
@@ -225,7 +237,7 @@ export class Polygon extends SpatialObject {
         this._title = options.title ?? '';
         this._titleStyle = options.titleStyle ?? {};
         this._titleCaps = options.titleCaps ?? null;
-        this._labelMode = options.labelMode === 'inside' || options.labelMode === 'inside2' ? options.labelMode : 'point';
+        this._labelMode = options.labelMode === 'inside' ? 'inside' : 'point';
         this._labelOptions = options.labelOptions ? pickDefined(options.labelOptions) : null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;
         this._titleMaxZoom = options.titleMaxZoom ?? Infinity;
@@ -360,7 +372,7 @@ export class Polygon extends SpatialObject {
     getLabelType() {
         return this._labelMode === 'point' ? 'polygon' : 'polygon-curved';
     }
-    /** Текущий режим подписи: 'point' (в точке), 'inside' (кривые) или 'inside2' (прямые). */
+    /** Текущий режим подписи: 'point' (в точке) или 'inside' (внутри полигона). */
     getLabelMode() { return this._labelMode; }
     /** Переключает режим подписи на лету. */
     setLabelMode(mode) {
@@ -368,6 +380,9 @@ export class Polygon extends SpatialObject {
             return this;
         this._labelMode = mode;
         this._polyLabelCache = null;
+        // Точка подписи 'point' считается заново при следующем спокойном кадре.
+        this._labelAnchorLonLat = null;
+        this._labelAnchorSig = null;
         this._reattachLabel();
         return this;
     }
@@ -388,7 +403,7 @@ export class Polygon extends SpatialObject {
      */
     /**
      * Экранные прямоугольники чужих подписей (выставляет TextManager перед раскладкой).
-     * Раскладка inside2 обходит их, чтобы не перекрывать маркеры и линии.
+     * Раскладка inside обходит их, чтобы не перекрывать маркеры и линии.
      */
     _polyObstacles = null;
     setPolygonObstacles(obstacles) {
@@ -450,15 +465,13 @@ export class Polygon extends SpatialObject {
         if (ring && ring.length >= 3) {
             const measure = (ch) => this._polyMeasure(ch, fs);
             let res = { labels: [] };
-            const build = this._labelMode === 'inside2' ? buildStraightLabels : buildLabeledCurves;
             try {
-                res = build(ring, {
+                res = buildStraightLabels(ring, {
                     text: this._displayTitle(),
                     fontSize: fs,
                     measureText: measure,
                     ...(this._labelOptions ?? {}),
-                    ...(this._labelMode === 'inside2' && this._polyObstacles
-                        ? { obstacles: this._polyObstacles } : {}),
+                    ...(this._polyObstacles ? { obstacles: this._polyObstacles } : {}),
                 });
             }
             catch {
@@ -645,15 +658,389 @@ export class Polygon extends SpatialObject {
             map.renderer.domElement.clientWidth, map.renderer.domElement.clientHeight]
             .map(v => Number(v).toFixed(3)).join('|');
     }
+    /**
+     * Диаграмма, привязанная к этому полигону (ставится слоем при создании).
+     * Если она есть, подпись смещается от неё: диаграмма имеет приоритет.
+     */
+    _cartodiagram = null;
+    setCartodiagram(d) {
+        this._cartodiagram = d ?? null;
+        return this;
+    }
+    /**
+     * Смещение подписи от её точки, px. Место подписи выбирает поиск по свободному
+     * пространству (см. _updateLabelAnchorIfStable), а не фиксированный сдвиг от диаграммы —
+     * поэтому здесь только пользовательское смещение.
+     */
+    getTitleOffset() {
+        return this._userTitleOffset ?? [0, 0];
+    }
+    /** Не просим якоря: место подписи уже выбрано поиском. */
+    getTitleVariableAnchor() { return null; }
+    /** Экранная позиция ДИАГРАММЫ полигона (отдельная точка от подписи). */
+    getDiagramScreenPosition() {
+        if (!this._isVisible)
+            return null;
+        if (this._screenPosDirty) {
+            this._updateLabelAnchorIfStable();
+        }
+        return this._projectLonLat(this._diagramAnchorLonLat);
+    }
+    /** WGS-84 → экранные координаты (с проверкой видимости). */
+    _projectLonLat(ll) {
+        const map = this._map;
+        if (!map || !ll)
+            return null;
+        if (map.globe && typeof map.projectSurfacePoint === 'function') {
+            const v = map.getVec3();
+            const surf = map.projectSurfacePoint(ll, 'EPSG:4326', 0, v);
+            if (!surf)
+                return null;
+            if (typeof map.isWorldPointOccluded === 'function' && map.isWorldPointOccluded(surf))
+                return null;
+            const s = map.getVec3().set(surf.x, surf.y, surf.z).project(map.camera);
+            if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1)
+                return null;
+            const c = map.renderer.domElement;
+            return { x: (s.x * 0.5 + 0.5) * c.clientWidth, y: (-s.y * 0.5 + 0.5) * c.clientHeight };
+        }
+        // Плоская карта: lon/lat → мировые (x, z), затем проекция камеры.
+        const xy = typeof map.project === 'function' ? map.project(ll, 'EPSG:4326') : null;
+        if (!xy)
+            return null;
+        const wp = map.worldGroup.position;
+        const h = (this._cachedHeights?.[0] ?? 0) + wp.y;
+        const v = map.getVec3().set(xy[0] + wp.x, h, xy[1] + wp.z);
+        const s = v.project(map.camera);
+        if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1)
+            return null;
+        const c = map.renderer.domElement;
+        return { x: (s.x * 0.5 + 0.5) * c.clientWidth, y: (-s.y * 0.5 + 0.5) * c.clientHeight };
+    }
     getScreenPosition() {
         if (!this._isVisible)
             return null;
         // Ленивый пересчёт: кадр, в котором позицию реально запросили.
         if (this._screenPosDirty) {
+            // В режиме 'point' при спокойной камере точка подписи пересчитывается
+            // по ВИДИМОЙ части полигона: иначе фиксированный центроид уезжает за кадр,
+            // и подпись (или диаграмма) пропадает, хотя полигон виден.
+            if (this._labelMode === 'point')
+                this._updateLabelAnchorIfStable();
             this._updateCentroidScreenPos();
             this._screenPosDirty = false;
         }
         return this._centroidScreenPos;
+    }
+    /**
+     * Точка подписи режима 'point' в WGS-84. Пока камера движется — хранится
+     * последняя найденная (подпись не «прыгает»); в спокойном состоянии
+     * пересчитывается заново по видимой части полигона.
+     */
+    /** Эпоха стабильности, на которой точки уже пересчитаны. */
+    _labelAnchorEpoch = -1;
+    _labelAnchorSig = null;
+    /** Точка подписи (WGS-84), найденная на последней остановке камеры. */
+    _labelAnchorLonLat = null;
+    /** Пересчёт точек подписи и диаграммы — ТОЛЬКО на переходе камеры в спокойное состояние. */
+    _updateLabelAnchorIfStable() {
+        const map = this._map;
+        if (!map)
+            return;
+        // Камера движется — держим последние точки, ничего не пересчитываем.
+        const stats = map.textManager?.getDebugStats?.();
+        if (!stats || !stats.isStable)
+            return;
+        // Уже пересчитали для этой остановки камеры — повторно не считаем.
+        const stillToken = map.textManager?._stableEpoch ?? 0;
+        if (this._labelAnchorEpoch === stillToken)
+            return;
+        this._labelAnchorEpoch = stillToken;
+        const pairs = this.getScreenRingPairs(48) ?? [];
+        const ring = pairs.map(p => ({ x: p.x, y: p.y }));
+        // Оригинальный центроид проверяем ДО проверки контура: он не зависит от видимой
+        // части, и если он в кадре — диаграмма должна встать на него, даже при обрезке.
+        const origLL = this._centroidLonLat();
+        const origScreen = origLL ? this._projectLonLat(origLL) : null;
+        if (origLL && origScreen && ring.length >= 3
+            && this._pointInRing(origScreen.x, origScreen.y, ring)) {
+            this._diagramAnchorLonLat = origLL;
+            this._placeLabelAround(this._screenGrid(ring, 24), pairs, origScreen, map);
+            return;
+        }
+        if (pairs.length < 3)
+            return; // видимой части нет — подпись не считаем
+        // Сетка видимой части — нужна и диаграмме (fallback), и подписи в любом случае.
+        const grid = this._screenGrid(ring, 24);
+        if (grid.length === 0) {
+            this._diagramAnchorLonLat = null;
+            return;
+        }
+        // Приоритет диаграммы: оригинальный центроид (проверен выше), затем закреплённая
+        // точка из прошлого расчёта, затем пересчёт по видимой части.
+        const fixed = this._diagramAnchorLonLat;
+        const fixedScreen = fixed ? this._projectLonLat(fixed) : null;
+        if (fixedScreen && this._pointInRing(fixedScreen.x, fixedScreen.y, ring)) {
+            this._placeLabelAround(grid, pairs, fixedScreen, map);
+            return;
+        }
+        // Пересчёт: самая «глубокая» точка видимой части (максимум удалённости от края).
+        let dia = grid[0];
+        for (const g of grid)
+            if (g.clear > dia.clear)
+                dia = g;
+        const diaCand = this._screenPointToCandidate(pairs, dia);
+        if (!diaCand) {
+            this._diagramAnchorLonLat = null;
+            return;
+        }
+        this._diagramAnchorLonLat = diaCand.ll;
+        this._placeLabelAround(grid, pairs, dia, map);
+    }
+    /**
+     * Подпись: свободная точка внутри видимой части, не пересекающая диаграмму,
+     * с предпочтением середины канваса. Пересчитывается на каждой остановке.
+     */
+    _placeLabelAround(grid, pairs, dia, map) {
+        const fs = this._polyFontSize();
+        const half = Math.hypot(fs * 4, fs * 1.2) / 2;
+        const cw = map?.renderer?.domElement?.clientWidth ?? 0;
+        const ch = map?.renderer?.domElement?.clientHeight ?? 0;
+        const minSep = this._diagramRadius() + half + 4;
+        let lab = null;
+        let labScore = -Infinity;
+        for (const g of grid) {
+            const sep = Math.hypot(g.x - dia.x, g.y - dia.y);
+            if (sep < minSep)
+                continue; // пересекается с диаграммой
+            const clear = g.clear - half; // запас от края с учётом подписи
+            if (clear < 0)
+                continue; // не помещается в контур
+            // Штраф за близость к углам канваса: чем ближе к центру экрана, тем лучше.
+            const nx = cw ? Math.abs(g.x - cw / 2) / (cw / 2) : 0;
+            const ny = ch ? Math.abs(g.y - ch / 2) / (ch / 2) : 0;
+            const centrality = 1 - Math.max(nx, ny);
+            const score = Math.min(clear, sep) + 0.5 * centrality * Math.min(clear, sep);
+            if (score > labScore) {
+                labScore = score;
+                lab = g;
+            }
+        }
+        if (lab) {
+            const labCand = this._screenPointToCandidate(pairs, lab);
+            if (labCand)
+                this._labelAnchorLonLat = labCand.ll;
+        }
+    }
+    /** Точки сетки внутри экранного контура с запасом до его рёбер. */
+    _screenGrid(ring, steps) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of ring) {
+            if (p.x < minX)
+                minX = p.x;
+            if (p.x > maxX)
+                maxX = p.x;
+            if (p.y < minY)
+                minY = p.y;
+            if (p.y > maxY)
+                maxY = p.y;
+        }
+        const out = [];
+        for (let iy = 1; iy < steps; iy++) {
+            const y = minY + (maxY - minY) * iy / steps;
+            for (let ix = 1; ix < steps; ix++) {
+                const x = minX + (maxX - minX) * ix / steps;
+                if (!this._pointInRing(x, y, ring))
+                    continue;
+                out.push({ x, y, clear: this._distToRing(x, y, ring) });
+            }
+        }
+        return out;
+    }
+    /** Радиус диаграммы полигона (px), 0 если диаграммы нет. */
+    _diagramRadius() {
+        const d = this._cartodiagram;
+        return d ? (Number(d.getIconSize?.()?.[1]) || 0) / 2 : 0;
+    }
+    /** Экранная точка → кандидат с WGS-84, либо null, если точка вне полигона в WGS-84. */
+    _screenPointToCandidate(pairs, p) {
+        const ll = this._screenPointToLonLat(pairs, p);
+        if (!ll || !this._lonLatInsidePolygon(ll))
+            return null;
+        return { screen: { x: p.x, y: p.y }, ll };
+    }
+    /**
+     * Точка (lon, lat) внутри исходного полигона в WGS-84.
+     * Использует кольца вершин в градусах (even-odd: дыры учитываются).
+     */
+    _lonLatInsidePolygon(ll) {
+        const rings = this._vertexLonLatRings?.();
+        if (!rings || !rings.length)
+            return false;
+        let inside = false;
+        for (const ring of rings) {
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const xi = ring[i][0], yi = ring[i][1];
+                const xj = ring[j][0], yj = ring[j][1];
+                if ((yi > ll[1]) !== (yj > ll[1])
+                    && ll[0] < (xj - xi) * (ll[1] - yi) / (yj - yi) + xi)
+                    inside = !inside;
+            }
+        }
+        return inside;
+    }
+    /** Кольца полигона в WGS-84 (градусы) — для точного теста «внутри». */
+    _vertexLonLatRings() {
+        const src = this._crs ?? (this._crsCode ? Projections.get(this._crsCode) : Projections.get('EPSG:4326'));
+        if (!src || !this._rings)
+            return null;
+        return this._rings.map((r) => r.map((pt) => {
+            const nn = this._normalizeCoord(pt, src);
+            const ll = nn.lonLat ?? src.toLonLat(nn.coord);
+            return [ll[0], ll[1]];
+        }));
+    }
+    /** Экранная точка (внутри видимой части) → WGS-84 через мировую точку. */
+    _screenPointToLonLat(pairs, s) {
+        const map = this._map;
+        const world = this._screenToWorldOnPlane(s.x, s.y)
+            ?? this._interpolateWorldFromRing(pairs, s.x, s.y);
+        if (!world || !map)
+            return null;
+        const wp = map.worldGroup.position;
+        if (typeof map.surfacePointToLonLat !== 'function')
+            return null;
+        const ll = map.surfacePointToLonLat(new THREE.Vector3(world.x + wp.x, world.y + wp.y, world.z + wp.z));
+        return ll && Number.isFinite(ll[0]) && Number.isFinite(ll[1]) ? ll : null;
+    }
+    /** Внутренняя точка, максимально удалённая от (cx, cy), с запасом от контура под подпись. */
+    _farthestInsidePoint(ring, cx, cy) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of ring) {
+            if (p.x < minX)
+                minX = p.x;
+            if (p.x > maxX)
+                maxX = p.x;
+            if (p.y < minY)
+                minY = p.y;
+            if (p.y > maxY)
+                maxY = p.y;
+        }
+        // Запас от контура: подпись (высота ~ fontSize) не должна выходить за границу.
+        const margin = Math.max(6, Math.min(maxX - minX, maxY - minY) * 0.12);
+        let best = null;
+        let bestD = -Infinity;
+        const STEPS = 24;
+        for (let iy = 1; iy < STEPS; iy++) {
+            const y = minY + (maxY - minY) * iy / STEPS;
+            for (let ix = 1; ix < STEPS; ix++) {
+                const x = minX + (maxX - minX) * ix / STEPS;
+                if (!this._pointInRing(x, y, ring))
+                    continue;
+                // Расстояние до контура: точка должна быть не ближе margin к границе.
+                if (this._distToRing(x, y, ring) < margin)
+                    continue;
+                const d = Math.hypot(x - cx, y - cy);
+                if (d > bestD) {
+                    bestD = d;
+                    best = { x, y };
+                }
+            }
+        }
+        return best;
+    }
+    /** Расстояние от точки до ближайшего ребра кольца. */
+    _distToRing(x, y, ring) {
+        let best = Infinity;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const ax = ring[j].x, ay = ring[j].y, bx = ring[i].x, by = ring[i].y;
+            const dx = bx - ax, dy = by - ay;
+            const len2 = dx * dx + dy * dy;
+            let t = len2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0;
+            t = Math.max(0, Math.min(1, t));
+            const px = ax + t * dx - x, py = ay + t * dy - y;
+            const d = Math.hypot(px, py);
+            if (d < best)
+                best = d;
+        }
+        return best;
+    }
+    /** Ближайшая внутренняя точка к (cx, cy) — для центра диаграммы. */
+    _nearestInsidePointFar(ring, cx, cy, minDist) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of ring) {
+            if (p.x < minX)
+                minX = p.x;
+            if (p.x > maxX)
+                maxX = p.x;
+            if (p.y < minY)
+                minY = p.y;
+            if (p.y > maxY)
+                maxY = p.y;
+        }
+        let best = null;
+        let bestD = Infinity;
+        const STEPS = 16;
+        for (let iy = 1; iy < STEPS; iy++) {
+            const y = minY + (maxY - minY) * iy / STEPS;
+            for (let ix = 1; ix < STEPS; ix++) {
+                const x = minX + (maxX - minX) * ix / STEPS;
+                if (!this._pointInRing(x, y, ring))
+                    continue;
+                const d = Math.hypot(x - cx, y - cy);
+                if (d < minDist)
+                    continue;
+                if (d < bestD) {
+                    bestD = d;
+                    best = { x, y };
+                }
+            }
+        }
+        return best;
+    }
+    /** Точка диаграммы в WGS-84 (отдельная от подписи). */
+    _diagramAnchorLonLat = null;
+    /** Точка внутри кольца (even-odd). */
+    _pointInRing(x, y, ring) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const xi = ring[i].x, yi = ring[i].y;
+            const xj = ring[j].x, yj = ring[j].y;
+            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+                inside = !inside;
+        }
+        return inside;
+    }
+    /** Ближайшая к (cx, cy) внутренняя точка: поиск по сетке внутри bbox контура. */
+    _nearestInsidePoint(ring, cx, cy) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of ring) {
+            if (p.x < minX)
+                minX = p.x;
+            if (p.x > maxX)
+                maxX = p.x;
+            if (p.y < minY)
+                minY = p.y;
+            if (p.y > maxY)
+                maxY = p.y;
+        }
+        let best = null;
+        let bestD = Infinity;
+        const STEPS = 16;
+        for (let iy = 1; iy < STEPS; iy++) {
+            const y = minY + (maxY - minY) * iy / STEPS;
+            for (let ix = 1; ix < STEPS; ix++) {
+                const x = minX + (maxX - minX) * ix / STEPS;
+                if (!this._pointInRing(x, y, ring))
+                    continue;
+                const d = (x - cx) ** 2 + (y - cy) ** 2;
+                if (d < bestD) {
+                    bestD = d;
+                    best = { x, y };
+                }
+            }
+        }
+        return best;
     }
     // =================================================================
     // Batch hooks

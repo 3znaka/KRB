@@ -102,6 +102,7 @@ export class Marker extends SpatialObject {
         this._tooltipText = options.tooltip ?? '';
         this._title = options.title ?? '';
         this._titleAlign = options.titleAlign ?? 'center';
+        this._titleWrap = options.titleWrap ?? true;
         this._titleStyle = options.titleStyle ?? {};
         this._titleCaps = options.titleCaps ?? null;
         this._titleMinZoom = options.titleMinZoom ?? -Infinity;

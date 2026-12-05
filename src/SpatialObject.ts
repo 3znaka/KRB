@@ -62,6 +62,7 @@ export abstract class SpatialObject {
     protected _titleMinZoom: number = -Infinity;
     protected _titleMaxZoom: number = Infinity;
     protected _titleAlign: TitleAlignH = 'center';
+    protected _titleWrap: boolean = true;
     protected _userTitleOffset: [number, number] | null = null;
     protected _titleOffset: [number, number] = [0, 0];
     protected _titleAllowOverflow: boolean = false;
@@ -266,6 +267,8 @@ isVisible(): boolean {
     }
 
     getTitleAlign(): TitleAlignH { return this._titleAlign; }
+    /** Перенос многострочной подписи по пробелам (по умолчанию true). */
+    getTitleWrap(): boolean { return this._titleWrap; }
     getTitleOffset(): [number, number] { return this._titleOffset; }
     getTitleVerticalAlign(): TitleAlignV { return 'center'; }
     getAllowOverflow(): boolean { return this._titleAllowOverflow; }

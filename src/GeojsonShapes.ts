@@ -164,6 +164,8 @@ export const ShapesMixin = {
             clusterable: false,
         });
         this.add(d);
+        // Обратная ссылка: подпись полигона смещается от диаграммы (у неё приоритет).
+        (polygon as any).setCartodiagram?.(d);
         this.onEachDiagram?.(feature, d);
     },
 

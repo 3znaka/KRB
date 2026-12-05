@@ -38,6 +38,7 @@ export class SpatialObject {
     _titleMinZoom = -Infinity;
     _titleMaxZoom = Infinity;
     _titleAlign = 'center';
+    _titleWrap = true;
     _userTitleOffset = null;
     _titleOffset = [0, 0];
     _titleAllowOverflow = false;
@@ -203,6 +204,8 @@ export class SpatialObject {
         return { min: this._titleMinZoom, max: this._titleMaxZoom };
     }
     getTitleAlign() { return this._titleAlign; }
+    /** Перенос многострочной подписи по пробелам (по умолчанию true). */
+    getTitleWrap() { return this._titleWrap; }
     getTitleOffset() { return this._titleOffset; }
     getTitleVerticalAlign() { return 'center'; }
     getAllowOverflow() { return this._titleAllowOverflow; }

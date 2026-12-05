@@ -332,9 +332,34 @@ export class Diagram extends Marker {
     }
     // ── Полигон и Fit ──
     getParentPolygon() { return this._parentPolygon; }
+    /**
+     * Клик по умолчанию: диаграмма может стоять не в исходной точке, поэтому
+     * для диаграммы полигона — fitTo к bounds полигона-владельца, а не к позиции маркера.
+     */
+    _defaultClickAction() {
+        const poly = this._parentPolygon;
+        if (poly && this._map) {
+            this._map.fitTo(poly);
+            return;
+        }
+        super._defaultClickAction();
+    }
     setParentPolygon(p) {
         this._parentPolygon = p;
         return this;
+    }
+    /**
+     * Диаграмма, привязанная к полигону, стоит в точке подписи полигона
+     * (она ищется по видимой части — см. Polygon._updateLabelAnchorIfStable).
+     * Так диаграмма не уезжает за кадр и не расходится с подписью.
+     */
+    getScreenPosition() {
+        const poly = this._parentPolygon;
+        if (poly && typeof poly.getDiagramScreenPosition === 'function') {
+            // С полигоном позиция только подтверждённая (внутри полигона) — иначе не показываем.
+            return poly.getDiagramScreenPosition() ?? null;
+        }
+        return super.getScreenPosition();
     }
     getFitToPolygon() { return this._fitToPolygon; }
     setFitToPolygon(f) {
@@ -372,6 +397,22 @@ export class Diagram extends Marker {
                 this._applyHidden();
                 return;
             }
+        }
+        // Диаграмма у полигона стоит в ТОЧКЕ ПОДПИСИ полигона, а не в визуальном
+        // центре: иначе при выносе центра за кадр диаграмма пропадала бы, хотя
+        // видимая часть полигона на экране есть. Проверки видимости по центроиду
+        // (в Marker._update) здесь не применяем.
+        if (this._parentPolygon) {
+            const m = this._map;
+            // Диаграмма — в СВОЕЙ точке (центр видимой части), отдельной от подписи.
+            const pos = this._parentPolygon.getDiagramScreenPosition?.();
+            if (!m || !pos) {
+                this._applyHidden();
+                return;
+            }
+            this._lastScreenPos = pos;
+            this._isVisible = true;
+            return;
         }
         super._update(map);
     }

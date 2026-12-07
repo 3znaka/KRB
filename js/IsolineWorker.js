@@ -207,13 +207,18 @@ export function buildWorkerSource() {
         metersToDegrees, cumulativeLengths, turnAngles, hachureDirection,
         pointAt, hachureDistances, sampleField, buildHachures, gradient, isInwardRing,
     ].map((f) => f.toString()).join('\n');
+    // Имя вызываемой функции в воркере берём из самой строки объявления, а не из
+    // литерала 'runIsolineJob': минификатор переименовывает функцию (runIsolineJob → P),
+    // а текст внутри шаблона остаётся прежним → ReferenceError в воркере.
+    // Поэтому в воркер кладём явный алиас с фиксированным именем.
     return `
 ${fns}
 ${runIsolineJob.toString()}
 ${emptyResult.toString()}
 ${downsample.toString()}
+const __runIsolineJob = ${runIsolineJob.name};
 self.onmessage = (e) => {
-    const res = runIsolineJob(e.data);
+    const res = __runIsolineJob(e.data);
     const transfer = [res.lineCoords.buffer, res.lineOffsets.buffer,
                       res.lineMeta.buffer, res.hachCoords.buffer];
     self.postMessage(res, transfer);

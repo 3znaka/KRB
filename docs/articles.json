@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "library": {
-    "cssUrl": "https://cdn.mapengine.ru/min/KRB.css",
-    "jsUrl": "https://cdn.mapengine.ru/min/js/KRB.js"
+    "cssUrl": "https://cdn.mapengine.ru/KRB/KRB.css",
+    "jsUrl": "https://cdn.mapengine.ru/KRB/js/KRB.js"
   },
   "data": {
     "basePath": "https://cdn.mapengine.ru/KRB/data/",

@@ -4,8 +4,12 @@
     <Summary>Круговая диаграмма состава величины внутри каждой территории.</Summary>
 
     <Example>
-        <Html><![CDATA[<div id="map"></div>
-<div id="legend" style="position:absolute;right:12px;bottom:12px;z-index:10;background:#fff;padding:8px;border-radius:6px;"></div>]]></Html>
+        <Html><![CDATA[<style>
+#map{position:absolute;inset:0;overflow:hidden}
+#legend{position:absolute;top:12px;right:12px;z-index:9999;background:#fff;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25);font:12px sans-serif}
+</style>
+<div id="map"></div>
+<div id="legend"></div>]]></Html>
         <Script><![CDATA[
 const map = new KRB.Map({
     target: 'map',

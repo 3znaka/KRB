@@ -4,7 +4,8 @@
     <Summary>Точка с иконкой, подписью и подсказкой на карте.</Summary>
 
     <Example>
-        <Html><![CDATA[<div id="map"></div>]]></Html>
+        <Html><![CDATA[<style>#map{position:absolute;inset:0;overflow:hidden}</style>
+<div id="map"></div>]]></Html>
         <Script><![CDATA[
 const map = new KRB.Map({
     target: 'map',

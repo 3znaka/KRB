@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Article id="marker">
+    <Title>Marker — точечный маркер</Title>
+    <Summary>Точка с подписью и подсказкой на карте.</Summary>
+
+    <Example>
+        <Html><![CDATA[<div id="map"></div>]]></Html>
+        <Script><![CDATA[
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10 })
+});
+
+const marker = new KRB.Marker({
+    position: [37.6178, 55.7558],
+    //crs: 'EPSG:4326',
+    size: [24, 24],
+    //anchor: [0.5, 1.0],
+    rotate: 0,
+    minZoom: 0,
+    maxZoom: 19,
+    altitudeMode: 'ground',
+    altitude: 0,
+    tooltip: 'Красная площадь',
+    //iconUrl: 'https://example.com/pin.png',
+    //onHover: (hovered) => console.log('hover:', hovered),
+    //onClick: (event, marker) => console.log('click:', marker.getText()),
+    title: 'Москва',
+    titleAlign: 'center',
+    titleWrap: true,
+    titleStyle: { color: '#333', fontSize: '12px' },
+    //titleCaps: false,
+    titleMinZoom: 10,
+    titleMaxZoom: 18,
+    //titleOffset: [0, -12],
+    clusterable: true,
+    titleAllowOverflow: false,
+    titlePriority: 0,
+    iconPriority: 1,
+    properties: { id: 'moscow-center' },
+    userData: { category: 'landmark' },
+    //zoomInterpolate: { rotate: [[10, 0], [18, 90]] }
+});
+
+marker.addTo(map);
+
+//marker.setLonLat([37.63, 55.75]);
+//marker.setNodeHeight(50);
+//marker.setIconUrl('https://example.com/other.png');
+//marker.setIconUrl(null);
+//marker.setSize([32, 32]);
+//marker.setRotate(45);
+//marker.setAnchor([0.5, 0.5]);
+//marker.setAltitudeMode('clampToGround');
+//marker.setAltitude(100);
+//marker.setTitle('Новая подпись');
+//marker.setTitleCaps(true);
+//marker.setTooltip('<b>Другая подсказка</b>');
+//marker.setOnClick((event, m) => console.log('клик'));
+//marker.setOnHover((hovered) => console.log('наведение:', hovered));
+//marker.setZoomBounds(10, 18);
+//marker.setVisible(false);
+//marker.setProperties({ id: 'moscow-2', kind: 'city' });
+//marker.setUserData({ tag: 'capital' });
+//marker.setZoomInterpolations({ rotate: [[10, 0], [18, 90]] });
+//marker.setPriority(2);
+
+//console.log(marker.getLonLat());
+//console.log(marker.getPosition());
+//console.log(marker.getCRS());
+//console.log(marker.getNodeHeight());
+//console.log(marker.getIconSize());
+//console.log(marker.getRotate());
+//console.log(marker.getAnchor());
+//console.log(marker.getAltitude());
+//console.log(marker.getAltitudeMode());
+//console.log(marker.getText());
+//console.log(marker.getTooltip());
+//console.log(marker.getZoomBounds());
+//console.log(marker.isVisible());
+//console.log(marker.getProperties());
+//console.log(marker.getUserData());
+//console.log(marker.getZoomInterpolations());
+        ]]></Script>
+    </Example>
+
+    <Options>
+        <Option name="position" type="[number, number] | [number, number, number]" required="true"
+                default="—" description="Позиция: [lon, lat] или [lon, lat, высота узла]." />
+        <Option name="crs" type="string" default="—"
+                description="Система координат входной позиции. Не задана — WGS84." />
+        <Option name="size" type="[number, number]" default="[16, 16]"
+                description="Размер иконки в пикселях [ширина, высота]." />
+        <Option name="anchor" type="[number, number]" default="[0.5, 1.0]"
+                description="Точка иконки в долях её размера, которая прижимается к позиции." />
+        <Option name="rotate" type="number" default="0"
+                description="Поворот иконки в градусах по часовой стрелке." />
+        <Option name="minZoom" type="number" default="-Infinity"
+                description="Минимальный зум, при котором маркер виден." />
+        <Option name="maxZoom" type="number" default="Infinity"
+                description="Максимальный зум, при котором маркер виден." />
+        <Option name="altitudeMode" type="'ground' | 'clampToGround' | 'absolute'" default="'ground'"
+                description="Режим интерпретации высоты." />
+        <Option name="altitude" type="number" default="0"
+                description="Базовое смещение по вертикали в метрах." />
+        <Option name="tooltip" type="string" default="''"
+                description="HTML-текст подсказки." />
+        <Option name="iconUrl" type="string | null" default="встроенная иконка"
+                description="URL иконки. null — скрыть иконку." />
+        <Option name="onHover" type="(hovered: boolean) => void" default="null"
+                description="Обработчик наведения." />
+        <Option name="onClick" type="(event: MouseEvent, marker: Marker) => void" default="null"
+                description="Обработчик клика." />
+        <Option name="title" type="string" default="''"
+                description="Текст подписи." />
+        <Option name="titleAlign" type="'left' | 'center' | 'right'" default="'center'"
+                description="Выравнивание подписи относительно маркера." />
+        <Option name="titleWrap" type="boolean" default="true"
+                description="Перенос многострочной подписи по пробелам." />
+        <Option name="titleStyle" type="Record&lt;string, string | number&gt;" default="{}"
+                description="CSS-стили подписи." />
+        <Option name="titleCaps" type="boolean | null" default="null"
+                description="Подпись заглавными буквами. null — глобальная настройка карты." />
+        <Option name="titleMinZoom" type="number" default="-Infinity"
+                description="Минимальный зум видимости подписи." />
+        <Option name="titleMaxZoom" type="number" default="Infinity"
+                description="Максимальный зум видимости подписи." />
+        <Option name="titleOffset" type="[number, number] | null" default="null"
+                description="Смещение подписи в пикселях [dx, dy]." />
+        <Option name="clusterable" type="boolean" default="true"
+                description="Участвует ли маркер в кластеризации слоя." />
+        <Option name="titleAllowOverflow" type="boolean" default="false"
+                description="Разрешить подписи выходить за границы карты." />
+        <Option name="titlePriority" type="number" default="0"
+                description="Приоритет подписи при конкуренции за место." />
+        <Option name="iconPriority" type="number | null" default="null"
+                description="Приоритет иконки. null — наследуется от titlePriority." />
+        <Option name="properties" type="Record&lt;string, any&gt;" default="{}"
+                description="Бизнес-данные объекта, попадают в GeoJSON при экспорте." />
+        <Option name="userData" type="Record&lt;string, any&gt;" default="{}"
+                description="Пользовательские данные, в рендер и экспорт не участвуют." />
+        <Option name="zoomInterpolate" type="ZoomInterpolation | null" default="null"
+                description="Интерполяция свойств по зуму: { свойство: [[zoom, value], …] }." />
+    </Options>
+
+    <Setters>
+        <Setter name="setLonLat" returns="Marker" description="Устанавливает позицию [lon, lat]." />
+        <Setter name="setNodeHeight" returns="Marker" description="Устанавливает аддитивную высоту узла." />
+        <Setter name="setIconUrl" returns="Marker" description="Меняет иконку; null — скрыть." />
+        <Setter name="setSize" returns="Marker" description="Меняет размер иконки в пикселях." />
+        <Setter name="setRotate" returns="Marker" description="Меняет поворот иконки в градусах." />
+        <Setter name="setAnchor" returns="Marker" description="Меняет точку привязки иконки." />
+        <Setter name="setAltitudeMode" returns="Marker" description="Меняет режим высоты." />
+        <Setter name="setAltitude" returns="Marker" description="Меняет базовую высоту в метрах." />
+        <Setter name="setTitle" returns="Marker" description="Меняет подпись." />
+        <Setter name="setTitleCaps" returns="Marker" description="Включает или выключает заглавные буквы подписи." />
+        <Setter name="setTooltip" returns="Marker" description="Меняет HTML-подсказку." />
+        <Setter name="setOnClick" returns="Marker" description="Задаёт обработчик клика." />
+        <Setter name="setOnHover" returns="Marker" description="Задаёт обработчик наведения." />
+        <Setter name="setZoomBounds" returns="Marker" description="Задаёт диапазон зума видимости." />
+        <Setter name="setVisible" returns="Marker" description="Показывает или скрывает маркер." />
+        <Setter name="setProperties" returns="Marker" description="Заменяет бизнес-данные объекта." />
+        <Setter name="setUserData" returns="Marker" description="Заменяет пользовательские данные." />
+        <Setter name="setZoomInterpolations" returns="Marker" description="Задаёт интерполяцию свойств по зуму." />
+        <Setter name="setPriority" returns="Marker" description="Задаёт приоритет иконки." />
+    </Setters>
+
+    <Getters>
+        <Getter name="getLonLat" returns="[number, number] | null" description="Позиция [lon, lat]." />
+        <Getter name="getPosition" returns="[number, number]" description="Плоские координаты в СК маркера." />
+        <Getter name="getCRS" returns="string | null" description="Код СК маркера." />
+        <Getter name="getNodeHeight" returns="number" description="Аддитивная высота узла." />
+        <Getter name="getIconSize" returns="[number, number]" description="Размер иконки." />
+        <Getter name="getRotate" returns="number" description="Поворот иконки." />
+        <Getter name="getAnchor" returns="[number, number]" description="Точка привязки иконки." />
+        <Getter name="getAltitude" returns="number" description="Базовая высота." />
+        <Getter name="getAltitudeMode" returns="string" description="Режим высоты." />
+        <Getter name="getText" returns="string" description="Текст подписи." />
+        <Getter name="getTooltip" returns="string" description="HTML-подсказка." />
+        <Getter name="getZoomBounds" returns="{ min: number, max: number }" description="Диапазон зума видимости." />
+        <Getter name="isVisible" returns="boolean" description="Виден ли маркер сейчас." />
+        <Getter name="getProperties" returns="Record&lt;string, any&gt;" description="Бизнес-данные объекта." />
+        <Getter name="getUserData" returns="Record&lt;string, any&gt;" description="Пользовательские данные." />
+        <Getter name="getZoomInterpolations" returns="ZoomInterpolation | null" description="Интерполяция по зуму." />
+    </Getters>
+</Article>

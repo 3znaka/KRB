@@ -1,0 +1,507 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ModuleDocumentation name="KRB.Marker" version="1.0">
+    <Metadata>
+        <Name>KRB.Marker</Name>
+        <Description>Точечный маркер на карте: иконка (рендерится через TextManager), опциональная подпись, tooltip, интерактив и высота. Наследует SpatialObject, поэтому все базовые методы (addTo, setVisible, setTitle, setAltitude и др.) доступны напрямую.</Description>
+    </Metadata>
+
+    <Example>
+        <Style><![CDATA[]]></Style>
+        <Html><![CDATA[
+            <div id="map"></div>
+        ]]></Html>
+        <Script><![CDATA[
+const marker = new KRB.Marker({
+    position: [37.6178, 55.7558],
+//  crs: 'EPSG:4326',
+//  iconSize: [24, 24],
+//  anchor: [0.5, 1.0],
+//  rotation: 0,
+//  minZoom: 0,
+//  maxZoom: 19,
+//  altitudeMode: 'ground',
+//  altitude: 0,
+//  tooltip: 'Красная площадь',
+//  iconUrl: 'https://example.com/pin.png',
+//  onHover: (hovered) => console.log('hover:', hovered),
+//  onClick: (event, marker) => console.log('click:', marker),
+//  title: 'Москва',
+//  titleAlign: 'center',
+//  titleStyle: { color: '#333', fontSize: '12px' },
+//  titleMinZoom: 10,
+//  titleMaxZoom: 18,
+//  titleOffset: [0, -12],
+//  clusterable: true,
+//  titleAllowOverflow: false,
+//  titlePriority: 0,
+//  iconPriority: 1,
+//  properties: { id: 'moscow-center' },
+//  userData: { category: 'landmark' },
+//  zoomInterpolate: null
+});
+
+const map = new KRB.Map({
+    target: 'map',
+    view: new KRB.View({
+        centerLonLat: [37.6178, 55.7558],
+        zoom: 12,
+        maxZoom: 19
+    })
+});
+
+marker.addTo(map);
+
+// ── Позиция и СК ──
+// marker.setLonLat([37.63, 55.75]);             // [lon, lat] или [lon, lat, высота узла]
+// const lonLat = marker.getLonLat();            // [37.6178, 55.7558] или null
+// const xy = marker.getPosition();              // [x, y] в СК маркера (без высоты)
+// const crsCode = marker.getCRS();              // 'EPSG:4326' или null
+// const center = marker.getCenter();            // синоним getLonLat()
+// marker.setNodeHeight(50);                     // аддитивная высота (3-я координата)
+// const nodeHeight = marker.getNodeHeight();
+// const bounds = marker.getBounds('EPSG:4326'); // [[x, y], [x, y]] в заданной СК или null
+
+// ── Иконка ──
+// marker.setIconUrl('https://example.com/other.png'); // null — скрыть иконку
+// marker.setIconSize([32, 32]);
+// const iconSize = marker.getIconSize();        // [32, 32]
+// marker.setAnchor([0.5, 0.5]);                 // точка иконки, прижимаемая к позиции
+// const anchor = marker.getAnchor();
+// marker.setRotation(45);                       // поворот иконки в градусах
+// const rotation = marker.getRotation();
+// marker.setIconPriority(2);
+// const iconPriority = marker.getIconPriority();
+
+// ── Высота и режим высоты ──
+// marker.setAltitudeMode('clampToGround');      // 'ground' | 'clampToGround' | 'absolute'
+// const altitudeMode = marker.getAltitudeMode();
+// marker.setAltitude(100);                      // унаследовано от SpatialObject
+// const altitude = marker.getAltitude();
+
+// ── Кластеризация ──
+// const clusterable = marker.getClusterable();  // участвует ли в кластеризации слоя
+
+// ── Базовые методы SpatialObject ──
+// marker.setVisible(false);
+// marker.setVisible(true);
+// const visible = marker.isVisible();
+// marker.setTitle('Москва');
+// const title = marker.getText();
+// marker.setTooltip('<b>Красная площадь</b>');
+// const tooltip = marker.getTooltip();
+// marker.setOnClick((event, m) => console.log('clicked:', m));
+// marker.setOnHover((hovered) => console.log('hovered:', hovered));
+// marker.setZoomBounds(10, 18);
+// const zoomBounds = marker.getZoomBounds();    // { min: 10, max: 18 }
+// marker.setProperties({ id: 'moscow-2', kind: 'city' });
+// const properties = marker.getProperties();
+// marker.setUserData({ tag: 'capital' });
+// const userData = marker.getUserData();
+// marker.setZoomInterpolations({ rotation: [[10, 0], [18, 90]] });
+// const interp = marker.getZoomInterpolations();
+// const screenPos = marker.getScreenPosition(); // { x, y } или null, пока не отрисован
+// const layer = marker.getLayer();
+// const popupAnchor = marker.getPopupAnchor();
+// await marker.download({ format: 'geojson' });
+        ]]></Script>
+    </Example>
+
+    <Options>
+        <Option name="position" type="[number, number] | [number, number, number]" required="true">
+            <Description><![CDATA[Позиция маркера: [x, y] или [x, y, высота узла] в системе координат crs. Если crs не указана — координаты трактуются в СК карты (map.inputCRS). Третья координата аддитивно складывается с опцией altitude (по аналогии с высотой узла Polyline/Polygon). Если crs — ECEF-система, поддерживается вход [X, Y, Z] в геоцентрических метрах из коробки. Обязательная опция: маркер без позиции выбрасывает исключение.]]></Description>
+        </Option>
+
+        <Option name="crs" type="string" default="null">
+            <Description><![CDATA[Идентификатор системы координат входной позиции (например, 'EPSG:4326'). Если не указан, позиция трактуется в СК карты. При подключении к карте маркер автоматически приводит координаты к СК карты.]]></Description>
+        </Option>
+
+        <Option name="iconSize" type="[number, number]" default="[16, 16]">
+            <Description><![CDATA[Размер иконки в пикселях [ширина, высота].]]></Description>
+        </Option>
+
+        <Option name="anchor" type="[number, number]" default="[0.5, 1.0]">
+            <Description><![CDATA[Точка иконки (в нормализованных долях 0–1 от её размера), которая прижимается к географической позиции. По умолчанию — нижний центр (острие пина).]]></Description>
+        </Option>
+
+        <Option name="rotation" type="number" default="0">
+            <Description><![CDATA[Поворот иконки в градусах (по часовой стрелке).]]></Description>
+        </Option>
+
+        <Option name="minZoom" type="number" default="-Infinity">
+            <Description><![CDATA[Минимальный зум карты, при котором маркер отображается.]]></Description>
+        </Option>
+
+        <Option name="maxZoom" type="number" default="Infinity">
+            <Description><![CDATA[Максимальный зум карты, при котором маркер отображается.]]></Description>
+        </Option>
+
+        <Option name="altitudeMode" type="'ground' | 'clampToGround' | 'absolute'" default="'ground'">
+            <Description><![CDATA[Режим интерпретации высоты. 'ground' — плоскость на уровне altitude (без привязки к рельефу); 'clampToGround' — высота берется с рельефа + altitude; 'absolute' — абсолютная высота Y = altitude.]]></Description>
+        </Option>
+
+        <Option name="altitude" type="number" default="0">
+            <Description><![CDATA[Базовое смещение по вертикали в мировых метрах. Семантика зависит от altitudeMode. Складывается с высотой узла (третья координата position или setNodeHeight).]]></Description>
+        </Option>
+
+        <Option name="tooltip" type="string" default="">
+            <Description><![CDATA[HTML-текст всплывающей подсказки. На десктопе показывается при наведении, на мобильных — по клику (если не задан собственный onClick).]]></Description>
+        </Option>
+
+        <Option name="iconUrl" type="string | null" default="встроенная иконка (marker.png)">
+            <Description><![CDATA[URL изображения иконки. Значение null полностью скрывает иконку — маркер рендерится только подписью.]]></Description>
+        </Option>
+
+        <Option name="onHover" type="function | null" default="null">
+            <Description><![CDATA[Колбэк наведения: (hovered: boolean) => void. Если задан, собственный показ tooltip по наведению отключается (show/hide попапа остается на вызывающей стороне).]]></Description>
+        </Option>
+
+        <Option name="onClick" type="function | null" default="null">
+            <Description><![CDATA[Колбэк клика: (event: MouseEvent, marker: Marker) => void. Если не задан, выполняется действие по умолчанию: плавный перенос камеры к маркеру (moveCameraToSlow) и, на мобильных, показ tooltip.]]></Description>
+        </Option>
+
+        <Option name="title" type="string" default="">
+            <Description><![CDATA[Текст подписи маркера, отображаемой рядом с иконкой через TextManager.]]></Description>
+        </Option>
+
+        <Option name="titleAlign" type="'left' | 'center' | 'right'" default="'center'">
+            <Description><![CDATA[Горизонтальное выравнивание подписи относительно маркера.]]></Description>
+        </Option>
+
+        <Option name="titleStyle" type="Record&lt;string, string | number&gt;" default="{}">
+            <Description><![CDATA[CSS-стили подписи (fontFamily, color, fontSize и т.п.), накладываемые поверх значений по умолчанию.]]></Description>
+        </Option>
+
+        <Option name="titleMinZoom" type="number" default="-Infinity">
+            <Description><![CDATA[Минимальный зум, при котором видна подпись (иконка при этом остается).]]></Description>
+        </Option>
+
+        <Option name="titleMaxZoom" type="number" default="Infinity">
+            <Description><![CDATA[Максимальный зум, при котором видна подпись.]]></Description>
+        </Option>
+
+        <Option name="titleOffset" type="[number, number] | null" default="null">
+            <Description><![CDATA[Ручное смещение подписи в пикселях [dx, dy] относительно точки якоря. Если null — используется смещение по умолчанию маркера ([0, 0]).]]></Description>
+        </Option>
+
+        <Option name="clusterable" type="boolean" default="true">
+            <Description><![CDATA[Участвует ли маркер в кластеризации, если на слое включен режим кластеров.]]></Description>
+        </Option>
+
+        <Option name="titleAllowOverflow" type="boolean" default="false">
+            <Description><![CDATA[Разрешить ли подписи выходить за границы контейнера карты (не скрывать при переполнении).]]></Description>
+        </Option>
+
+        <Option name="titlePriority" type="number" default="0">
+            <Description><![CDATA[Приоритет подписи при конкуренции за место на экране (больше — важнее). Также используется как приоритет иконки, если iconPriority не задан.]]></Description>
+        </Option>
+
+        <Option name="iconPriority" type="number | null" default="null">
+            <Description><![CDATA[Приоритет иконки при конкуренции за место на экране. Если null, наследуется от titlePriority. Итоговый приоритет маркера — iconPriority + 1000.]]></Description>
+        </Option>
+
+        <Option name="properties" type="Record&lt;string, any&gt;" default="{}">
+            <Description><![CDATA[Бизнес-данные объекта (id, type и т.п.), выгружаются в GeoJSON при download(). Если id не указан, генерируется автоматически ('marker-N').]]></Description>
+        </Option>
+
+        <Option name="userData" type="Record&lt;string, any&gt;" default="{}">
+            <Description><![CDATA[Пользовательские прикладные данные. Не участвуют в рендере и в GeoJSON-экспорте.]]></Description>
+        </Option>
+
+        <Option name="zoomInterpolate" type="ZoomInterpolation | null" default="null">
+            <Description><![CDATA[Интерполяция числовых свойств по зуму: { свойство: [[zoom, value], …] }. Значения применяются через соответствующий сеттер (например, rotation → setRotation). За пределами массива значений — константа крайних точек.]]></Description>
+        </Option>
+    </Options>
+
+    <Methods>
+        <Method name="setLonLat" returns="Marker">
+            <Description><![CDATA[Устанавливает позицию маркера по географическим координатам. Принимает [lon, lat] (текущая высота узла сохраняется) или [lon, lat, высота узла] (высота узла обновляется). Координаты конвертируются в СК маркера.]]></Description>
+            <Parameters>
+                <Parameter name="lonLat" type="MarkerPosition"><![CDATA[Новая позиция: [lon, lat] или [lon, lat, высота узла].]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getLonLat" returns="LonLat | null">
+            <Description><![CDATA[Возвращает текущую позицию как [lon, lat]. Если внутренние координаты еще не разрешены (маркер не подключен к карте и СК не задана), возвращает null.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getPosition" returns="CoordXY">
+            <Description><![CDATA[Возвращает плоские координаты [x, y] в СК маркера (без высоты).]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getCRS" returns="string | null">
+            <Description><![CDATA[Возвращает код СК маркера, заданный при создании, или null, если используется СК карты.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getCenter" returns="LonLat | null">
+            <Description><![CDATA[Возвращает центр объекта как [lon, lat]. Для маркера — синоним getLonLat().]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setNodeHeight" returns="Marker">
+            <Description><![CDATA[Устанавливает аддитивную высоту узла в мировых метрах (третья координата позиции). Складывается с altitude в зависимости от altitudeMode. Неконечные значения игнорируются.]]></Description>
+            <Parameters>
+                <Parameter name="height" type="number"><![CDATA[Высота узла в мировых метрах.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getNodeHeight" returns="number">
+            <Description><![CDATA[Возвращает текущую аддитивную высоту узла.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setIconUrl" returns="Marker">
+            <Description><![CDATA[Меняет URL иконки. При переходе между null и не-null подпись пересоздается целиком, иначе — обновляется на месте.]]></Description>
+            <Parameters>
+                <Parameter name="url" type="string | null"><![CDATA[URL изображения иконки или null, чтобы скрыть иконку.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="setIconSize" returns="Marker">
+            <Description><![CDATA[Меняет размер иконки в пикселях. Некорректный вход (null, длина != 2) игнорируется.]]></Description>
+            <Parameters>
+                <Parameter name="size" type="IconSize"><![CDATA[Новый размер [ширина, высота] в пикселях.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getIconSize" returns="IconSize">
+            <Description><![CDATA[Возвращает текущий размер иконки [ширина, высота] (копию массива).]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setAnchor" returns="Marker">
+            <Description><![CDATA[Меняет точку якоря иконки (нормализованные доли 0–1). Некорректный вход игнорируется.]]></Description>
+            <Parameters>
+                <Parameter name="anchor" type="Anchor"><![CDATA[Новый якорь [x, y] в долях размера иконки.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getAnchor" returns="Anchor">
+            <Description><![CDATA[Возвращает текущий якорь иконки (копию массива).]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setRotation" returns="Marker">
+            <Description><![CDATA[Устанавливает поворот иконки в градусах. Неконечные значения приводятся к 0.]]></Description>
+            <Parameters>
+                <Parameter name="degrees" type="number"><![CDATA[Угол поворота в градусах (по часовой стрелке).]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getRotation" returns="number">
+            <Description><![CDATA[Возвращает текущий угол поворота иконки в градусах.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setIconPriority" returns="Marker">
+            <Description><![CDATA[Устанавливает приоритет иконки при конкуренции за место на экране. Неконечные значения сбрасывают приоритет в null (наследование от titlePriority).]]></Description>
+            <Parameters>
+                <Parameter name="priority" type="number"><![CDATA[Приоритет (больше — важнее).]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getIconPriority" returns="number">
+            <Description><![CDATA[Возвращает приоритет иконки: заданный iconPriority либо titlePriority, если иконный не задан.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setAltitudeMode" returns="Marker">
+            <Description><![CDATA[Переключает режим интерпретации высоты ('ground' | 'clampToGround' | 'absolute') и инициирует пересчет позиции.]]></Description>
+            <Parameters>
+                <Parameter name="mode" type="AltitudeMode"><![CDATA[Новый режим высоты.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getAltitudeMode" returns="AltitudeMode">
+            <Description><![CDATA[Возвращает текущий режим интерпретации высоты.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getClusterable" returns="boolean">
+            <Description><![CDATA[Возвращает флаг участия маркера в кластеризации слоя.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getBounds" returns="[CoordXY, CoordXY] | null">
+            <Description><![CDATA[Возвращает вырожденную рамку точки [[x, y], [x, y]] в указанной СК (для совместимости с map.fitTo / map.getBounds). Возвращает null, если СК не разрешены.]]></Description>
+            <Parameters>
+                <Parameter name="crs" type="string | CrsLike" default="'EPSG:4326'"><![CDATA[Целевая СК: код ('EPSG:4326') или экземпляр проекции.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="addTo" returns="Marker">
+            <Description><![CDATA[Добавляет маркер на карту (создается персональный Layer). Повторный вызов с той же картой — no-op; вызов с другой картой — перенос с освобождением старого слоя. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="map" type="MapInstance"><![CDATA[Экземпляр карты, к которому добавляется маркер.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="remove" returns="void">
+            <Description><![CDATA[Отвязывает маркер от карты: снимает подпись с TextManager, отсоединяет от слоя. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setVisible" returns="Marker">
+            <Description><![CDATA[Включает или выключает видимость маркера (иконка, подпись, интерактив). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="visible" type="boolean"><![CDATA[Флаг видимости.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="isVisible" returns="boolean">
+            <Description><![CDATA[Возвращает логическую видимость: виден ли маркер (иконка/подпись/интерактив) на текущем кадре. Учитывает userVisible, границы зума, кластеризацию и попадание в экран. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setTitle" returns="Marker">
+            <Description><![CDATA[Устанавливает текст подписи и обновляет метку в TextManager. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="text" type="string"><![CDATA[Новый текст подписи.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getText" returns="string">
+            <Description><![CDATA[Возвращает текущий текст подписи. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setTooltip" returns="Marker">
+            <Description><![CDATA[Устанавливает HTML-текст tooltip. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="html" type="string"><![CDATA[Новый HTML-текст tooltip.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getTooltip" returns="string">
+            <Description><![CDATA[Возвращает текущий текст tooltip. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setOnClick" returns="Marker">
+            <Description><![CDATA[Устанавливает обработчик клика по маркеру. null — вернуть действие по умолчанию (перенос камеры, на мобильных — tooltip). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="fn" type="function | null"><![CDATA[(event: MouseEvent, marker: Marker) => void или null.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="setOnHover" returns="Marker">
+            <Description><![CDATA[Устанавливает обработчик наведения (hovered: boolean) => void. null — вернуть поведение по умолчанию (показ/скрытие tooltip). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="fn" type="function | null"><![CDATA[(hovered: boolean) => void или null.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="setZoomBounds" returns="Marker">
+            <Description><![CDATA[Задает границы зума видимости маркера в целом (иконка и подпись). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="minZoom" type="number"><![CDATA[Минимальный зум видимости.]]></Parameter>
+                <Parameter name="maxZoom" type="number"><![CDATA[Максимальный зум видимости.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getZoomBounds" returns="{ min: number; max: number }">
+            <Description><![CDATA[Возвращает текущие границы зума маркера { min, max }. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setAltitude" returns="Marker">
+            <Description><![CDATA[Устанавливает базовую высоту в мировых метрах и инициирует пересчет позиции. Неконечные значения игнорируются. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="altitude" type="number"><![CDATA[Базовое смещение по вертикали в мировых метрах.]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getAltitude" returns="number">
+            <Description><![CDATA[Возвращает текущую базовую высоту. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setProperties" returns="Marker">
+            <Description><![CDATA[Заменяет бизнес-данные объекта целиком. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="props" type="Record&lt;string, any&gt; | null"><![CDATA[Новый объект свойств (null эквивалентен {}).]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getProperties" returns="Record&lt;string, any&gt;">
+            <Description><![CDATA[Возвращает бизнес-данные объекта (живую ссылку). Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setUserData" returns="Marker">
+            <Description><![CDATA[Заменяет пользовательские прикладные данные целиком. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="data" type="Record&lt;string, any&gt; | null"><![CDATA[Новый объект userData (null эквивалентен {}).]]></Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getUserData" returns="Record&lt;string, any&gt;">
+            <Description><![CDATA[Возвращает пользовательские данные (живую ссылку). Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="setZoomInterpolations" returns="Marker">
+            <Description><![CDATA[Включает или выключает интерполяцию числовых свойств по зуму. Значения применяются через сеттеры вида setСвойство; при отсутствии сеттера — предупреждение в консоль. Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="interp" type="ZoomInterpolation | null">
+                    <Description><![CDATA[Карта интерполяций или null для выключения.]]></Description>
+                    <Properties>
+                        <Property name="&lt;имя свойства&gt;" type="Array&lt;[number, number]&gt;">
+                            <Description><![CDATA[Массив точек [[zoom, value], …] по возрастанию зума (сортируется автоматически). За пределами массива значение константы — крайние точки.]]></Description>
+                        </Property>
+                    </Properties>
+                </Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="getZoomInterpolations" returns="ZoomInterpolation | null">
+            <Description><![CDATA[Возвращает копию текущей карты интерполяций или null. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getScreenPosition" returns="{ x: number; y: number } | null">
+            <Description><![CDATA[Возвращает экранные координаты маркера в пикселях или null, если маркер сейчас не отображается (за экраном, вне границ зума, скрыт кластером). Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getLayer" returns="Layer | null">
+            <Description><![CDATA[Возвращает персональный Layer маркера или null, если маркер не подключен к карте. Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="getPopupAnchor" returns="{ x: number; y: number } | null">
+            <Description><![CDATA[Возвращает точку привязки попапа (совпадает с getScreenPosition). Унаследовано от SpatialObject.]]></Description>
+            <Parameters />
+        </Method>
+
+        <Method name="download" returns="Promise&lt;void&gt;">
+            <Description><![CDATA[Скачивает маркер как геометрию (Point) в выбранном формате. По умолчанию — geojson; другие форматы регистрируются через registerDownloadFormat(). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="options" type="DownloadOptions" default="{}">
+                    <Description><![CDATA[Необязательные настройки скачивания.]]></Description>
+                    <Properties>
+                        <Property name="format" type="string" default="'geojson'">
+                            <Description><![CDATA[Формат выгрузки (например, 'geojson', 'shp').]]></Description>
+                        </Property>
+                        <Property name="filename" type="string">
+                            <Description><![CDATA[Имя файла без расширения. По умолчанию — properties.id либо 'marker-&lt;timestamp&gt;'.]]></Description>
+                        </Property>
+                        <Property name="targetCrs" type="string" default="'EPSG:4326'">
+                            <Description><![CDATA[Целевая СК выгрузки.]]></Description>
+                        </Property>
+                    </Properties>
+                </Parameter>
+            </Parameters>
+        </Method>
+
+        <Method name="downloadGeoJSON" returns="Promise&lt;void&gt;">
+            <Description><![CDATA[Сахар над download({ format: 'geojson', … }). Унаследовано от SpatialObject.]]></Description>
+            <Parameters>
+                <Parameter name="options" type="GeoJSONExportOptions" default="{}"><![CDATA[Настройки GeoJSON-экспорта.]]></Parameter>
+                <Parameter name="filename" type="string"><![CDATA[Необязательное имя файла.]]></Parameter>
+            </Parameters>
+        </Method>
+    </Methods>
+</ModuleDocumentation>

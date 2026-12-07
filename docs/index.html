@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Документация KRB</title>
+
+    <!-- CodeMirror 5 — локальная копия (vendor/), без CDN -->
+    <link rel="stylesheet" href="vendor/codemirror/lib/codemirror.css">
+    <link rel="stylesheet" href="vendor/codemirror/theme/monokai.css">
+    <script src="vendor/codemirror/lib/codemirror.js"></script>
+    <script src="vendor/codemirror/mode/xml/xml.js"></script>
+    <script src="vendor/codemirror/mode/javascript/javascript.js"></script>
+    <script src="vendor/codemirror/mode/css/css.js"></script>
+    <script src="vendor/codemirror/mode/htmlmixed/htmlmixed.js"></script>
+
+    <style>
+        :root {
+            --bg: #f8f9fa; --text: #333; --border: #dee2e6; --accent: #2c3e50;
+            --side-w: 260px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            color: var(--text); background: var(--bg); line-height: 1.5;
+        }
+        .layout { display: grid; grid-template-columns: var(--side-w) 1fr; min-height: 100vh; }
+
+        /* Боковое меню */
+        nav {
+            background: #fff; border-right: 1px solid var(--border);
+            padding: 20px 16px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+        }
+        nav h2 { font-size: 0.8rem; text-transform: uppercase; color: #6c757d; margin: 18px 0 6px; }
+        nav a {
+            display: block; padding: 6px 10px; border-radius: 4px; color: var(--text);
+            text-decoration: none; font-size: 0.95rem;
+        }
+        nav a:hover { background: #eef2f5; }
+        nav a.active { background: var(--accent); color: #fff; }
+
+        main { padding: 24px 40px; min-width: 0; }
+        h1 { color: var(--accent); margin: 0 0 6px; font-size: 1.7rem; }
+        .task { color: #666; margin: 0 0 20px; }
+        h2.section { color: var(--accent); border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 36px; }
+
+        /* Пример: живой preview + редактор */
+        .split {
+            display: grid; grid-template-columns: 1fr 1fr; height: 560px;
+            border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff;
+        }
+        .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+        .pane-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 12px; background: #f1f3f5; border-bottom: 1px solid var(--border);
+            font-weight: 600; font-size: 0.9em; color: #495057;
+        }
+        .pane.code .pane-header { background: #272822; color: #f8f8f2; border-bottom-color: #181a1f; }
+        .btns { display: flex; gap: 6px; }
+        .btn {
+            background: #fff; border: 1px solid var(--border); padding: 4px 10px;
+            border-radius: 4px; cursor: pointer; font-size: 0.85em; color: #333;
+        }
+        .btn:hover { background: #e9ecef; }
+        .btn.primary { background: #28a745; color: #fff; border: none; }
+        .btn.primary:hover { background: #218838; }
+        .pane.code .btn { background: #3a3f4b; color: #f8f8f2; border-color: #181a1f; }
+        .pane.code .btn:hover { background: #4a4f5b; }
+
+        #sandbox { flex: 1; border: none; width: 100%; background: #fff; }
+        .code-wrap { flex: 1; min-height: 0; background: #272822; }
+        .code-wrap .CodeMirror { height: 100%; font-size: 13px; font-family: Consolas, Menlo, monospace; }
+
+        /* Вывод консоли */
+        .console-wrap { margin-top: 12px; }
+        .console-box {
+            background: #1e1e1e; color: #d4d4d4; font-family: Consolas, Menlo, monospace;
+            font-size: 13px; padding: 12px; border-radius: 6px; min-height: 60px;
+            max-height: 260px; overflow: auto; white-space: pre-wrap;
+        }
+        .console-box .log-warn { color: #e0c46c; }
+        .console-box .log-error { color: #f08080; }
+
+        /* Таблицы */
+        table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.95em;
+                box-shadow: 0 1px 3px rgba(0,0,0,.08); border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
+        th, td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
+        th { background: #f8f9fa; color: var(--accent); }
+        code { font-family: Consolas, Menlo, monospace; font-size: 0.92em; }
+        .badge-req {
+            background: #ffebee; color: #d32f2f; padding: 1px 6px; border-radius: 4px;
+            font-size: 0.78em; font-weight: 700; margin-left: 6px; border: 1px solid #ffcdd2;
+        }
+        .muted { color: #6c757d; }
+        .error-box { background: #ffebee; color: #c62828; padding: 18px; border-radius: 8px; border: 1px solid #ef9a9a; }
+
+        @media (max-width: 1000px) {
+            .layout { grid-template-columns: 1fr; }
+            nav { position: static; height: auto; }
+            .split { grid-template-columns: 1fr; height: auto; }
+            .pane { height: 460px; }
+        }
+    </style>
+</head>
+<body>
+<div class="layout">
+    <nav id="nav"><p class="muted">Загрузка…</p></nav>
+    <main id="main"><p class="muted">Загрузка…</p></main>
+</div>
+
+<script>
+/**
+ * Ридер: читает articles.json, открывает статью по ?article=<id>.
+ * Статья — XML из манифеста; live-пример собирается в iframe.
+ */
+const LIB_FALLBACK = { cssUrl: '', jsUrl: '' };
+let manifest = null;
+let editor = null;
+let currentSrc = '';       // исходный код примера (для Reset)
+
+// ── Утилиты ──
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+function getArticleId() {
+    return new URLSearchParams(location.search).get('article');
+}
+
+async function loadManifest() {
+    const r = await fetch('articles.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`articles.json: HTTP ${r.status}`);
+    return r.json();
+}
+
+// ── Меню ──
+function renderNav(active) {
+    const nav = document.getElementById('nav');
+    let html = '<h1 style="font-size:1.1rem;margin:0 0 8px">KRB · Документация</h1>';
+    for (const cat of manifest.categories) {
+        const items = manifest.articles
+            .filter(a => a.category === cat.id)
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        if (!items.length) continue;
+        html += `<h2>${esc(cat.title)}</h2>`;
+        for (const a of items) {
+            const cls = a.id === active ? 'active' : '';
+            html += `<a class="${cls}" href="?article=${encodeURIComponent(a.id)}">${esc(a.title)}</a>`;
+        }
+    }
+    nav.innerHTML = html;
+}
+
+// ── Парсинг XML статьи ──
+function parseArticle(xmlText) {
+    const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Ошибка XML статьи');
+    const text = (sel) => doc.querySelector(sel)?.textContent?.trim() ?? '';
+    const attrs = (el, names) => Object.fromEntries(names.map(n => [n, el.getAttribute(n)]));
+
+    return {
+        title: text('Article > Title'),
+        summary: text('Article > Summary'),
+        html: text('Example > Html'),
+        script: text('Example > Script'),
+        options: [...doc.querySelectorAll('Options > Option')].map(o => ({
+            ...attrs(o, ['name', 'type', 'default', 'required']),
+            description: o.getAttribute('description') || '',
+        })),
+        methods: [...doc.querySelectorAll('Methods > Method')].map(m => ({
+            ...attrs(m, ['name', 'returns']),
+            description: m.getAttribute('description') || '',
+        })),
+    };
+}
+
+// ── Сборка srcdoc для песочницы ──
+function buildSandbox(article) {
+    const { cssUrl, jsUrl } = manifest.library;
+    // База для относительных путей примера (../data/…): srcdoc не знает адреса страницы,
+    // поэтому ставим <base> на папку docs/ в абсолютном виде.
+    const docsBase = new URL('.', location.href).href;
+    return `<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<base href="${docsBase}">
+<link href="${cssUrl}" rel="stylesheet">
+<style>html,body{margin:0;height:100%}#map{position:absolute;inset:0}</style>
+</head><body>
+${article.html}
+<script>
+  // Перехват console.* и передача в родителя для панели вывода
+  (function(){
+    const send = (level, args) => parent.postMessage({ krbConsole: true, level,
+      text: args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a, null, 2); } catch(e){ return String(a); } }).join(' ') }, '*');
+    ['log','warn','error','info'].forEach(l => { const o = console[l]; console[l] = (...a) => { send(l, a); o.apply(console, a); }; });
+    window.addEventListener('error', e => send('error', [e.message]));
+  })();
+<\/script>
+<script type="module">
+import * as KRB_MODULE from '${jsUrl}';
+window.KRB = KRB_MODULE;
+const KRB = KRB_MODULE;
+${article.script}
+<\/script>
+</body></html>`;
+}
+
+// ── Консоль примера ──
+function appendConsole(level, text) {
+    const box = document.getElementById('console-box');
+    if (!box) return;
+    const cls = level === 'warn' ? 'log-warn' : (level === 'error' ? 'log-error' : '');
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = text;
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+}
+function clearConsole() {
+    const box = document.getElementById('console-box');
+    if (box) box.innerHTML = '<span class="muted">— вывод консоли примера —</span>';
+}
+window.addEventListener('message', (e) => {
+    if (e.data && e.data.krbConsole) appendConsole(e.data.level, e.data.text);
+});
+
+// ── Live-пример ──
+function runExample() {
+    const code = editor ? editor.getValue() : currentSrc;
+    const frame = document.getElementById('sandbox');
+    clearConsole();
+    frame.srcdoc = buildSandboxFromCode(code);
+}
+
+function buildSandboxFromCode(code) {
+    const article = { html: window.__currentArticleHtml, script: code };
+    return buildSandbox(article);
+}
+
+function resetExample() {
+    if (editor) editor.setValue(currentSrc);
+    runExample();
+}
+
+function copyExample() {
+    const code = editor ? editor.getValue() : currentSrc;
+    navigator.clipboard?.writeText(code);
+}
+
+// ── Рендер статьи ──
+function renderArticle(article) {
+    currentSrc = article.script;
+    window.__currentArticleHtml = article.html;
+
+    const optsRows = article.options.map(o => `
+        <tr>
+            <td><code>${esc(o.name)}</code>${o.required === 'true' ? '<span class="badge-req">обяз.</span>' : ''}</td>
+            <td><code>${esc(o.type)}</code></td>
+            <td>${o.default ? `<code>${esc(o.default)}</code>` : '—'}</td>
+            <td>${esc(o.description)}</td>
+        </tr>`).join('');
+
+    const methRows = article.methods.map(m => `
+        <tr>
+            <td><code>${esc(m.name)}()</code></td>
+            <td><code>${esc(m.returns)}</code></td>
+            <td>${esc(m.description)}</td>
+        </tr>`).join('');
+
+    document.getElementById('main').innerHTML = `
+        <h1>${esc(article.title)}</h1>
+        <p class="task">${esc(article.summary)}</p>
+
+        <h2 class="section">Пример <span class="muted" style="font-size:.8em;font-weight:normal">— правьте код справа и жмите «Запустить»</span></h2>
+        <div class="split">
+            <div class="pane">
+                <div class="pane-header"><span>Результат</span></div>
+                <iframe id="sandbox" title="Пример"></iframe>
+            </div>
+            <div class="pane code">
+                <div class="pane-header">
+                    <span>Код</span>
+                    <div class="btns">
+                        <button class="btn primary" id="btn-run">▶ Запустить</button>
+                        <button class="btn" id="btn-reset">↺ Сбросить</button>
+                        <button class="btn" id="btn-copy">Копировать</button>
+                    </div>
+                </div>
+                <div class="code-wrap"><textarea id="code-editor"></textarea></div>
+            </div>
+        </div>
+
+        <div class="console-wrap">
+            <div class="pane-header" style="border:1px solid var(--border);border-bottom:none;border-radius:6px 6px 0 0">
+                <span>Вывод консоли</span>
+                <button class="btn" id="btn-clear-console">Очистить</button>
+            </div>
+            <div class="console-box" id="console-box"></div>
+        </div>
+
+        <h2 class="section">Опции конструктора</h2>
+        ${article.options.length ? `
+        <table>
+            <thead><tr><th>Имя</th><th>Тип</th><th>По умолчанию</th><th>Описание</th></tr></thead>
+            <tbody>${optsRows}</tbody>
+        </table>` : '<p class="muted">Нет опций.</p>'}
+
+        <h2 class="section">Методы</h2>
+        ${article.methods.length ? `
+        <table>
+            <thead><tr><th>Метод</th><th>Возврат</th><th>Описание</th></tr></thead>
+            <tbody>${methRows}</tbody>
+        </table>` : '<p class="muted">Нет методов.</p>'}
+    `;
+
+    // Редактор
+    editor = CodeMirror.fromTextArea(document.getElementById('code-editor'), {
+        mode: 'javascript', theme: 'monokai', lineNumbers: true, lineWrapping: true,
+    });
+    editor.setValue(currentSrc);
+    editor.setSize('100%', '100%');
+
+    document.getElementById('btn-run').onclick = runExample;
+    document.getElementById('btn-reset').onclick = resetExample;
+    document.getElementById('btn-copy').onclick = copyExample;
+    document.getElementById('btn-clear-console').onclick = clearConsole;
+
+    clearConsole();
+    runExample();
+}
+
+// ── Точка входа ──
+async function init() {
+    try {
+        manifest = await loadManifest();
+        const id = getArticleId() || manifest.articles.slice().sort((a,b)=>(a.order??0)-(b.order??0))[0]?.id;
+        const meta = manifest.articles.find(a => a.id === id);
+        renderNav(id);
+        if (!meta) {
+            document.getElementById('main').innerHTML =
+                `<div class="error-box">Статья «${esc(id)}» не найдена в articles.json.</div>`;
+            return;
+        }
+        const r = await fetch(meta.file, { cache: 'no-cache' });
+        if (!r.ok) throw new Error(`${meta.file}: HTTP ${r.status}`);
+        renderArticle(parseArticle(await r.text()));
+        document.title = `${meta.title} — KRB`;
+    } catch (err) {
+        document.getElementById('main').innerHTML =
+            `<div class="error-box"><b>Ошибка загрузки документации.</b><br>${esc(err.message)}<br>
+             <span class="muted">Откройте страницу через локальный или удалённый веб-сервер, а не file://.</span></div>`;
+    }
+}
+init();
+</script>
+</body>
+</html>

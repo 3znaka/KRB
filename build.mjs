@@ -155,4 +155,14 @@ if (tscOk) {
 } else {
   console.log('STEP 6: skipped bundles (tsc failed)');
 }
+// STEP 7: валидация статей документации (docs/). Не блокирует билд: ошибки выводятся,
+// но код выхода билда определяется только шагами 2 и 6.
+if (existsSync('docs/tools/validate-articles.mjs')) {
+  console.log('STEP 7: validate docs articles');
+  try {
+    execSync('node docs/tools/validate-articles.mjs', { stdio: 'inherit' });
+  } catch {
+    console.error('WARN: docs article validation failed (see above)');
+  }
+}
 process.exit(tscOk ? 0 : 1);

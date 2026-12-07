@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Статья: картодиаграмма «пай».
+  Смысл unitPx в этом способе: РАДИУС пая в px при единичной величине
+  (радиус = sqrt(сумма значений) * unitPx). Для «столбика» тот же параметр
+  означает высоту — см. статью про столбик.
+-->
+<Article id="diagram-pie">
+    <Title>Картодиаграмма «пай»</Title>
+    <Summary>Показать долю величины внутри территории круговой диаграммой.</Summary>
+
+    <Example>
+        <Html><![CDATA[<div id="map"></div>]]></Html>
+        <Script><![CDATA[
+// Структура данных: одна запись на сегмент пая
+const data = [
+    { name: 'Город A', value: 40, color: '#3498db' },
+    { name: 'Город B', value: 35, color: '#e74c3c' },
+    { name: 'Город C', value: 25, color: '#2ecc71' }
+];
+
+// Пай: диаграмма в точке центра территории
+const pie = new KRB.Diagram({
+    type: 'pie',
+    position: [37.6178, 55.7558],
+    data: data,
+    unitPx: 3,
+    label: 'Население, тыс.',
+    showTotal: true
+});
+
+const map = new KRB.Map({
+    target: 'map',
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10 })
+});
+
+pie.addTo(map);
+
+// ── Сеттеры (раскомментируйте, чтобы попробовать) ──
+// pie.setUnitPx(5);                  // радиус пая: больше — крупнее диаграмма
+// pie.setValuePerPx(10);             // альтернатива: сколько единиц значения в 1 px
+// pie.setLabel('Новая подпись');
+// pie.setData([{ name: 'X', value: 60, color: '#9b59b6' }, { name: 'Y', value: 40, color: '#f1c40f' }]);
+// pie.setStrokeColor('#ffffff');
+// pie.setStrokeWidth(2);
+
+// ── Геттеры (раскомментируйте, чтобы увидеть значения в консоли) ──
+// console.log('тип:', pie.getType());
+// console.log('unitPx (радиус в px на sqrt(величины)):', pie.getUnitPx());
+// console.log('величин в 1 px:', pie.getValuePerPx());
+// console.log('подпись:', pie.getLabel());
+// console.log('данные:', pie.getData());
+        ]]></Script>
+    </Example>
+
+    <Options>
+        <Option name="type" type="string" required="true"
+                description="Тип диаграммы. Для пая — 'pie'." />
+        <Option name="position" type="[number, number]" required="true"
+                description="Точка привязки диаграммы: [lon, lat]." />
+        <Option name="data" type="DiagramData[]" required="true"
+                description="Сегменты: { name, value, color? }. value — неотрицательное число." />
+        <Option name="unitPx" type="number" default="1"
+                description="Радиус пая в пикселях, приходящийся на sqrt(сумма величин). Больше — крупнее пай." />
+        <Option name="valuePerPx" type="number"
+                description="Альтернатива unitPx: сколько единиц величины укладывается в 1 px. Задаётся вместо unitPx." />
+        <Option name="stroke" type="string" default="'#333'"
+                description="Цвет обводки сегментов." />
+        <Option name="width" type="number" default="1"
+                description="Толщина обводки в пикселях." />
+        <Option name="label" type="string" default="''"
+                description="Подпись к диаграмме." />
+        <Option name="showTotal" type="boolean" default="false"
+                description="Показывать ли сумму величин рядом с диаграммой." />
+    </Options>
+
+    <Methods>
+        <Method name="setData" returns="Diagram" description="Заменяет сегменты пая и перерисовывает диаграмму." />
+        <Method name="getData" returns="DiagramData[]" description="Возвращает копию сегментов." />
+        <Method name="setUnitPx" returns="Diagram" description="Задаёт радиус пая в px на sqrt(величины)." />
+        <Method name="getUnitPx" returns="number" description="Возвращает текущий unitPx." />
+        <Method name="setValuePerPx" returns="Diagram" description="Задаёт масштаб через величины на 1 px." />
+        <Method name="getValuePerPx" returns="number" description="Возвращает величины, приходящиеся на 1 px." />
+        <Method name="setLabel" returns="Diagram" description="Меняет подпись диаграммы." />
+        <Method name="getLabel" returns="string | undefined" description="Возвращает подпись." />
+        <Method name="setStrokeColor" returns="Diagram" description="Меняет цвет обводки." />
+        <Method name="setStrokeWidth" returns="Diagram" description="Меняет толщину обводки." />
+        <Method name="addTo" returns="Diagram" description="Добавляет диаграмму на карту." />
+        <Method name="remove" returns="void" description="Убирает диаграмму с карты." />
+    </Methods>
+</Article>

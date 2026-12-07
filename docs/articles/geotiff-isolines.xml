@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Статья: GeoTIFF — изолинии. Пример основан на test/isolines_geotiff.html
+  (проверенный рабочий код). Растр — пример bratkov.tif из test/.
+-->
+<Article id="geotiff-isolines">
+    <Title>GeoTIFF — изолинии</Title>
+    <Summary>Построить изолинии по растру высот с подписями и бергштрихами.</Summary>
+
+    <Example>
+        <Html><![CDATA[<div id="map"></div>]]></Html>
+        <Script><![CDATA[
+// Слой GeoTIFF в режиме изолиний.
+// Замените source на свой растр (GeoTIFF с геопривязкой).
+const tiff = new KRB.GeoTiffLayer({
+    source: 'bratkov.tif',
+    mode: ['isolines'],
+    isolineParams: {
+        step: 10,          // шаг обычных горизонталей, в единицах растра
+        majorStep: 50,     // шаг главных горизонталей (кратен step)
+        precision: 0.3,    // точность построения, 0..1
+        labels: true,      // подписывать изолинии значениями
+        labelBudget: 5     // сколько подписей одновременно на экране
+    },
+    isolineHachure: {
+        enabled: true,     // бергштрихи (штрихи, показывающие уклон)
+        lengthPx: 10
+    },
+    onLoad: (layer) => {
+        // Когда растр загрузился — показать его целиком
+        const b = layer.getBounds();
+        if (b) map.fitToBounds(b, { duration: 1.0, padding: 40 });
+    }
+});
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ texture: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10, pitch: 0 })
+});
+
+tiff.addTo(map);
+
+// ── Сеттеры (раскомментируйте, чтобы попробовать) ──
+// tiff.setOpacity(0.7);
+// tiff.setZoomBounds(8, 18);
+
+// ── Геттеры (раскомментируйте, чтобы увидеть значения в консоли) ──
+// console.log('границы растра:', tiff.getBounds());
+// console.log('данные изолиний:', tiff.getIsolineDebugInfo());
+        ]]></Script>
+    </Example>
+
+    <Options>
+        <Option name="source" type="string" required="true"
+                description="Путь или URL GeoTIFF-файла с геопривязкой." />
+        <Option name="mode" type="'isolines' | string[]" required="true"
+                description="Вид отображения. Для изолиний — ['isolines']." />
+        <Option name="isolineParams.step" type="number"
+                description="Шаг обычных горизонталей в единицах значения растра." />
+        <Option name="isolineParams.majorStep" type="number"
+                description="Шаг главных горизонталей; должен быть кратен step." />
+        <Option name="isolineParams.precision" type="number" default="1"
+                description="Точность построения от 0 до 1. Меньше — быстрее, грубее линии." />
+        <Option name="isolineParams.labels" type="boolean" default="false"
+                description="Подписывать изолинии значениями." />
+        <Option name="isolineParams.labelBudget" type="number" default="5"
+                description="Максимум подписей одновременно на экране." />
+        <Option name="isolineHachure.enabled" type="boolean" default="false"
+                description="Рисовать бергштрихи на изолиниях." />
+        <Option name="isolineHachure.lengthPx" type="number" default="14"
+                description="Длина бергштриха в экранных пикселях." />
+    </Options>
+
+    <Methods>
+        <Method name="getBounds" returns="[[number, number], [number, number]] | null" description="Границы растра в WGS84." />
+        <Method name="setOpacity" returns="GeoTiffLayer" description="Меняет непрозрачность слоя." />
+        <Method name="setZoomBounds" returns="GeoTiffLayer" description="Задаёт диапазон зума видимости слоя." />
+        <Method name="getIsolineDebugInfo" returns="object | null" description="Служебная информация о построенных изолиниях (для отладки)." />
+        <Method name="addTo" returns="GeoTiffLayer" description="Добавляет слой на карту." />
+        <Method name="remove" returns="void" description="Убирает слой с карты." />
+    </Methods>
+</Article>

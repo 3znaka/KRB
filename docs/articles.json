@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "library": {
+    "cssUrl": "https://cdn.mapengine.ru/min/KRB.css",
+    "jsUrl": "https://cdn.mapengine.ru/min/js/KRB.js"
+  },
+  "data": {
+    "basePath": "../data/",
+    "polygon": "polygon.geojson",
+    "point": "point.geojson",
+    "line": "line.geojson",
+    "raster": "geotiff.tif",
+    "markersPath": "markers/",
+    "imgPath": "img/"
+  },
+  "categories": [
+    { "id": "objects", "title": "Одиночные пространственные объекты" },
+    { "id": "diagrams", "title": "Картодиаграммы" },
+    { "id": "rasters", "title": "Пространственные слои" }
+  ],
+  "articles": [
+    {
+      "id": "marker",
+      "file": "articles/marker.xml",
+      "title": "Marker — точечный маркер",
+      "category": "objects",
+      "task": "Поставить точку с подписью на карту",
+      "order": 1
+    },
+    {
+      "id": "diagram-pie",
+      "file": "articles/diagram-pie.xml",
+      "title": "Картодиаграмма «пай»",
+      "category": "diagrams",
+      "task": "Показать долю величины внутри территории круговой диаграммой",
+      "order": 31
+    },
+    {
+      "id": "geotiff-isolines",
+      "file": "articles/geotiff-isolines.xml",
+      "title": "GeoTIFF — изолинии",
+      "category": "rasters",
+      "task": "Построить изолинии по растру высот",
+      "order": 14
+    }
+  ]
+}

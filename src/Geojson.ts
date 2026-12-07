@@ -29,7 +29,7 @@ import {
     type LineOptionsCallback, type PolygonOptionsCallback, type Polygon3DOptionsCallback,
     type VectorOptionsCallback, type OnEachFeatureCallback,
     compileExpressionFilter, compileObjectFilter, mapboxToJsExpr,
-    resolveColorMapValue, resolveStyle, normalizeStyle, expandDiagramFields,
+    resolveColorMapValue, resolveStyle, normalizeStyle, expandDiagramFields, assertStyleHasBy,
     interpolateStyle, evaluateValueExpression, getTitle, getTooltip,
     parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber,
 } from './GeojsonUtils.js';
@@ -77,6 +77,8 @@ export class GeoJSONLayer extends Layer {
     public onEachFeature: OnEachFeatureCallback | null = null;
     public style: StyleConfig | null = null;
     public titleField: string | null = null;
+    /** Брать подпись из props.title/name без titleField (по умолчанию выключено). */
+    public titleFallback: boolean = false;
 
     public pointToOptions: PointOptionsCallback | null = null;
     public point3DToOptions: Point3DOptionsCallback | null = null;
@@ -151,6 +153,136 @@ export class GeoJSONLayer extends Layer {
     /** Режим подписи полигонов по умолчанию: 'point' | 'inside' (см. PolygonOptions.labelMode). */
     public defaultPolygonLabelMode: 'point' | 'inside' = 'point';
     public defaultPolygonLabelOptions: Record<string, number> | null = null;
+
+    // ── Простые имена опций полигонов (без префикса default). ──
+    // Геттеры/сеттеры поверх внутренних полей default*: значения те же,
+    // старые имена продолжают работать.
+    get fill(): string | number { return this.defaultFillColor; }
+    set fill(v: string | number) { this.defaultFillColor = v; }
+    get fillOpacity(): number { return this.defaultFillOpacity; }
+    set fillOpacity(v: number) { this.defaultFillOpacity = v; }
+    get stroke(): string | number { return this.defaultStrokeColor; }
+    set stroke(v: string | number) { this.defaultStrokeColor = v; }
+    get strokeWidth(): number { return this.defaultStrokeWidth; }
+    set strokeWidth(v: number) { this.defaultStrokeWidth = v; }
+    get strokeOpacity(): number { return this.defaultStrokeOpacity; }
+    set strokeOpacity(v: number) { this.defaultStrokeOpacity = v; }
+    get labelMode(): 'point' | 'inside' { return this.defaultPolygonLabelMode; }
+    set labelMode(v: 'point' | 'inside') { this.defaultPolygonLabelMode = v; }
+    get labelOptions(): Record<string, number> | null { return this.defaultPolygonLabelOptions; }
+    set labelOptions(v: Record<string, number> | null) { this.defaultPolygonLabelOptions = v; }
+
+    // ── Простые имена опций линий. ──
+    get lineColor(): string | number { return this.defaultLineColor; }
+    set lineColor(v: string | number) { this.defaultLineColor = v; }
+    get lineWidth(): number { return this.defaultLineWidth; }
+    set lineWidth(v: number) { this.defaultLineWidth = v; }
+    get lineOpacity(): number { return this.defaultLineOpacity; }
+    set lineOpacity(v: number) { this.defaultLineOpacity = v; }
+    get lineAltitudeMode(): 'clampToGround' | 'absolute' { return this.defaultLineAltitudeMode; }
+    set lineAltitudeMode(v: 'clampToGround' | 'absolute') { this.defaultLineAltitudeMode = v; }
+    get lineAltitude(): number { return this.defaultLineAltitude; }
+    set lineAltitude(v: number) { this.defaultLineAltitude = v; }
+    get lineDepthTest(): boolean | undefined { return this.defaultLineDepthTest; }
+    set lineDepthTest(v: boolean | undefined) { this.defaultLineDepthTest = v; }
+    get lineDepthWrite(): boolean | undefined { return this.defaultLineDepthWrite; }
+    set lineDepthWrite(v: boolean | undefined) { this.defaultLineDepthWrite = v; }
+    get lineMinZoom(): number { return this.defaultLineMinZoom; }
+    set lineMinZoom(v: number) { this.defaultLineMinZoom = v; }
+    get lineMaxZoom(): number { return this.defaultLineMaxZoom; }
+    set lineMaxZoom(v: number) { this.defaultLineMaxZoom = v; }
+
+    // ── Простые имена опций векторов. ──
+    get vectorColor(): string | number { return this.defaultVectorColor; }
+    set vectorColor(v: string | number) { this.defaultVectorColor = v; }
+    get vectorWidth(): number { return this.defaultVectorWidth; }
+    set vectorWidth(v: number) { this.defaultVectorWidth = v; }
+    get vectorOpacity(): number { return this.defaultVectorOpacity; }
+    set vectorOpacity(v: number) { this.defaultVectorOpacity = v; }
+    get vectorArrowSize(): number { return this.defaultVectorArrowSize; }
+    set vectorArrowSize(v: number) { this.defaultVectorArrowSize = v; }
+    get vectorArrowSizeMode(): ArrowSizeMode { return this.defaultVectorArrowSizeMode; }
+    set vectorArrowSizeMode(v: ArrowSizeMode) { this.defaultVectorArrowSizeMode = v; }
+    get vectorHeightScale(): number { return this.defaultVectorHeightScale; }
+    set vectorHeightScale(v: number) { this.defaultVectorHeightScale = v; }
+    get vectorAltitude(): number { return this.defaultVectorAltitude; }
+    set vectorAltitude(v: number) { this.defaultVectorAltitude = v; }
+    get vectorAltitudeMode(): 'clampToGround' | 'absolute' { return this.defaultVectorAltitudeMode; }
+    set vectorAltitudeMode(v: 'clampToGround' | 'absolute') { this.defaultVectorAltitudeMode = v; }
+    get vectorDepthTest(): boolean { return this.defaultVectorDepthTest; }
+    set vectorDepthTest(v: boolean) { this.defaultVectorDepthTest = v; }
+    get vectorDepthWrite(): boolean { return this.defaultVectorDepthWrite; }
+    set vectorDepthWrite(v: boolean) { this.defaultVectorDepthWrite = v; }
+    get vectorMinZoom(): number { return this.defaultVectorMinZoom; }
+    set vectorMinZoom(v: number) { this.defaultVectorMinZoom = v; }
+    get vectorMaxZoom(): number { return this.defaultVectorMaxZoom; }
+    set vectorMaxZoom(v: number) { this.defaultVectorMaxZoom = v; }
+    get vectorSimplify(): boolean { return this.defaultVectorSimplify; }
+    set vectorSimplify(v: boolean) { this.defaultVectorSimplify = v; }
+    get vectorSimplifyTolerance(): number { return this.defaultVectorSimplifyTolerance; }
+    set vectorSimplifyTolerance(v: number) { this.defaultVectorSimplifyTolerance = v; }
+    get vectorSimplifyZoomBucket(): number { return this.defaultVectorSimplifyZoomBucket; }
+    set vectorSimplifyZoomBucket(v: number) { this.defaultVectorSimplifyZoomBucket = v; }
+
+    // ── Простые имена опций точек. ──
+    get pointIconUrl(): string { return this.defaultIconUrl; }
+    set pointIconUrl(v: string) { this.defaultIconUrl = v; }
+    get pointIconSize(): IconSize { return this.defaultIconSize; }
+    set pointIconSize(v: IconSize) { this.defaultIconSize = v; }
+    get pointAnchor(): [number, number] { return this.defaultAnchor; }
+    set pointAnchor(v: [number, number]) { this.defaultAnchor = v; }
+
+    // ── Простые имена опций полигонов (высота, зум, 3D). ──
+    get polygonAltitudeMode(): 'clampToGround' | 'absolute' { return this.defaultPolygonAltitudeMode; }
+    set polygonAltitudeMode(v: 'clampToGround' | 'absolute') { this.defaultPolygonAltitudeMode = v; }
+    get polygonAltitude(): number { return this.defaultPolygonAltitude; }
+    set polygonAltitude(v: number) { this.defaultPolygonAltitude = v; }
+    get polygonDepthTest(): boolean | undefined { return this.defaultPolygonDepthTest; }
+    set polygonDepthTest(v: boolean | undefined) { this.defaultPolygonDepthTest = v; }
+    get polygonDepthWrite(): boolean | undefined { return this.defaultPolygonDepthWrite; }
+    set polygonDepthWrite(v: boolean | undefined) { this.defaultPolygonDepthWrite = v; }
+    get polygonMinZoom(): number { return this.defaultPolygonMinZoom; }
+    set polygonMinZoom(v: number) { this.defaultPolygonMinZoom = v; }
+    get polygonMaxZoom(): number { return this.defaultPolygonMaxZoom; }
+    set polygonMaxZoom(v: number) { this.defaultPolygonMaxZoom = v; }
+    get polygonExtruded(): boolean { return this.defaultPolygonExtruded; }
+    set polygonExtruded(v: boolean) { this.defaultPolygonExtruded = v; }
+    get polygonHeight(): number { return this.defaultPolygonHeight; }
+    set polygonHeight(v: number) { this.defaultPolygonHeight = v; }
+    get polygonMinHeight(): number { return this.defaultPolygonMinHeight; }
+    set polygonMinHeight(v: number) { this.defaultPolygonMinHeight = v; }
+    get titleCaps(): boolean | null { return this.defaultTitleCaps; }
+    set titleCaps(v: boolean | null) { this.defaultTitleCaps = v; }
+    get polygon3DPrimitiveType(): PrimitiveType { return this.defaultPolygon3DPrimitiveType; }
+    set polygon3DPrimitiveType(v: PrimitiveType) { this.defaultPolygon3DPrimitiveType = v; }
+    get polygon3DSize(): SizeSpec | null { return this.defaultPolygon3DSize; }
+    set polygon3DSize(v: SizeSpec | null) { this.defaultPolygon3DSize = v; }
+    get polygon3DAnchor(): [number, number, number] { return this.defaultPolygon3DAnchor; }
+    set polygon3DAnchor(v: [number, number, number]) { this.defaultPolygon3DAnchor = v; }
+    get polygon3DAltitude(): number { return this.defaultPolygon3DAltitude; }
+    set polygon3DAltitude(v: number) { this.defaultPolygon3DAltitude = v; }
+    get polygon3DAltitudeMode(): 'clampToGround' | 'absolute' { return this.defaultPolygon3DAltitudeMode; }
+    set polygon3DAltitudeMode(v: 'clampToGround' | 'absolute') { this.defaultPolygon3DAltitudeMode = v; }
+    get polygon3DFit(): Area3DFit { return this.defaultPolygon3DFit; }
+    set polygon3DFit(v: Area3DFit) { this.defaultPolygon3DFit = v; }
+    get polygon3DTurns(): number { return this.defaultPolygon3DRotate; }
+    set polygon3DTurns(v: number) { this.defaultPolygon3DRotate = v; }
+    get polygon3DModelUrl(): string | null { return this.defaultPolygon3DModelUrl; }
+    set polygon3DModelUrl(v: string | null) { this.defaultPolygon3DModelUrl = v; }
+    get polygon3DDepthTest(): boolean { return this.defaultPolygon3DDepthTest; }
+    set polygon3DDepthTest(v: boolean) { this.defaultPolygon3DDepthTest = v; }
+    get polygon3DDepthWrite(): boolean { return this.defaultPolygon3DDepthWrite; }
+    set polygon3DDepthWrite(v: boolean) { this.defaultPolygon3DDepthWrite = v; }
+    get point3DPrimitiveType(): PrimitiveType { return this.default3DPrimitiveType; }
+    set point3DPrimitiveType(v: PrimitiveType) { this.default3DPrimitiveType = v; }
+    get point3DSize(): SizeSpec | null { return this.default3DSize; }
+    set point3DSize(v: SizeSpec | null) { this.default3DSize = v; }
+    get point3DAnchor(): Vec3 { return this.default3DAnchor; }
+    set point3DAnchor(v: Vec3) { this.default3DAnchor = v; }
+    get point3DAltitude(): number { return this.default3DAltitude; }
+    set point3DAltitude(v: number) { this.default3DAltitude = v; }
+    get point3DAltitudeMode(): 'clampToGround' | 'absolute' { return this.default3DAltitudeMode; }
+    set point3DAltitudeMode(v: 'clampToGround' | 'absolute') { this.default3DAltitudeMode = v; }
     /** Капители для подписей объектов слоя по умолчанию (null — глобальная настройка карты). */
     public defaultTitleCaps: boolean | null = null;
     public defaultPolygonHeight = 0;
@@ -195,8 +327,10 @@ export class GeoJSONLayer extends Layer {
 
         this._applyFilter(o.featureFilter ?? o.filter ?? null);
 
+        assertStyleHasBy(o.style ?? null);
         this.style = o.style ?? null;
         this.titleField = o.titleField ?? null;
+        this.titleFallback = o.titleFallback === true;
 
         this.pointToOptions = o.pointToOptions ?? null;
         this.point3DToOptions = o.point3DToOptions ?? null;
@@ -208,71 +342,75 @@ export class GeoJSONLayer extends Layer {
         this.tooltip = o.tooltip ?? null;
         this.tooltipField = o.tooltipField ?? null;
 
-        this.defaultIconUrl = o.defaultIconUrl ?? 'marker.png';
-        this.defaultIconSize = o.defaultIconSize ?? [16, 16];
-        this.defaultAnchor = o.defaultAnchor ?? [0.5, 1.0];
+        // Новые имена (pointIconUrl, …) приоритетнее deprecated default*.
+        this.defaultIconUrl = o.pointIconUrl ?? o.defaultIconUrl ?? 'marker.png';
+        this.defaultIconSize = o.pointIconSize ?? o.defaultIconSize ?? [16, 16];
+        this.defaultAnchor = o.pointAnchor ?? o.defaultAnchor ?? [0.5, 1.0];
 
-        this.default3DPrimitiveType = o.default3DPrimitiveType ?? 'box';
-        this.default3DSize = o.default3DSize ?? [100, 100, 100];
-        this.default3DAnchor = o.default3DAnchor ?? [0.5, 0, 0.5];
-        this.default3DAltitude = o.default3DAltitude ?? 0;
-        this.default3DAltitudeMode = o.default3DAltitudeMode ?? 'clampToGround';
+        this.default3DPrimitiveType = o.point3DPrimitiveType ?? o.default3DPrimitiveType ?? 'box';
+        this.default3DSize = o.point3DSize ?? o.default3DSize ?? [100, 100, 100];
+        this.default3DAnchor = o.point3DAnchor ?? o.default3DAnchor ?? [0.5, 0, 0.5];
+        this.default3DAltitude = o.point3DAltitude ?? o.default3DAltitude ?? 0;
+        this.default3DAltitudeMode = o.point3DAltitudeMode ?? o.default3DAltitudeMode ?? 'clampToGround';
 
-        this.defaultLineColor = o.defaultLineColor ?? '#3388ff';
-        this.defaultLineWidth = o.defaultLineWidth ?? 2;
-        this.defaultLineOpacity = o.defaultLineOpacity ?? 1;
-        this.defaultLineAltitudeMode = o.defaultLineAltitudeMode ?? 'absolute';
-        this.defaultLineAltitude = o.defaultLineAltitude ?? o.defaultLineAltitudeOffset ?? 10;
-        this.defaultLineDepthTest = o.defaultLineDepthTest;
-        this.defaultLineDepthWrite = o.defaultLineDepthWrite;
-        this.defaultLineMinZoom = o.defaultLineMinZoom ?? -Infinity;
-        this.defaultLineMaxZoom = o.defaultLineMaxZoom ?? Infinity;
+        // Новые имена (lineColor, …) приоритетнее deprecated defaultLine*.
+        this.defaultLineColor = o.lineColor ?? o.defaultLineColor ?? '#3388ff';
+        this.defaultLineWidth = o.lineWidth ?? o.defaultLineWidth ?? 2;
+        this.defaultLineOpacity = o.lineOpacity ?? o.defaultLineOpacity ?? 1;
+        this.defaultLineAltitudeMode = o.lineAltitudeMode ?? o.defaultLineAltitudeMode ?? 'absolute';
+        this.defaultLineAltitude = o.lineAltitude ?? o.defaultLineAltitude ?? o.defaultLineAltitudeOffset ?? 10;
+        this.defaultLineDepthTest = o.lineDepthTest ?? o.defaultLineDepthTest;
+        this.defaultLineDepthWrite = o.lineDepthWrite ?? o.defaultLineDepthWrite;
+        this.defaultLineMinZoom = o.lineMinZoom ?? o.defaultLineMinZoom ?? -Infinity;
+        this.defaultLineMaxZoom = o.lineMaxZoom ?? o.defaultLineMaxZoom ?? Infinity;
 
-        this.defaultVectorColor = o.defaultVectorColor ?? '#3388ff';
-        this.defaultVectorWidth = o.defaultVectorWidth ?? 2;
-        this.defaultVectorOpacity = o.defaultVectorOpacity ?? 1;
-        this.defaultVectorArrowSize = o.defaultVectorArrowSize ?? 10;
-        this.defaultVectorArrowSizeMode = o.defaultVectorArrowSizeMode ?? 'px';
-        this.defaultVectorHeightScale = o.defaultVectorHeightScale ?? 1;
-        this.defaultVectorAltitude = o.defaultVectorAltitude ?? 0;
-        this.defaultVectorAltitudeMode = o.defaultVectorAltitudeMode ?? 'absolute';
-        this.defaultVectorDepthTest = o.defaultVectorDepthTest ?? false;
-        this.defaultVectorDepthWrite = o.defaultVectorDepthWrite ?? false;
-        this.defaultVectorMinZoom = o.defaultVectorMinZoom ?? -Infinity;
-        this.defaultVectorMaxZoom = o.defaultVectorMaxZoom ?? Infinity;
-        this.defaultVectorSimplify = o.defaultVectorSimplify ?? true;
-        this.defaultVectorSimplifyTolerance = o.defaultVectorSimplifyTolerance ?? 0.5;
-        this.defaultVectorSimplifyZoomBucket = o.defaultVectorSimplifyZoomBucket ?? 1;
+        // Новые имена (vectorColor, …) приоритетнее deprecated defaultVector*.
+        this.defaultVectorColor = o.vectorColor ?? o.defaultVectorColor ?? '#3388ff';
+        this.defaultVectorWidth = o.vectorWidth ?? o.defaultVectorWidth ?? 2;
+        this.defaultVectorOpacity = o.vectorOpacity ?? o.defaultVectorOpacity ?? 1;
+        this.defaultVectorArrowSize = o.vectorArrowSize ?? o.defaultVectorArrowSize ?? 10;
+        this.defaultVectorArrowSizeMode = o.vectorArrowSizeMode ?? o.defaultVectorArrowSizeMode ?? 'px';
+        this.defaultVectorHeightScale = o.vectorHeightScale ?? o.defaultVectorHeightScale ?? 1;
+        this.defaultVectorAltitude = o.vectorAltitude ?? o.defaultVectorAltitude ?? 0;
+        this.defaultVectorAltitudeMode = o.vectorAltitudeMode ?? o.defaultVectorAltitudeMode ?? 'absolute';
+        this.defaultVectorDepthTest = o.vectorDepthTest ?? o.defaultVectorDepthTest ?? false;
+        this.defaultVectorDepthWrite = o.vectorDepthWrite ?? o.defaultVectorDepthWrite ?? false;
+        this.defaultVectorMinZoom = o.vectorMinZoom ?? o.defaultVectorMinZoom ?? -Infinity;
+        this.defaultVectorMaxZoom = o.vectorMaxZoom ?? o.defaultVectorMaxZoom ?? Infinity;
+        this.defaultVectorSimplify = o.vectorSimplify ?? o.defaultVectorSimplify ?? true;
+        this.defaultVectorSimplifyTolerance = o.vectorSimplifyTolerance ?? o.defaultVectorSimplifyTolerance ?? 0.5;
+        this.defaultVectorSimplifyZoomBucket = o.vectorSimplifyZoomBucket ?? o.defaultVectorSimplifyZoomBucket ?? 1;
 
-        this.defaultFillColor = o.defaultFill ?? o.defaultFillColor ?? '#3388ff';
-        this.defaultFillOpacity = o.defaultFillOpacity ?? 0.5;
-        this.defaultStrokeColor = o.defaultStroke ?? o.defaultStrokeColor ?? '#000000';
-        this.defaultStrokeWidth = o.defaultWidth ?? o.defaultStrokeWidth ?? 2;
-        this.defaultStrokeOpacity = o.defaultStrokeOpacity ?? 1;
-        this.defaultPolygonAltitudeMode = o.defaultPolygonAltitudeMode ?? 'absolute';
-        this.defaultPolygonAltitude = o.defaultPolygonAltitude ?? o.defaultPolygonAltitudeOffset ?? 0;
+        // Новые имена (fill, stroke, …) имеют приоритет; default* оставлены как deprecated-алиасы.
+        this.defaultFillColor = o.fill ?? o.defaultFill ?? o.defaultFillColor ?? '#3388ff';
+        this.defaultFillOpacity = o.fillOpacity ?? o.defaultFillOpacity ?? 0.5;
+        this.defaultStrokeColor = o.stroke ?? o.defaultStroke ?? o.defaultStrokeColor ?? '#000000';
+        this.defaultStrokeWidth = o.strokeWidth ?? o.defaultWidth ?? o.defaultStrokeWidth ?? 2;
+        this.defaultStrokeOpacity = o.strokeOpacity ?? o.defaultStrokeOpacity ?? 1;
+        this.defaultPolygonAltitudeMode = o.polygonAltitudeMode ?? o.defaultPolygonAltitudeMode ?? 'absolute';
+        this.defaultPolygonAltitude = o.polygonAltitude ?? o.defaultPolygonAltitude ?? o.defaultPolygonAltitudeOffset ?? 0;
         // undefined = «не задано явно»: Polygon сам выберет дефолт (для глобуса — true).
-        this.defaultPolygonDepthTest = o.defaultPolygonDepthTest;
-        this.defaultPolygonDepthWrite = o.defaultPolygonDepthWrite;
-        this.defaultPolygonMinZoom = o.defaultPolygonMinZoom ?? -Infinity;
-        this.defaultPolygonMaxZoom = o.defaultPolygonMaxZoom ?? Infinity;
-        this.defaultPolygonExtruded = o.defaultPolygonExtruded ?? false;
-        this.defaultPolygonLabelMode = o.defaultPolygonLabelMode ?? 'point';
-        this.defaultPolygonLabelOptions = o.defaultPolygonLabelOptions ?? null;
-        this.defaultTitleCaps = o.defaultTitleCaps ?? null;
-        this.defaultPolygonHeight = o.defaultPolygonHeight ?? 0;
-        this.defaultPolygonMinHeight = o.defaultPolygonMinHeight ?? 0;
+        this.defaultPolygonDepthTest = o.polygonDepthTest ?? o.defaultPolygonDepthTest;
+        this.defaultPolygonDepthWrite = o.polygonDepthWrite ?? o.defaultPolygonDepthWrite;
+        this.defaultPolygonMinZoom = o.polygonMinZoom ?? o.defaultPolygonMinZoom ?? -Infinity;
+        this.defaultPolygonMaxZoom = o.polygonMaxZoom ?? o.defaultPolygonMaxZoom ?? Infinity;
+        this.defaultPolygonExtruded = o.polygonExtruded ?? o.defaultPolygonExtruded ?? false;
+        this.defaultPolygonLabelMode = o.labelMode ?? o.defaultPolygonLabelMode ?? 'point';
+        this.defaultPolygonLabelOptions = o.labelOptions ?? o.defaultPolygonLabelOptions ?? null;
+        this.defaultTitleCaps = o.titleCaps ?? o.defaultTitleCaps ?? null;
+        this.defaultPolygonHeight = o.polygonHeight ?? o.defaultPolygonHeight ?? 0;
+        this.defaultPolygonMinHeight = o.polygonMinHeight ?? o.defaultPolygonMinHeight ?? 0;
 
-        this.defaultPolygon3DPrimitiveType = o.defaultPolygon3DPrimitiveType ?? 'box';
-        this.defaultPolygon3DSize = o.defaultPolygon3DSize ?? null;
-        this.defaultPolygon3DAnchor = o.defaultPolygon3DAnchor ?? [0.5, 0, 0.5];
-        this.defaultPolygon3DAltitude = o.defaultPolygon3DAltitude ?? 0;
-        this.defaultPolygon3DAltitudeMode = o.defaultPolygon3DAltitudeMode ?? 'clampToGround';
-        this.defaultPolygon3DFit = o.defaultPolygon3DFit ?? 'stretch';
-        this.defaultPolygon3DRotate = o.defaultPolygon3DTurns ?? o.defaultPolygon3DRotate ?? 0;
-        this.defaultPolygon3DModelUrl = o.defaultPolygon3DModelUrl ?? null;
-        this.defaultPolygon3DDepthTest = o.defaultPolygon3DDepthTest ?? true;
-        this.defaultPolygon3DDepthWrite = o.defaultPolygon3DDepthWrite ?? true;
+        this.defaultPolygon3DPrimitiveType = o.polygon3DPrimitiveType ?? o.defaultPolygon3DPrimitiveType ?? 'box';
+        this.defaultPolygon3DSize = o.polygon3DSize ?? o.defaultPolygon3DSize ?? null;
+        this.defaultPolygon3DAnchor = o.polygon3DAnchor ?? o.defaultPolygon3DAnchor ?? [0.5, 0, 0.5];
+        this.defaultPolygon3DAltitude = o.polygon3DAltitude ?? o.defaultPolygon3DAltitude ?? 0;
+        this.defaultPolygon3DAltitudeMode = o.polygon3DAltitudeMode ?? o.defaultPolygon3DAltitudeMode ?? 'clampToGround';
+        this.defaultPolygon3DFit = o.polygon3DFit ?? o.defaultPolygon3DFit ?? 'stretch';
+        this.defaultPolygon3DRotate = o.polygon3DTurns ?? o.defaultPolygon3DTurns ?? o.defaultPolygon3DRotate ?? 0;
+        this.defaultPolygon3DModelUrl = o.polygon3DModelUrl ?? o.defaultPolygon3DModelUrl ?? null;
+        this.defaultPolygon3DDepthTest = o.polygon3DDepthTest ?? o.defaultPolygon3DDepthTest ?? true;
+        this.defaultPolygon3DDepthWrite = o.polygon3DDepthWrite ?? o.defaultPolygon3DDepthWrite ?? true;
 
         this.legendToOptions = o.legendToOptions ?? null;
     }
@@ -712,7 +850,7 @@ if (this.crs) await Projections.ensure(this.crs);
     }
 
     // ── style helpers (тонкие обёртки над GeojsonUtils) ─────────────
-    _getTitle(props: Props): string { return getTitle(this.titleField, props); }
+    _getTitle(props: Props): string { return getTitle(this.titleField, props, this.titleFallback); }
     _getTooltip(props: Props): string { return getTooltip(this.tooltip, this.tooltipField, props); }
     _evaluateValueExpression(props: Props, exprOrFn: string | ((p: Props) => number)): number {
         return evaluateValueExpression(props, exprOrFn);

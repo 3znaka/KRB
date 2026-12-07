@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Умолчания слоя и переопределение стилем</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }
+    #out {
+        position: absolute; left: 8px; bottom: 8px; z-index: 9999;
+        background: rgba(255,255,255,0.92); padding: 8px; font: 12px/1.4 monospace;
+        white-space: pre; max-width: 60%; max-height: 40%; overflow: auto;
+    }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out"></pre>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+await KRB.addCrs(['ADPKP:0072']);
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'ADPKP:0072',
+    layers: [],
+    view: new KRB.View({ centerLonLat: [10, 20], zoom: 1, minZoom: 0, maxZoom: 15 }),
+});
+
+// Тестовые данные: три полигона с разными признаками.
+const data = {
+    type: 'FeatureCollection',
+    features: [
+        { type: 'Feature', properties: { name: 'A-default', kind: 'plain' },
+          geometry: { type: 'Polygon', coordinates: [[[-60, 0], [-30, 0], [-30, 30], [-60, 30], [-60, 0]]] } },
+        { type: 'Feature', properties: { name: 'B-styled', kind: 'hot' },
+          geometry: { type: 'Polygon', coordinates: [[[0, 0], [30, 0], [30, 30], [0, 30], [0, 0]]] } },
+        { type: 'Feature', properties: { name: 'C-callback', kind: 'cold' },
+          geometry: { type: 'Polygon', coordinates: [[[60, 0], [90, 0], [90, 30], [60, 30], [60, 0]]] } },
+    ],
+};
+
+const layer = new KRB.GeoJSONLayer({
+    data,
+    titleField: 'name',
+
+    // ── Умолчания слоя (новые простые имена) ──
+    fill:        '#3388ff',   // заливка по умолчанию
+    fillOpacity: 0.4,
+    stroke:      '#000000',   // обводка по умолчанию
+    strokeWidth: 1,
+    labelMode:   'point',
+
+    // ── Стилизация данных: переопределяет умолчания для категорий ──
+    style: {
+        // by — поле, по значению которого выбирается правило из cases.
+        // Без него ищется props.category, которого в данных нет.
+        by: 'kind',
+        polygon: {
+            cases: {
+                // Категория 'hot' перекрывает fill и толщину обводки.
+                hot: { fill: '#ff3300', strokeWidth: 4, fillOpacity: 0.8 },
+            },
+            // default: правило для всех остальных (здесь пусто — остаются умолчания).
+        },
+    },
+
+    // ── Функция на объект: самый сильный уровень, перекрывает style ──
+    polygonToOptions: (feature, props) =>
+        props.kind === 'cold' ? { fill: '#00aaff', strokeWidth: 2 } : null,
+}).addTo(map);
+
+// Проверка: читаем итоговые опции созданных полигонов и выводим на экран.
+const out = document.getElementById('out');
+const report = [];
+// У слоя нет публичного getObjects(): объекты лежат во внутреннем _objects.
+// Это проверочная страница, поэтому читаем поля полигона напрямую.
+for (const obj of layer._objects ?? []) {
+    const p = obj._properties ?? {};
+    report.push(
+        `${p.name ?? '?'}: fill=${obj._fillColor} fillOpacity=${obj._fillOpacity} `
+        + `stroke=${obj._strokeColor} width=${obj._strokeWidth}`,
+    );
+}
+out.textContent = 'Ожидаемо:\n'
+    + '  A-default  -> умолчания слоя (#3388ff, 0.4, width 1)\n'
+    + '  B-styled   -> style.cases.hot (#ff3300, 0.8, width 4)\n'
+    + '  C-callback -> polygonToOptions (#00aaff, fillOpacity 0.4 из умолчания, width 2)\n\nФакт:\n'
+    + (report.join('\n') || '(объекты не получены — проверьте getObjects в API слоя)');
+</script>
+</body>
+</html>

@@ -239,13 +239,16 @@ export interface VectorStyleAliases extends LineStyleAliases {
 export const POINT_ALIASES: Record<string, string> = { icon: 'iconUrl' };
 export const MARKER3D_ALIASES: Record<string, string> = { model: 'modelUrl' };
 export const LINE_ALIASES: Record<string, string> = {
-    stroke: 'color', 'stroke-color': 'color',
-    'stroke-width': 'width', 'stroke-opacity': 'opacity',
+    stroke: 'color', 'stroke-color': 'color', strokeColor: 'color',
+    'stroke-width': 'width', strokeWidth: 'width',
+    'stroke-opacity': 'opacity', strokeOpacity: 'opacity',
 };
 export const POLYGON_ALIASES: Record<string, string> = {
     fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
-    stroke: 'stroke', 'stroke-color': 'stroke',
-    'stroke-width': 'width', 'stroke-opacity': 'strokeOpacity',
+    fillColor: 'fill', fillOpacity: 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke', strokeColor: 'stroke',
+    'stroke-width': 'width', strokeWidth: 'width',
+    'stroke-opacity': 'strokeOpacity',
 };
 export const AREA3D_ALIASES: Record<string, string> = { model: 'modelUrl' };
 export const VECTOR_ALIASES: Record<string, string> = {
@@ -578,6 +581,11 @@ export interface GeoJSONLayerOptions {
     tooltipField?: string | null;
     tooltipOnHover?: boolean;
     titleField?: string | null;
+    /**
+     * Брать подпись из props.title / props.name, если titleField не задан или пуст.
+     * По умолчанию false: подпись полигонов/точек задаётся только через titleField.
+     */
+    titleFallback?: boolean;
 
     extendAntarctica?: boolean;
 
@@ -609,90 +617,258 @@ export interface GeoJSONLayerOptions {
     dotsToOptions?: (feature: GeoJSONFeature, props: Props) => DotsSpawnOptions | null;
     onEachDots?: (feature: GeoJSONFeature, cloud: PointCloud) => void;
 
+    /** URL иконки точек по умолчанию. */
+    pointIconUrl?: string;
+    /** Размер иконки точек по умолчанию. */
+    pointIconSize?: IconSize;
+    /** Якорь иконки точек по умолчанию. */
+    pointAnchor?: [number, number];
+    /** Примитив 3D-точек по умолчанию. */
+    point3DPrimitiveType?: PrimitiveType;
+    /** Размер 3D-точек по умолчанию. */
+    point3DSize?: SizeSpec | null;
+    /** Якорь 3D-точек по умолчанию. */
+    point3DAnchor?: Vec3;
+    /** Высота 3D-точек по умолчанию. */
+    point3DAltitude?: number;
+    /** Режим высоты 3D-точек по умолчанию. */
+    point3DAltitudeMode?: 'clampToGround' | 'absolute';
+    /** @deprecated Используйте `pointIconUrl`. */
     defaultIconUrl?: string;
+    /** @deprecated Используйте `pointIconSize`. */
     defaultIconSize?: IconSize;
+    /** @deprecated Используйте `pointAnchor`. */
     defaultAnchor?: [number, number];
-
+    /** @deprecated Используйте `point3DPrimitiveType`. */
     default3DPrimitiveType?: PrimitiveType;
+    /** @deprecated Используйте `point3DSize`. */
     default3DSize?: SizeSpec | null;
+    /** @deprecated Используйте `point3DAnchor`. */
     default3DAnchor?: Vec3;
+    /** @deprecated Используйте `point3DAltitude`. */
     default3DAltitude?: number;
+    /** @deprecated Используйте `point3DAltitudeMode`. */
     default3DAltitudeMode?: 'clampToGround' | 'absolute';
 
+    /** Цвет линий по умолчанию. */
+    lineColor?: string | number;
+    /** Толщина линий по умолчанию. */
+    lineWidth?: number;
+    /** Непрозрачность линий по умолчанию. */
+    lineOpacity?: number;
+    /** Режим высоты линий по умолчанию. */
+    lineAltitudeMode?: 'clampToGround' | 'absolute';
+    /** Высота линий по умолчанию. */
+    lineAltitude?: number;
+    /** Тест глубины линий по умолчанию. */
+    lineDepthTest?: boolean;
+    /** Запись глубины линий по умолчанию. */
+    lineDepthWrite?: boolean;
+    /** Минимальный зум видимости линий. */
+    lineMinZoom?: number;
+    /** Максимальный зум видимости линий. */
+    lineMaxZoom?: number;
+    /** @deprecated Используйте `lineColor`. */
     defaultLineColor?: string | number;
+    /** @deprecated Используйте `lineWidth`. */
     defaultLineWidth?: number;
+    /** @deprecated Используйте `lineOpacity`. */
     defaultLineOpacity?: number;
+    /** @deprecated Используйте `lineAltitudeMode`. */
     defaultLineAltitudeMode?: 'clampToGround' | 'absolute';
+    /** @deprecated Используйте `lineAltitude`. */
     defaultLineAltitude?: number;
-    /** @deprecated */
+    /** @deprecated Используйте `lineAltitude`. */
     defaultLineAltitudeOffset?: number;
+    /** @deprecated Используйте `lineDepthTest`. */
     defaultLineDepthTest?: boolean;
+    /** @deprecated Используйте `lineDepthWrite`. */
     defaultLineDepthWrite?: boolean;
+    /** @deprecated Используйте `lineMinZoom`. */
     defaultLineMinZoom?: number;
+    /** @deprecated Используйте `lineMaxZoom`. */
     defaultLineMaxZoom?: number;
 
+    /** Цвет векторов по умолчанию. */
+    vectorColor?: string | number;
+    /** Толщина векторов по умолчанию. */
+    vectorWidth?: number;
+    /** Непрозрачность векторов по умолчанию. */
+    vectorOpacity?: number;
+    /** Размер стрелки вектора по умолчанию. */
+    vectorArrowSize?: number;
+    /** Единицы размера стрелки ('px' | …). */
+    vectorArrowSizeMode?: ArrowSizeMode;
+    /** Масштаб высоты вектора. */
+    vectorHeightScale?: number;
+    /** Высота вектора по умолчанию. */
+    vectorAltitude?: number;
+    /** Режим высоты вектора по умолчанию. */
+    vectorAltitudeMode?: 'clampToGround' | 'absolute';
+    /** Тест глубины векторов по умолчанию. */
+    vectorDepthTest?: boolean;
+    /** Запись глубины векторов по умолчанию. */
+    vectorDepthWrite?: boolean;
+    /** Минимальный зум видимости векторов. */
+    vectorMinZoom?: number;
+    /** Максимальный зум видимости векторов. */
+    vectorMaxZoom?: number;
+    /** Упрощение геометрии векторов. */
+    vectorSimplify?: boolean;
+    /** Допуск упрощения векторов. */
+    vectorSimplifyTolerance?: number;
+    /** Шаг зума для упрощения векторов. */
+    vectorSimplifyZoomBucket?: number;
+    /** @deprecated Используйте `vectorColor`. */
     defaultVectorColor?: string | number;
+    /** @deprecated Используйте `vectorWidth`. */
     defaultVectorWidth?: number;
+    /** @deprecated Используйте `vectorOpacity`. */
     defaultVectorOpacity?: number;
+    /** @deprecated Используйте `vectorArrowSize`. */
     defaultVectorArrowSize?: number;
+    /** @deprecated Используйте `vectorArrowSizeMode`. */
     defaultVectorArrowSizeMode?: ArrowSizeMode;
+    /** @deprecated Используйте `vectorHeightScale`. */
     defaultVectorHeightScale?: number;
+    /** @deprecated Используйте `vectorAltitude`. */
     defaultVectorAltitude?: number;
+    /** @deprecated Используйте `vectorAltitudeMode`. */
     defaultVectorAltitudeMode?: 'clampToGround' | 'absolute';
+    /** @deprecated Используйте `vectorDepthTest`. */
     defaultVectorDepthTest?: boolean;
+    /** @deprecated Используйте `vectorDepthWrite`. */
     defaultVectorDepthWrite?: boolean;
+    /** @deprecated Используйте `vectorMinZoom`. */
     defaultVectorMinZoom?: number;
+    /** @deprecated Используйте `vectorMaxZoom`. */
     defaultVectorMaxZoom?: number;
+    /** @deprecated Используйте `vectorSimplify`. */
     defaultVectorSimplify?: boolean;
+    /** @deprecated Используйте `vectorSimplifyTolerance`. */
     defaultVectorSimplifyTolerance?: number;
+    /** @deprecated Используйте `vectorSimplifyZoomBucket`. */
     defaultVectorSimplifyZoomBucket?: number;
 
     /** Заливка полигонов по умолчанию (цвет с альфой). */
+    fill?: string | number;
+    /** Непрозрачность заливки полигонов по умолчанию. */
+    fillOpacity?: number;
+    /** Цвет обводки полигонов по умолчанию. */
+    stroke?: string | number;
+    /** Толщина обводки полигонов по умолчанию. */
+    strokeWidth?: number;
+    /** Непрозрачность обводки полигонов по умолчанию. */
+    strokeOpacity?: number;
+    /** @deprecated Используйте `fill`. */
     defaultFill?: string | number;
-    /** @deprecated Используйте `defaultFill`. */
+    /** @deprecated Используйте `fill`. */
     defaultFillColor?: string | number;
-    /** @deprecated Альфа задаётся в `defaultFill`. */
+    /** @deprecated Используйте `fillOpacity`. */
     defaultFillOpacity?: number;
-    /** Обводка полигонов по умолчанию. */
+    /** @deprecated Используйте `stroke`. */
     defaultStroke?: string | number;
-    /** @deprecated Используйте `defaultStroke`. */
+    /** @deprecated Используйте `stroke`. */
     defaultStrokeColor?: string | number;
-    /** Толщина обводки по умолчанию. */
+    /** @deprecated Используйте `strokeWidth`. */
     defaultWidth?: number;
-    /** @deprecated Используйте `defaultWidth`. */
+    /** @deprecated Используйте `strokeWidth`. */
     defaultStrokeWidth?: number;
-    /** @deprecated Альфа задаётся в `defaultStroke`. */
+    /** @deprecated Используйте `strokeOpacity`. */
     defaultStrokeOpacity?: number;
-    defaultPolygonAltitudeMode?: 'clampToGround' | 'absolute';
-    defaultPolygonAltitude?: number;
-    /** @deprecated */
-    defaultPolygonAltitudeOffset?: number;
-    defaultPolygonDepthTest?: boolean;
-    defaultPolygonDepthWrite?: boolean;
-    defaultPolygonMinZoom?: number;
-    defaultPolygonMaxZoom?: number;
-    defaultPolygonExtruded?: boolean;
-    /** Режим подписи полигонов по умолчанию: 'point' (в точке) | 'inside' (внутри, по кривым). */
-    defaultPolygonLabelMode?: 'point' | 'inside';
-    /** Настройки раскладки для labelMode 'inside' (все расстояния — в em от размера шрифта). */
-    defaultPolygonLabelOptions?: Record<string, number>;
+    /** Режим высоты полигонов по умолчанию. */
+    polygonAltitudeMode?: 'clampToGround' | 'absolute';
+    /** Высота полигонов по умолчанию. */
+    polygonAltitude?: number;
+    /** Тест глубины полигонов по умолчанию. */
+    polygonDepthTest?: boolean;
+    /** Запись глубины полигонов по умолчанию. */
+    polygonDepthWrite?: boolean;
+    /** Минимальный зум видимости полигонов. */
+    polygonMinZoom?: number;
+    /** Максимальный зум видимости полигонов. */
+    polygonMaxZoom?: number;
+    /** Выдавливание полигонов по умолчанию. */
+    polygonExtruded?: boolean;
+    /** Высота выдавливания полигонов по умолчанию. */
+    polygonHeight?: number;
+    /** Минимальная высота выдавливания полигонов по умолчанию. */
+    polygonMinHeight?: number;
     /** Капители подписей объектов слоя по умолчанию; свойство feature переопределяет. */
-    defaultTitleCaps?: boolean;
-    defaultPolygonHeight?: number;
-    defaultPolygonMinHeight?: number;
+    titleCaps?: boolean;
+    /** Режим подписи полигонов по умолчанию: 'point' (в точке) | 'inside' (внутри, по кривым). */
+    labelMode?: 'point' | 'inside';
+    /** Настройки раскладки для labelMode 'inside' (все расстояния — в em от размера шрифта). */
+    labelOptions?: Record<string, number>;
 
-    defaultPolygon3DPrimitiveType?: PrimitiveType;
-    defaultPolygon3DSize?: SizeSpec | null;
-    defaultPolygon3DAnchor?: [number, number, number];
-    defaultPolygon3DAltitude?: number;
-    defaultPolygon3DAltitudeMode?: 'clampToGround' | 'absolute';
-    defaultPolygon3DFit?: Area3DFit;
+    /** Примитив 3D-полигонов по умолчанию. */
+    polygon3DPrimitiveType?: PrimitiveType;
+    /** Размер 3D-полигонов по умолчанию. */
+    polygon3DSize?: SizeSpec | null;
+    /** Якорь 3D-полигонов по умолчанию. */
+    polygon3DAnchor?: [number, number, number];
+    /** Высота 3D-полигонов по умолчанию. */
+    polygon3DAltitude?: number;
+    /** Режим высоты 3D-полигонов по умолчанию. */
+    polygon3DAltitudeMode?: 'clampToGround' | 'absolute';
+    /** Подгонка 3D-модели под полигон по умолчанию. */
+    polygon3DFit?: Area3DFit;
     /** Поворот 3D-полигонов по умолчанию, четверти оборота (0..3). */
+    polygon3DTurns?: number;
+    /** URL модели 3D-полигонов по умолчанию. */
+    polygon3DModelUrl?: string | null;
+    /** Тест глубины 3D-полигонов по умолчанию. */
+    polygon3DDepthTest?: boolean;
+    /** Запись глубины 3D-полигонов по умолчанию. */
+    polygon3DDepthWrite?: boolean;
+
+    /** @deprecated Используйте `polygonAltitudeMode`. */
+    defaultPolygonAltitudeMode?: 'clampToGround' | 'absolute';
+    /** @deprecated Используйте `polygonAltitude`. */
+    defaultPolygonAltitude?: number;
+    /** @deprecated Используйте `polygonAltitude`. */
+    defaultPolygonAltitudeOffset?: number;
+    /** @deprecated Используйте `polygonDepthTest`. */
+    defaultPolygonDepthTest?: boolean;
+    /** @deprecated Используйте `polygonDepthWrite`. */
+    defaultPolygonDepthWrite?: boolean;
+    /** @deprecated Используйте `polygonMinZoom`. */
+    defaultPolygonMinZoom?: number;
+    /** @deprecated Используйте `polygonMaxZoom`. */
+    defaultPolygonMaxZoom?: number;
+    /** @deprecated Используйте `polygonExtruded`. */
+    defaultPolygonExtruded?: boolean;
+    /** @deprecated Используйте `polygonHeight`. */
+    defaultPolygonHeight?: number;
+    /** @deprecated Используйте `polygonMinHeight`. */
+    defaultPolygonMinHeight?: number;
+    /** @deprecated Используйте `titleCaps`. */
+    defaultTitleCaps?: boolean;
+    /** @deprecated Используйте `labelMode`. */
+    defaultPolygonLabelMode?: 'point' | 'inside';
+    /** @deprecated Используйте `labelOptions`. */
+    defaultPolygonLabelOptions?: Record<string, number>;
+    /** @deprecated Используйте `polygon3DPrimitiveType`. */
+    defaultPolygon3DPrimitiveType?: PrimitiveType;
+    /** @deprecated Используйте `polygon3DSize`. */
+    defaultPolygon3DSize?: SizeSpec | null;
+    /** @deprecated Используйте `polygon3DAnchor`. */
+    defaultPolygon3DAnchor?: [number, number, number];
+    /** @deprecated Используйте `polygon3DAltitude`. */
+    defaultPolygon3DAltitude?: number;
+    /** @deprecated Используйте `polygon3DAltitudeMode`. */
+    defaultPolygon3DAltitudeMode?: 'clampToGround' | 'absolute';
+    /** @deprecated Используйте `polygon3DFit`. */
+    defaultPolygon3DFit?: Area3DFit;
+    /** @deprecated Используйте `polygon3DTurns`. */
     defaultPolygon3DTurns?: number;
-    /** @deprecated Используйте `defaultPolygon3DTurns`. */
+    /** @deprecated Используйте `polygon3DTurns`. */
     defaultPolygon3DRotate?: number;
+    /** @deprecated Используйте `polygon3DModelUrl`. */
     defaultPolygon3DModelUrl?: string | null;
+    /** @deprecated Используйте `polygon3DDepthTest`. */
     defaultPolygon3DDepthTest?: boolean;
+    /** @deprecated Используйте `polygon3DDepthWrite`. */
     defaultPolygon3DDepthWrite?: boolean;
 }
 
@@ -707,6 +883,23 @@ export function pickStyleLevel(cfg: StyleTypeConfig | undefined, value: any): St
         if (c) return c;
     }
     return cfg.default ?? null;
+}
+
+/**
+ * Проверка стиля: при наличии `cases` поле `by` обязательно — по нему выбирается
+ * правило. Без `by` правило молча не применялось бы (искался бы `props.category`).
+ */
+export function assertStyleHasBy(style: StyleConfig | null | undefined): void {
+    if (!style) return;
+    const hasCases = !!style.cases || (['polygon', 'line', 'point', 'area3D', 'marker3D', 'vector'] as const)
+        .some(k => !!(style as any)[k]?.cases);
+    if (hasCases && !style.by) {
+        throw new Error(
+            'GeoJSON style: при использовании `cases` обязательно укажите `by` — '
+            + 'имя поля свойств, по значению которого выбирается правило. '
+            + 'Пример: style: { by: "kind", polygon: { cases: { hot: {...} } } }',
+        );
+    }
 }
 
 export function resolveStyle(style: StyleConfig | null, props: Props, type: StyleTypeKey): StyleRule | null {
@@ -727,6 +920,13 @@ export function normalizeStyle<T extends Record<string, any>>(
     if (!src) return null;
     const out: any = { ...src };
     for (const [alias, canonical] of Object.entries(aliases)) {
+        // Самоалиас (fill → fill): ключ уже каноничный, его нельзя удалять.
+        if (alias === canonical) {
+            if (NUMERIC_OPTION_KEYS.has(canonical) && out[canonical] != null) {
+                out[canonical] = asNumber(out[canonical]) ?? out[canonical];
+            }
+            continue;
+        }
         if (out[canonical] === undefined && out[alias] != null) {
             out[canonical] = NUMERIC_OPTION_KEYS.has(canonical)
                 ? asNumber(out[alias]) ?? out[alias]
@@ -768,7 +968,11 @@ export function evaluateValueExpression(props: Props, exprOrFn: string | ((p: Pr
     } catch { return NaN; }
 }
 
-export function getTitle(titleField: string | null, props: Props): string {
+export function getTitle(
+    titleField: string | null,
+    props: Props,
+    titleFallback = false,
+): string {
     if (titleField) {
         const v = props[titleField];
         if (v != null && v !== '') {
@@ -778,6 +982,9 @@ export function getTitle(titleField: string | null, props: Props): string {
             return s.includes('{') ? interpolate(s, props) : s;
         }
     }
+    // Подпись из props.title / props.name — только по явному запросу (titleFallback).
+    // По умолчанию полигон НЕ подсасывает подпись из name: без titleField подписи нет.
+    if (!titleFallback) return '';
     const fallback = props.title || props.name || '';
     return typeof fallback === 'string' && fallback.includes('{')
         ? interpolate(fallback, props)

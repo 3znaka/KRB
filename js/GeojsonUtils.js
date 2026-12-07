@@ -9,13 +9,16 @@ export const POINT_SHAPE_ALIASES = {
 export const POINT_ALIASES = { icon: 'iconUrl' };
 export const MARKER3D_ALIASES = { model: 'modelUrl' };
 export const LINE_ALIASES = {
-    stroke: 'color', 'stroke-color': 'color',
-    'stroke-width': 'width', 'stroke-opacity': 'opacity',
+    stroke: 'color', 'stroke-color': 'color', strokeColor: 'color',
+    'stroke-width': 'width', strokeWidth: 'width',
+    'stroke-opacity': 'opacity', strokeOpacity: 'opacity',
 };
 export const POLYGON_ALIASES = {
     fill: 'fill', 'fill-color': 'fill', 'fill-opacity': 'fillOpacity',
-    stroke: 'stroke', 'stroke-color': 'stroke',
-    'stroke-width': 'width', 'stroke-opacity': 'strokeOpacity',
+    fillColor: 'fill', fillOpacity: 'fillOpacity',
+    stroke: 'stroke', 'stroke-color': 'stroke', strokeColor: 'stroke',
+    'stroke-width': 'width', strokeWidth: 'width',
+    'stroke-opacity': 'strokeOpacity',
 };
 export const AREA3D_ALIASES = { model: 'modelUrl' };
 export const VECTOR_ALIASES = {
@@ -311,6 +314,21 @@ export function pickStyleLevel(cfg, value) {
     }
     return cfg.default ?? null;
 }
+/**
+ * Проверка стиля: при наличии `cases` поле `by` обязательно — по нему выбирается
+ * правило. Без `by` правило молча не применялось бы (искался бы `props.category`).
+ */
+export function assertStyleHasBy(style) {
+    if (!style)
+        return;
+    const hasCases = !!style.cases || ['polygon', 'line', 'point', 'area3D', 'marker3D', 'vector']
+        .some(k => !!style[k]?.cases);
+    if (hasCases && !style.by) {
+        throw new Error('GeoJSON style: при использовании `cases` обязательно укажите `by` — '
+            + 'имя поля свойств, по значению которого выбирается правило. '
+            + 'Пример: style: { by: "kind", polygon: { cases: { hot: {...} } } }');
+    }
+}
 export function resolveStyle(style, props, type) {
     if (!style)
         return null;
@@ -330,6 +348,13 @@ export function normalizeStyle(src, aliases) {
         return null;
     const out = { ...src };
     for (const [alias, canonical] of Object.entries(aliases)) {
+        // Самоалиас (fill → fill): ключ уже каноничный, его нельзя удалять.
+        if (alias === canonical) {
+            if (NUMERIC_OPTION_KEYS.has(canonical) && out[canonical] != null) {
+                out[canonical] = asNumber(out[canonical]) ?? out[canonical];
+            }
+            continue;
+        }
         if (out[canonical] === undefined && out[alias] != null) {
             out[canonical] = NUMERIC_OPTION_KEYS.has(canonical)
                 ? asNumber(out[alias]) ?? out[alias]
@@ -373,7 +398,7 @@ export function evaluateValueExpression(props, exprOrFn) {
         return NaN;
     }
 }
-export function getTitle(titleField, props) {
+export function getTitle(titleField, props, titleFallback = false) {
     if (titleField) {
         const v = props[titleField];
         if (v != null && v !== '') {
@@ -383,6 +408,10 @@ export function getTitle(titleField, props) {
             return s.includes('{') ? interpolate(s, props) : s;
         }
     }
+    // Подпись из props.title / props.name — только по явному запросу (titleFallback).
+    // По умолчанию полигон НЕ подсасывает подпись из name: без titleField подписи нет.
+    if (!titleFallback)
+        return '';
     const fallback = props.title || props.name || '';
     return typeof fallback === 'string' && fallback.includes('{')
         ? interpolate(fallback, props)

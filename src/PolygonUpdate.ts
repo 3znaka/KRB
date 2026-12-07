@@ -128,6 +128,14 @@ export const PolygonUpdateMixin = {
         if (!map || !this._group) return;
         const self = this as any;
 
+        // Экранные позиции (подпись, центр, якорь картодиаграммы) устаревают на каждом
+        // кадре для ЛЮБОГО полигона — независимо от того, попал он в батч или нет.
+        // Раньше флаг поднимался только в ветке `if (this._batch)` (и в PolygonBatcher
+        // для батченных), поэтому у не-батченных полигонов getDiagramScreenPosition()
+        // возвращал кэш и диаграмма «замирала» при панорамировании и зуме.
+        // Пересчёт остаётся ленивым: getScreenPosition() по запросу.
+        this._screenPosDirty = true;
+
         if (this._batch) {
             if (this._invalidGeometry || !self._isWithinView()) {
                 self._isVisible = false;
@@ -144,7 +152,6 @@ export const PolygonUpdateMixin = {
             // Экранную позицию центроида НЕ пересчитываем каждый кадр для всех
             // полигонов: это дорогая проекция + обход вершин на каждый объект.
             // Её считает getScreenPosition() по запросу (с кэшем на кадр).
-            this._screenPosDirty = true;
             return;
         }
 
@@ -730,26 +737,17 @@ _updateCentroidScreenPos(this: Polygon): void {
         worldY += this._avgNodeHeight;
         worldY += this._minHeight + (this._extruded ? this._height : 0);
 
-        // Точка подписи режима 'point': при спокойной камере она пересчитывается по
-        // видимой части полигона (см. Polygon._updateLabelAnchorIfStable) и хранится
-        // в WGS-84. Тогда подпись/диаграмма остаётся в кадре, даже если центр уехал.
-        const labelLL = (this as any)._labelAnchorLonLat as [number, number] | null;
-
         // ГЛОБУС: центр полигона лежит на ЭЛЛИПСОИДЕ, а `_centroidWorld`
         // хранит плоскую пару (x, z). Берём настоящую мировую точку центра
         // через его lon/lat — иначе подпись висит в плоскости экватора.
         let px = worldX, py = worldY + wgPos.y, pz = worldZ;
         if (map.globe && typeof map.projectSurfacePoint === 'function') {
-            const ll = labelLL ?? this._centroidLonLat();
+            const ll = this._centroidLonLat();
             if (ll) {
                 const v = map.getVec3();
                 const surf = map.projectSurfacePoint(ll, 'EPSG:4326', worldY, v);
                 if (surf) { px = surf.x; py = surf.y; pz = surf.z; }
             }
-        } else if (labelLL && typeof map.project === 'function') {
-            // Плоская карта: найденная точка подписи → плоские мировые (x, z).
-            const xy = map.project(labelLL, 'EPSG:4326');
-            if (xy) { px = xy[0]; pz = xy[1]; py = worldY + wgPos.y; }
         }
 
         // Глобус: центр за горизонтом (обратная сторона) — подпись скрываем так же,
@@ -1031,9 +1029,15 @@ getVisualCenter(this: Polygon): LonLat | null {
             const wc = this._worldCoords[i];
             const y = this._cachedHeights[i] ?? altitude;
             v.set(wc[0] + wgPos.x, y + wgPos.y, wc[1] + wgPos.z).project(map.camera);
-            if (v.z <= -1 || v.z >= 1) return null;
-            const px = (v.x * 0.5 + 0.5) * W;
-            const py = (-v.y * 0.5 + 0.5) * H;
+            // Вершина вне камеры по глубине не участвует в вычислении видимой части,
+            // но НЕ обнуляет bbox целиком: иначе при частичной обрезке полигона
+            // рамка пропадала и fitToPolygon не мог сравнить размер с видимым куском.
+            if (v.z <= -1 || v.z >= 1) continue;
+            // Отсечение по границам экрана: bbox — это ВИДИМАЯ часть полигона,
+            // а не весь полигон в проекции. Без этого рамка «раздувается» до
+            // ушедших за кадр вершин, и диаграмма вылезает за пределы полигона.
+            const px = Math.max(0, Math.min(W, (v.x * 0.5 + 0.5) * W));
+            const py = Math.max(0, Math.min(H, (-v.y * 0.5 + 0.5) * H));
             if (px < minX) minX = px; if (py < minY) minY = py;
             if (px > maxX) maxX = px; if (py > maxY) maxY = py;
         }

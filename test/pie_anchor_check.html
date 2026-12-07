@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка якоря диаграммы: центр иконки == точка привязки</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    diagramToOptions: (f, props) => ({
+        type: 'pie',
+        data: props.nation.map(s => { const [n, v] = String(s).split(': '); return { name: n, value: Number(v) }; }),
+        unitPx: 0.02, fitToPolygon: false,
+        label: props.name,
+    }),
+});
+layer.addTo(map);
+
+setTimeout(() => {
+    const rows = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        const anchor = d.getScreenPosition?.();        // точка привязки на экране
+        const label = d._textLabel;
+        const el = label?.element;
+        if (!anchor || !el) continue;
+        const iconEl = el.querySelector('.krb-icon');
+        if (!iconEl) continue;
+        const r = iconEl.getBoundingClientRect();
+        const iconCenter = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+        rows.push({
+            name: String(d.getText?.()).slice(0, 12),
+            anchor: [Math.round(anchor.x), Math.round(anchor.y)],
+            iconCenter,
+            dx: Math.round(iconCenter[0] - anchor.x),
+            dy: Math.round(iconCenter[1] - anchor.y),
+            iconR: Math.round(r.width / 2),
+        });
+    }
+    const out = document.getElementById('out');
+    out.textContent = 'measured=' + rows.length + '\n' + rows.map(r =>
+        `${r.name} anchor=${JSON.stringify(r.anchor)} iconCenter=${JSON.stringify(r.iconCenter)} d=${r.dx},${r.dy} r=${r.iconR}`
+    ).join('\n');
+    document.body.dataset.done = '1';
+}, 5000);
+</script>
+</body>
+</html>

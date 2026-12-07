@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Автодиагностика: позиция картодиаграммы при панораме/зуме</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font: 11px monospace; }
+    #map { position: absolute; inset: 0; overflow: hidden; }
+    #out { position: absolute; inset: 0; z-index: 9999; background: #fff; padding: 8px;
+           white-space: pre; overflow: auto; display: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out"></pre>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    titleField: 'name',
+    diagramToOptions: (feature, props) => {
+        const data = props.nation.map(s => {
+            const [name, value] = String(s).split(': ');
+            return { name, value: Number(value) };
+        });
+        return { type: 'pie', data, unitPx: 0.02, fitToPolygon: false, width: 1 };
+    },
+});
+layer.addTo(map);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function snapshot(tag) {
+    const rows = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        const diaPos = d.getScreenPosition?.();
+        const polyPos = p.getScreenPosition?.();
+        rows.push({
+            name: (p.getText?.() ?? '?').slice(0, 12),
+            batch: p._batch ? 1 : 0,
+            polyVis: p.isVisible?.() ? 1 : 0,
+            dirty: p._screenPosDirty ? 1 : 0,
+            epoch: p._labelAnchorEpoch,
+            anchorLon: p._diagramAnchorLonLat ? +p._diagramAnchorLonLat[0].toFixed(3) : null,
+            anchorLat: p._diagramAnchorLonLat ? +p._diagramAnchorLonLat[1].toFixed(3) : null,
+            polyX: polyPos ? Math.round(polyPos.x) : null,
+            polyY: polyPos ? Math.round(polyPos.y) : null,
+            diaVis: d.isVisible?.() ? 1 : 0,
+            diaX: diaPos ? Math.round(diaPos.x) : null,
+            diaY: diaPos ? Math.round(diaPos.y) : null,
+        });
+    }
+    const batched = rows.filter(r => r.batch).length;
+    const tm = map.textManager;
+    const dbg = tm?.getDebugStats?.();
+    const cnv = map.renderer?.domElement;
+    const env = {
+        stable: !!dbg?.isStable, frames: dbg?.stableFrames,
+        epoch: tm?._stableEpoch, labels: dbg?.total,
+        canvas: cnv ? [cnv.clientWidth, cnv.clientHeight] : null,
+    };
+    // Полигоны, чьи вершины реально попадают на экран (по кольцу, не по центроиду).
+    let onScreen = 0, onScreenWithDia = 0;
+    const W = cnv?.clientWidth ?? 0, H = cnv?.clientHeight ?? 0;
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        let pts = [];
+        try { pts = p.getScreenRingPairs?.(16) ?? []; } catch { pts = []; }
+        const inside = pts.some(q => q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H);
+        if (!inside) continue;
+        onScreen++;
+        if (d.getScreenPosition?.()) onScreenWithDia++;
+    }
+    return { tag, zoom: +map.continuousZoom.toFixed(2), total: rows.length,
+             batched, visible: rows.filter(r => r.diaX != null).length,
+             onScreen, onScreenWithDia, env, rows };
+}
+
+const out = [];
+function log(s) { out.push(s); }
+
+async function run() {
+    await sleep(8000);                       // дать батчу собраться (бюджет 6 мс/кадр)
+    const before = snapshot('start');
+    log(JSON.stringify(before, null, 0));
+
+    // Панорама: сдвигаем камеру на восток
+    map.jumpTo({ center: [42.0, 55.7558], zoom: 6 });
+    await sleep(300);
+    const moving = snapshot('after-jump(300ms)');
+    log(JSON.stringify(moving, null, 0));
+    await sleep(1600);
+    const settled = snapshot('after-jump(settled)');
+    log(JSON.stringify(settled, null, 0));
+
+    // Зум
+    map.jumpTo({ center: [42.0, 55.7558], zoom: 5 });
+    await sleep(2000);
+    const zoomed = snapshot('after-zoom(settled)');
+    log(JSON.stringify(zoomed, null, 0));
+
+    const el = document.getElementById('out');
+    el.style.display = 'block';
+    el.textContent = out.join('\n\n');
+    document.title = 'DONE';
+    document.body.dataset.done = '1';
+}
+run();
+</script>
+</body>
+</html>

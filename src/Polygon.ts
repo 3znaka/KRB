@@ -454,9 +454,8 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         if (this._labelMode === mode) return this;
         this._labelMode = mode;
         this._polyLabelCache = null;
-        // Точка подписи 'point' считается заново при следующем спокойном кадре.
-        this._labelAnchorLonLat = null;
-        this._labelAnchorSig = null;
+        // Точка диаграммы считается заново при следующем спокойном кадре.
+        this._diagramAnchorLonLat = null;
         this._reattachLabel();
         return this;
     }
@@ -746,8 +745,7 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
     }
 
     /**
-     * Смещение подписи от её точки, px. Место подписи выбирает поиск по свободному
-     * пространству (см. _updateLabelAnchorIfStable), а не фиксированный сдвиг от диаграммы —
+     * Смещение подписи от её точки, px. Подпись стоит в центроиде полигона,
      * поэтому здесь только пользовательское смещение.
      */
     getTitleOffset(): [number, number] {
@@ -761,7 +759,7 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
     getDiagramScreenPosition(): { x: number; y: number } | null {
         if (!this._isVisible) return null;
         if (this._screenPosDirty) {
-            this._updateLabelAnchorIfStable();
+            this._updateDiagramAnchorIfStable();
         }
         return this._projectLonLat(this._diagramAnchorLonLat);
     }
@@ -794,120 +792,91 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
 
     getScreenPosition(): { x: number; y: number } | null {
         if (!this._isVisible) return null;
-        // Ленивый пересчёт: кадр, в котором позицию реально запросили.
+        // Ленивый пересчёт: центроид проецируется заново, когда его реально запросили.
         if (this._screenPosDirty) {
-            // В режиме 'point' при спокойной камере точка подписи пересчитывается
-            // по ВИДИМОЙ части полигона: иначе фиксированный центроид уезжает за кадр,
-            // и подпись (или диаграмма) пропадает, хотя полигон виден.
-            if (this._labelMode === 'point') this._updateLabelAnchorIfStable();
             this._updateCentroidScreenPos();
             this._screenPosDirty = false;
         }
         return this._centroidScreenPos;
     }
 
-    /**
-     * Точка подписи режима 'point' в WGS-84. Пока камера движется — хранится
-     * последняя найденная (подпись не «прыгает»); в спокойном состоянии
-     * пересчитывается заново по видимой части полигона.
-     */
-    /** Эпоха стабильности, на которой точки уже пересчитаны. */
-    _labelAnchorEpoch = -1;
-    _labelAnchorSig: string | null = null;
-    /** Точка подписи (WGS-84), найденная на последней остановке камеры. */
-    _labelAnchorLonLat: [number, number] | null = null;
+    /** Точка диаграммы (WGS-84) для картодиаграмм; подпись-точка её не использует. */
+    _diagramAnchorLonLat: [number, number] | null = null;
 
-    /** Пересчёт точек подписи и диаграммы — ТОЛЬКО на переходе камеры в спокойное состояние. */
-    _updateLabelAnchorIfStable(): void {
+    /**
+     * Пересчёт точки ДИАГРАММЫ по видимой части полигона. Только для картодиаграмм:
+     * точки подписи (labelMode 'point') теперь центроид, см. _updateCentroidScreenPos.
+     */
+    _updateDiagramAnchorIfStable(): void {
         const map = (this as any)._map;
         if (!map) return;
-        // Камера движется — держим последние точки, ничего не пересчитываем.
         const stats = map.textManager?.getDebugStats?.();
         if (!stats || !stats.isStable) return;
-        // Уже пересчитали для этой остановки камеры — повторно не считаем.
         const stillToken = map.textManager?._stableEpoch ?? 0;
-        if (this._labelAnchorEpoch === stillToken) return;
-        this._labelAnchorEpoch = stillToken;
+        const wg = map.worldGroup?.position;
+        const sig = `${map.continuousZoom.toFixed(3)}|`
+            + `${(wg?.x ?? 0).toFixed(2)}|${(wg?.y ?? 0).toFixed(2)}|${(wg?.z ?? 0).toFixed(2)}`;
+        if (this._labelAnchorSig === sig && this._labelAnchorEpoch === stillToken) return;
 
         const pairs = this.getScreenRingPairs(48) ?? [];
         const ring = pairs.map(p => ({ x: p.x, y: p.y }));
 
-        // Оригинальный центроид проверяем ДО проверки контура: он не зависит от видимой
-        // части, и если он в кадре — диаграмма должна встать на него, даже при обрезке.
+        // Центроид, если диаграмма из него полностью помещается в видимую часть.
         const origLL = this._centroidLonLat();
         const origScreen = origLL ? this._projectLonLat(origLL) : null;
-        if (origLL && origScreen && ring.length >= 3
-            && this._pointInRing(origScreen.x, origScreen.y, ring)) {
+        const origFits = origScreen && ring.length >= 3
+            && this._pointInRing(origScreen.x, origScreen.y, ring)
+            && this._distToRing(origScreen.x, origScreen.y, ring) >= this._diagramRadius();
+        if (origLL && origFits) {
             this._diagramAnchorLonLat = origLL;
-            this._placeLabelAround(this._screenGrid(ring, 24), pairs, origScreen, map);
+            this._labelAnchorSig = sig;
+            this._labelAnchorEpoch = stillToken;
             return;
         }
-        if (pairs.length < 3) return;                    // видимой части нет — подпись не считаем
+        if (pairs.length < 3) {
+            this._diagramAnchorLonLat = null;
+            this._labelAnchorEpoch = -1;
+            return;
+        }
 
-        // Сетка видимой части — нужна и диаграмме (fallback), и подписи в любом случае.
         const grid = this._screenGrid(ring, 24);
         if (grid.length === 0) {
             this._diagramAnchorLonLat = null;
+            this._labelAnchorEpoch = -1;
             return;
         }
 
-        // Приоритет диаграммы: оригинальный центроид (проверен выше), затем закреплённая
-        // точка из прошлого расчёта, затем пересчёт по видимой части.
+        // Закреплённая точка из прошлого расчёта — если диаграмма в ней помещается.
         const fixed = this._diagramAnchorLonLat;
         const fixedScreen = fixed ? this._projectLonLat(fixed) : null;
-        if (fixedScreen && this._pointInRing(fixedScreen.x, fixedScreen.y, ring)) {
-            this._placeLabelAround(grid, pairs, fixedScreen, map);
+        if (fixedScreen && this._pointInRing(fixedScreen.x, fixedScreen.y, ring)
+            && this._distToRing(fixedScreen.x, fixedScreen.y, ring) >= this._diagramRadius()) {
+            this._labelAnchorSig = sig;
+            this._labelAnchorEpoch = stillToken;
             return;
         }
 
-        // Пересчёт: самая «глубокая» точка видимой части (максимум удалённости от края).
+        // Пересчёт: самая «глубокая» точка видимой части с учётом радиуса диаграммы.
+        const diaR = this._diagramRadius();
         let dia = grid[0];
-        for (const g of grid) if (g.clear > dia.clear) dia = g;
+        let diaScore = dia.clear - diaR;
+        for (const g of grid) {
+            const score = g.clear - diaR;
+            if (score > diaScore) { diaScore = score; dia = g; }
+        }
         const diaCand = this._screenPointToCandidate(pairs, dia);
         if (!diaCand) {
             this._diagramAnchorLonLat = null;
             return;
         }
         this._diagramAnchorLonLat = diaCand.ll;
-        this._placeLabelAround(grid, pairs, dia, map);
+        this._labelAnchorSig = sig;
+        this._labelAnchorEpoch = stillToken;
     }
 
-    /**
-     * Подпись: свободная точка внутри видимой части, не пересекающая диаграмму,
-     * с предпочтением середины канваса. Пересчитывается на каждой остановке.
-     */
-    _placeLabelAround(
-        grid: Array<{ x: number; y: number; clear: number }>,
-        pairs: Array<{ x: number; y: number; wx: number; wy: number; wz: number }>,
-        dia: { x: number; y: number },
-        map: any,
-    ): void {
-        const fs = this._polyFontSize();
-        const half = Math.hypot(fs * 4, fs * 1.2) / 2;
-        const cw = map?.renderer?.domElement?.clientWidth ?? 0;
-        const ch = map?.renderer?.domElement?.clientHeight ?? 0;
-        const minSep = this._diagramRadius() + half + 4;
-
-        let lab: { x: number; y: number } | null = null;
-        let labScore = -Infinity;
-        for (const g of grid) {
-            const sep = Math.hypot(g.x - dia.x, g.y - dia.y);
-            if (sep < minSep) continue;               // пересекается с диаграммой
-            const clear = g.clear - half;             // запас от края с учётом подписи
-            if (clear < 0) continue;                  // не помещается в контур
-            // Штраф за близость к углам канваса: чем ближе к центру экрана, тем лучше.
-            const nx = cw ? Math.abs(g.x - cw / 2) / (cw / 2) : 0;
-            const ny = ch ? Math.abs(g.y - ch / 2) / (ch / 2) : 0;
-            const centrality = 1 - Math.max(nx, ny);
-            const score = Math.min(clear, sep) + 0.5 * centrality * Math.min(clear, sep);
-            if (score > labScore) { labScore = score; lab = g; }
-        }
-        if (lab) {
-            const labCand = this._screenPointToCandidate(pairs, lab);
-            if (labCand) this._labelAnchorLonLat = labCand.ll;
-        }
-    }
-
+    /** Эпоха/сигнатура для пересчёта точки диаграммы. */
+    _labelAnchorEpoch = -1;
+    _labelAnchorSig: string | null = null;
     /** Точки сетки внутри экранного контура с запасом до его рёбер. */
     _screenGrid(
         ring: Array<{ x: number; y: number }>, steps: number,
@@ -931,7 +900,9 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         return out;
     }
 
-    /** Радиус диаграммы полигона (px), 0 если диаграммы нет. */
+    /** Радиус диаграммы полигона (px), 0 если диаграммы нет.
+     *  Размер диаграммы всегда натуральный: fitToPolygon только скрывает её,
+     *  если она не помещается в видимую часть, и не масштабирует. */
     _diagramRadius(): number {
         const d = this._cartodiagram as any;
         return d ? (Number(d.getIconSize?.()?.[1]) || 0) / 2 : 0;
@@ -1064,10 +1035,6 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         }
         return best;
     }
-
-    /** Точка диаграммы в WGS-84 (отдельная от подписи). */
-    _diagramAnchorLonLat: [number, number] | null = null;
-
 
     /** Точка внутри кольца (even-odd). */
     _pointInRing(x: number, y: number, ring: Array<{ x: number; y: number }>): boolean {

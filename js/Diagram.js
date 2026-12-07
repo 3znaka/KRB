@@ -61,8 +61,15 @@ export class Diagram extends Marker {
         const size = type.computeSize(params);
         params.width = size.width;
         params.height = size.height;
+        // Подпись диаграммы выводится DOM-подписью маркера (title), а НЕ на канвасе:
+        // иначе она обрезалась бы по размеру диаграммы. label — алиас title.
+        // titleOffset здесь НЕ задаём: смещение подписи задаётся в getTitleOffset()
+        // и не должно попадать в измерение якоря иконки (иначе точка привязки
+        // диаграммы уезжает вверх вместе с ростом подписи).
+        const domTitle = options.title ?? options.label ?? '';
         super({
             ...options,
+            title: domTitle,
             iconUrl: null,
             iconSize: [size.width, size.height],
             anchor: size.anchor ?? [0.5, 0.5],
@@ -206,12 +213,14 @@ export class Diagram extends Marker {
         return this;
     }
     // ── Подпись ──
+    // label — алиас DOM-подписи маркера (title): хранится в _params и выводится
+    // через TextManager, поэтому не обрезается по размеру канваса.
     getLabel() { return this._params.label; }
     setLabel(l) {
         if (this._params.label === l)
             return this;
         this._params.label = l;
-        this._recompute();
+        this.setTitle(l ?? '');
         return this;
     }
     getDiagramLabelPosition() { return this._params.labelPosition; }
@@ -219,7 +228,9 @@ export class Diagram extends Marker {
         if (this._params.labelPosition === p)
             return this;
         this._params.labelPosition = p;
-        this._recompute();
+        // Смещение подписи вычисляет getTitleOffset() по this._params.labelPosition;
+        // DOM-подпись обновляется на следующем кадре TextManager.
+        this._refreshLabel?.();
         return this;
     }
     getLabelFont() { return this._params.labelFont; }
@@ -350,10 +361,16 @@ export class Diagram extends Marker {
     }
     /**
      * Диаграмма, привязанная к полигону, стоит в точке подписи полигона
-     * (она ищется по видимой части — см. Polygon._updateLabelAnchorIfStable).
+     * (она ищется по видимой части — см. Polygon._updateDiagramAnchorIfStable).
      * Так диаграмма не уезжает за кадр и не расходится с подписью.
      */
     getScreenPosition() {
+        // Скрытую диаграмму не позиционируем: иначе её DOM-подпись (title) остаётся
+        // на экране «оторванной» от карты, когда сама диаграмма ушла за кадр
+        // или не помещается в полигон по fitToPolygon. _isVisible выставляет
+        // Diagram._update на каждом кадре.
+        if (!this._isVisible)
+            return null;
         const poly = this._parentPolygon;
         if (poly && typeof poly.getDiagramScreenPosition === 'function') {
             // С полигоном позиция только подтверждённая (внутри полигона) — иначе не показываем.
@@ -372,6 +389,38 @@ export class Diagram extends Marker {
         return this;
     }
     getCanvas() { return this._canvas; }
+    /**
+     * Габариты DOM-подписи диаграммы на экране: смещение центра подписи от точки
+     * привязки и её полуразмеры. Нужны, чтобы подпись полигона не наезжала на
+     * текст диаграммы (диаграмма с label занимает больше места, чем одна иконка).
+     * null — подписи нет.
+     */
+    getTitleFootprint() {
+        const lbl = this._textLabel;
+        if (!lbl || !this.getText?.())
+            return null;
+        const w = Number(lbl.width) || 0;
+        const h = Number(lbl.height) || 0;
+        if (!(w > 0) || !(h > 0)) {
+            // Ещё не измерена: оцениваем по шрифту и длине строки.
+            const fs = 12;
+            return { dx: 0, dy: this._height / 2 + fs, halfW: String(this.getText()).length * fs * 0.3, halfH: fs };
+        }
+        // Иконка в контейнере стоит от его верха; подпись — ниже (labelPosition: bottom).
+        return { dx: 0, dy: h / 2, halfW: w / 2, halfH: h / 2 };
+    }
+    /**
+     * Смещение DOM-подписи относительно иконки диаграммы.
+     *
+     * Возвращаем [0, 0]: контейнер подписи сам добавляет текстовую строку рядом
+     * с иконкой, и любое дополнительное смещение сдвигает её вместе с иконкой
+     * (точка привязки диаграммы уезжает вверх). Пользовательский `titleOffset`
+     * если задан — уважаем, он применяется только к тексту.
+     */
+    getTitleOffset() {
+        const user = this._userTitleOffset;
+        return user ?? [0, 0];
+    }
     // ── Универсальный setStyle (для обратной совместимости) ──
     setStyle(patch) {
         Object.assign(this._params, patch);
@@ -392,6 +441,10 @@ export class Diagram extends Marker {
                 this._applyHidden();
                 return;
             }
+            // Диаграмма НЕ масштабируется: если натуральный размер не помещается
+            // в видимую часть полигона — она просто скрывается. minScreenScale
+            // задаёт порог: 0.5 — показываем, если диаграмма занимает не более
+            // половины видимой части; 1 — только если вписывается целиком.
             const scale = Math.min(bbox.width / this._width, bbox.height / this._height);
             if (scale < this._minScreenScale) {
                 this._applyHidden();

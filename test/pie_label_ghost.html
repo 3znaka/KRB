@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка: подписи скрытых диаграмм не висят на экране</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    diagramToOptions: (f, props) => ({
+        type: 'pie',
+        data: props.nation.map(s => { const [n, v] = String(s).split(': '); return { name: n, value: Number(v) }; }),
+        unitPx: 0.02, fitToPolygon: false,
+        label: props.name,
+    }),
+});
+layer.addTo(map);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const report = [];
+function audit(tag) {
+    let total = 0, diaVisible = 0, labelShown = 0, ghosts = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        total++;
+        const dv = !!d.isVisible?.();
+        if (dv) diaVisible++;
+        const el = d._textLabel?.element;
+        const shown = el && el.style.display !== 'none' && !d._textLabel?.hiddenByPriority;
+        if (shown) {
+            labelShown++;
+            // «призрак» — подпись видна, а диаграмма нет
+            if (!dv) ghosts.push(String(d.getText?.()).slice(0, 16));
+        }
+    }
+    report.push(`${tag}: total=${total} diaVisible=${diaVisible} labelsShown=${labelShown} ghosts=${ghosts.length}${ghosts.length ? ' [' + ghosts.join(', ') + ']' : ''}`);
+    // где находятся «видимые» диаграммы и какой настоящий центр камеры
+    const vis = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d || !d.isVisible?.()) continue;
+        const pos = d.getScreenPosition?.();
+        vis.push(`${String(d.getText?.()).slice(0, 12)} @${pos ? Math.round(pos.x) + ',' + Math.round(pos.y) : 'null'}`);
+    }
+    report.push('   camera.lonlat=' + JSON.stringify(map.getCenter?.()) + ' zoom=' + map.continuousZoom.toFixed(2) + ' visible: ' + (vis.join(' | ') || '—'));
+    // внутренние поля первых трёх полигонов
+    const dbg = [];
+    let n = 0;
+    for (const p of layer.getObjects()) {
+        if (!p._cartodiagram || n++ >= 3) continue;
+        dbg.push(`${String(p.getText?.()).slice(0, 10)}: polyVis=${p.isVisible?.() ? 1 : 0} dirty=${p._screenPosDirty ? 1 : 0} epoch=${p._labelAnchorEpoch} anchor=${p._diagramAnchorLonLat ? 'yes' : 'null'} batch=${p._batch ? 1 : 0}`);
+    }
+    report.push('   ' + dbg.join(' || '));
+    report.push('   textManager: stable=' + (!!map.textManager?.getDebugStats?.().isStable) + ' stableEpoch=' + map.textManager?._stableEpoch + ' frames=' + map.textManager?.getDebugStats?.().stableFrames);
+}
+
+async function run() {
+    await sleep(6000);
+    audit('start');
+
+    // Уводим камеру далеко так, чтобы все диаграммы ушли за кадр
+    map.jumpTo({ center: [-150, 10], zoom: 4 });
+    await sleep(5000);
+    audit('far-away');
+
+    // И обратно
+    map.jumpTo({ center: [37.6178, 55.7558], zoom: 6 });
+    await sleep(5000);
+    audit('back');
+
+    document.getElementById('out').textContent = report.join('\n');
+    document.body.dataset.done = '1';
+}
+run();
+</script>
+</body>
+</html>

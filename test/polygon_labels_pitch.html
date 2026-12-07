@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Привязка подписей: проекция ADPKP:0072, pitch, панорама</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+await KRB.addCrs(['ADPKP:0072']);
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'ADPKP:0072',
+    layers: [],
+    view: new KRB.View({ centerLonLat: [10, 20], zoom: 1, minZoom: 0, maxZoom: 15 }),
+});
+
+const world = new KRB.GeoJSONLayer({
+    url: 'world.geojson',
+    extendAntarctica: true,
+    defaultFillColor: '#aa0101',
+    defaultStrokeColor: '#000000',
+    defaultStrokeWidth: 0.3,
+}).addTo(map);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function audit(tag) {
+    const W = map.renderer.domElement.clientWidth, H = map.renderer.domElement.clientHeight;
+    let shown = 0, offCanvas = 0, skyLabels = 0;
+    const bad = [];
+    for (const p of world.getObjects()) {
+        const lbl = p._textLabel;
+        const el = lbl?.element;
+        if (!el || el.style.display === 'none' || lbl?.hiddenByPriority) continue;
+        shown++;
+        const pos = p.getScreenPosition?.();
+        if (!pos) continue;
+        // 1) вне канваса
+        if (pos.x < 0 || pos.x > W || pos.y < 0 || pos.y > H) {
+            offCanvas++;
+            bad.push(`${String(p.getText?.()).slice(0,14)} OFF ${Math.round(pos.x)},${Math.round(pos.y)}`);
+            continue;
+        }
+        // 2) «в небе»: есть ли рядом хоть одна вершина полигона на экране?
+        let pairs = [];
+        try { pairs = p.getScreenRingPairs?.(24) ?? []; } catch { pairs = []; }
+        const near = pairs.some(q => Math.abs(q.x - pos.x) < 90 && Math.abs(q.y - pos.y) < 90);
+        if (!near) {
+            skyLabels++;
+            bad.push(`${String(p.getText?.()).slice(0,14)} SKY ${Math.round(pos.x)},${Math.round(pos.y)}`);
+        }
+    }
+    return { tag, shown, offCanvas, skyLabels, bad: bad.slice(0, 8) };
+}
+
+function antarctica(tag) {
+    for (const p of world.getObjects()) {
+        if (String(p.getText?.()) !== 'Antarctica') continue;
+        const pairs = p.getScreenRingPairs?.(24) ?? [];
+        const xs = pairs.map(q => Math.round(q.x)), ys = pairs.map(q => Math.round(q.y));
+        const pos = p.getScreenPosition?.();
+        return `${tag} Antarctica: pairs=${pairs.length} x[${Math.min(...xs)}..${Math.max(...xs)}] y[${Math.min(...ys)}..${Math.max(...ys)}] ` +
+               `pos=${pos ? Math.round(pos.x) + ',' + Math.round(pos.y) : 'null'} ` +
+               `anchor=${p._labelAnchorLonLat ? p._labelAnchorLonLat.map(v => +v.toFixed(2)).join(',') : 'null'} ` +
+               `centroidInFrame=${p._centroidProjectsInFrame?.()}`;
+    }
+    return tag + ' Antarctica: not found';
+}
+
+const res = [];
+async function run() {
+    await sleep(6000); res.push(audit('start'));
+    map.jumpTo({ center: [10, 20], zoom: 1, pitch: 55 }); await sleep(6000); res.push(audit('pitch55'));
+    map.jumpTo({ center: [4, 28], zoom: 1.2, pitch: 60 }); await sleep(6000); res.push(audit('pan+pitch60'));
+    map.jumpTo({ center: [10, 20], zoom: 1, pitch: 0 });  await sleep(6000); res.push(audit('back'));
+
+    document.getElementById('out').textContent = res.map(r =>
+        `${r.tag}: shown=${r.shown} offCanvas=${r.offCanvas} skyLabels=${r.skyLabels}` +
+        (r.bad.length ? '\n   ' + r.bad.join('\n   ') : '') + '\n   ' + antarctica(r.tag)
+    ).join('\n');
+    document.body.dataset.done = '1';
+}
+run();
+</script>
+</body>
+</html>

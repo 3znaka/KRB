@@ -90,7 +90,6 @@ export const DEFAULT_PALETTE = [
     '#9b59b6', '#1abc9c', '#e67e22', '#34495e',
 ];
 const CUBE_DEPTH = 0.35;
-const LABEL_GAP = 4;
 
 function shadeColor(hex: string, percent: number): string {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -894,65 +893,18 @@ export const coinDiagram: DiagramTypeDefinition = {
 };
 // ── withLabel: пробрасывает scale metadata ────────────────────
 
+/**
+ * withLabel: подпись рисуется НЕ на канвасе, а через DOM-подпись маркера (title).
+ * Канвас остаётся ровно размером диаграммы, поэтому длинная подпись не обрезается.
+ * Функция оставлена ради единой точки входа и проброса describeScale.
+ */
 function withLabel(def: DiagramTypeDefinition): DiagramTypeDefinition {
     return {
         name: def.name,
         scaleKind: def.scaleKind,
         describeScale: def.describeScale,
-
-        computeSize(params) {
-            const inner = def.computeSize(params);
-            const { label, labelFont = '11px sans-serif', labelPosition = 'bottom' } = params;
-            if (!label) return inner;
-            const m = measureText(label, labelFont);
-            let w = inner.width, h = inner.height;
-            if (labelPosition === 'top' || labelPosition === 'bottom') {
-                h += m.height + LABEL_GAP;
-            } else if (labelPosition === 'left' || labelPosition === 'right') {
-                w += m.width + LABEL_GAP;
-            }
-            return { width: w, height: h, anchor: [0.5, 0.5] };
-        },
-
-        render(ctx, params) {
-            const { label, labelFont = '11px sans-serif',
-                    labelColor = '#222', labelPosition = 'bottom',
-                    width, height } = params;
-
-            let innerX = 0, innerY = 0, innerW = width, innerH = height;
-            if (label) {
-                const m = measureText(label, labelFont);
-                if (labelPosition === 'bottom')      innerH -= m.height + LABEL_GAP;
-                else if (labelPosition === 'top')    { innerY = m.height + LABEL_GAP; innerH -= m.height + LABEL_GAP; }
-                else if (labelPosition === 'left')   { innerX = m.width + LABEL_GAP;  innerW -= m.width + LABEL_GAP; }
-                else if (labelPosition === 'right')  innerW -= m.width + LABEL_GAP;
-            }
-
-            ctx.save();
-            ctx.translate(innerX, innerY);
-            def.render(ctx, { ...params, width: innerW, height: innerH });
-            ctx.restore();
-
-            if (!label) return;
-
-            ctx.save();
-            ctx.font = labelFont;
-            ctx.fillStyle = labelColor;
-            ctx.textBaseline = 'middle';
-            ctx.textAlign = 'center';
-            const m = measureText(label, labelFont);
-            let tx = width / 2, ty = height / 2;
-            switch (labelPosition) {
-                case 'top':    ty = m.height / 2; break;
-                case 'left':   tx = m.width / 2; break;
-                case 'right':  tx = innerW + LABEL_GAP + m.width / 2; break;
-                case 'inside': break;
-                case 'bottom':
-                default:       ty = innerH + LABEL_GAP + m.height / 2;
-            }
-            ctx.fillText(label, tx, ty);
-            ctx.restore();
-        },
+        computeSize: (params) => def.computeSize(params),
+        render: (ctx, params) => def.render(ctx, params),
     };
 }
 

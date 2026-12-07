@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка: подписи полигонов (без диаграмм) не улетают</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+// Только полигоны с подписями — БЕЗ картодиаграмм.
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    titleField: 'name',
+    style: { fillColor: 'rgba(120,170,220,0.5)', strokeColor: '#333', strokeWidth: 1 },
+});
+layer.addTo(map);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function audit(tag) {
+    const W = map.renderer.domElement.clientWidth, H = map.renderer.domElement.clientHeight;
+    let shown = 0, outsideRing = 0, outsideCanvas = 0, noAnchor = 0;
+    const bad = [];
+    for (const p of layer.getObjects()) {
+        const el = p._textLabel?.element;
+        if (!el || el.style.display === 'none' || p._textLabel?.hiddenByPriority) continue;
+        shown++;
+        const ll = p._labelAnchorLonLat;
+        if (!ll) noAnchor++;
+        const pos = p.getScreenPosition?.();
+        if (!pos) continue;
+        if (pos.x < 0 || pos.x > W || pos.y < 0 || pos.y > H) {
+            outsideCanvas++;
+            bad.push(`${String(p.getText?.()).slice(0, 12)} offCanvas@${Math.round(pos.x)},${Math.round(pos.y)}`);
+            continue;
+        }
+        // точка подписи должна лежать внутри видимого контура полигона
+        let pairs = [];
+        try { pairs = p.getScreenRingPairs?.(32) ?? []; } catch { pairs = []; }
+        const ring = pairs.map(q => ({ x: q.x, y: q.y }));
+        if (ring.length >= 3) {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const xi = ring[i].x, yi = ring[i].y, xj = ring[j].x, yj = ring[j].y;
+                if (((yi > pos.y) !== (yj > pos.y)) && (pos.x < (xj - xi) * (pos.y - yi) / (yj - yi) + xi)) inside = !inside;
+            }
+            if (!inside) { outsideRing++; bad.push(`${String(p.getText?.()).slice(0, 12)} outsideRing`); }
+        }
+    }
+    return { tag, shown, outsideRing, outsideCanvas, noAnchor, details: bad.slice(0, 6) };
+}
+
+const res = [];
+async function run() {
+    await sleep(6000); res.push(audit('start'));
+    map.jumpTo({ center: [39.5, 55.6], zoom: 6.5 }); await sleep(5000); res.push(audit('pan+zoom'));
+    map.jumpTo({ center: [37.0, 56.2], zoom: 5 });   await sleep(5000); res.push(audit('pan+zoom2'));
+    map.jumpTo({ center: [37.6178, 55.7558], zoom: 6 }); await sleep(5000); res.push(audit('back'));
+
+    document.getElementById('out').textContent = res.map(r =>
+        `${r.tag}: shown=${r.shown} outsideRing=${r.outsideRing} offCanvas=${r.outsideCanvas} noAnchor=${r.noAnchor}` +
+        (r.details.length ? '\n   ' + r.details.join('\n   ') : '')
+    ).join('\n');
+    document.body.dataset.done = '1';
+}
+run();
+</script>
+</body>
+</html>

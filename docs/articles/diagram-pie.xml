@@ -33,8 +33,9 @@ const pieLayer = new KRB.GeoJSONLayer({
             'nation.Хоббиты': '#c0392b',
             'nation.Эльфы': '#f1c40f'
         },
-        unitPx: 0.045,
+        unitPx: 0.02,
         //valuePerPx: 22000,
+        fitToPolygon: false,
         labelField: 'name',
         labelPosition: 'bottom',
         labelColor: '#222',
@@ -104,7 +105,9 @@ pieLayer.addTo(map);
         <Option name="diagram.totalBorder" type="string" default="—"
                 description="Цвет рамки суммы." />
         <Option name="diagram.minScreenScale" type="number" default="0.5"
-                description="Минимальный масштаб карты, при котором диаграмма отображается." />
+                description="Минимальный масштаб карты, при котором диаграмма отображается (действует только при fitToPolygon)." />
+        <Option name="diagram.fitToPolygon" type="boolean" default="true"
+                description="Подгонять размер диаграммы под полигон. Если true, диаграммы крупнее полигона скрываются — для пая по населению ставьте false." />
         <Option name="diagram.legend" type="LegendOptions" default="—"
                 description="Легенда диаграмм: title, target (контейнер), template." />
     </Options>

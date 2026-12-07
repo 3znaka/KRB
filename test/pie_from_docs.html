@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Пай из документации — изолированный тест</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; overflow: hidden; }
+    #legend { position: absolute; top: 12px; right: 12px; z-index: 9999; background: #fff; padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.25); font: 12px sans-serif; }
+    .panel { position: absolute; top: 12px; left: 12px; z-index: 9999; background: #fff; padding: 8px 10px; border-radius: 6px; font: 12px sans-serif; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legend"></div>
+<div class="panel">
+    <label><input id="fit" type="checkbox" checked /> fitToPolygon</label><br>
+    <label>unitPx <input id="unit" type="number" step="0.005" value="0.045" style="width:70px" /></label>
+    <button id="apply" type="button">Применить</button>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+   // globe: true,
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+// Контроль: сами данные полигонов (как в статье, через абсолютный путь CDN).
+const DATA_URL = 'https://cdn.mapengine.ru/KRB/data/polygon.geojson';
+
+function buildLayer(fit, unitPx) {
+    return new KRB.GeoJSONLayer({
+        url: DATA_URL,
+        style: { fillColor: 'rgba(255,255,255,0.15)', strokeColor: '#555', strokeWidth: 1 },
+        tooltip: '<b>{fullName}</b><br>Население: {population}',
+        diagramToOptions: (feature, props) => {
+            const COLORS = {
+                'Люди': '#c0392b', 'Эльфы': '#27ae60', 'Хоббиты': '#f39c12',
+                'Джедаи': '#2980b9', 'Гномы': '#8e44ad', 'Дрылы': '#16a085', 'Гнявы': '#7f8c8d',
+            };
+            const data = props.nation.map(s => {
+                const m = String(s).match(/^([^:]+):\s*(\d+)/);
+                if (!m) return null;
+                const value = Number(m[2]);
+                if (!(value > 0)) return null;
+                return { label: m[1].trim(), value, color: COLORS[m[1].trim()] ?? '#999' };
+            }).filter(Boolean);
+            if (!data.length) return null;
+            return {
+                type: 'pie',
+                data,
+                unitPx,
+                fitToPolygon: fit,
+             label: props.name,
+                showTotal: true,
+                stroke: '#333',
+                width: 1,
+                padding: 4,
+                minScreenScale: 0.5,
+            };
+        },
+    });
+}
+
+let layer = null;
+function rebuild() {
+    if (layer) layer.removeFromMap();
+    layer = buildLayer(
+        document.getElementById('fit').checked,
+        parseFloat(document.getElementById('unit').value),
+    );
+    layer.addTo(map);
+}
+
+document.getElementById('apply').addEventListener('click', rebuild);
+rebuild();
+</script>
+</body>
+</html>

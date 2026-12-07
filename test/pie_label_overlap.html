@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка: подпись полигона и подпись диаграммы не пересекаются</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 7 }),
+});
+
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    diagramToOptions: (f, props) => ({
+        type: 'pie',
+        data: props.nation.map(s => { const [n, v] = String(s).split(': '); return { name: n, value: Number(v) }; }),
+        unitPx: 0.02, fitToPolygon: false,
+        label: props.name,                     // подпись диаграммы
+    }),
+});
+layer.addTo(map);
+
+setTimeout(() => {
+    const rows = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        const pEl = p._textLabel?.element;     // подпись полигона
+        const dEl = d._textLabel?.element;     // контейнер диаграммы (+ её подпись)
+        if (!pEl || !dEl) continue;
+        if (pEl.style.display === 'none' || dEl.style.display === 'none') continue;
+        const a = pEl.getBoundingClientRect(), b = dEl.getBoundingClientRect();
+        if (!a.width || !b.width) continue;
+        const ox = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+        const oy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        const overlap = Math.round(ox * oy);
+        rows.push({
+            name: String(p.getText?.()).slice(0, 12),
+            poly: [Math.round(a.left), Math.round(a.top), Math.round(a.width), Math.round(a.height)],
+            dia:  [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)],
+            overlapPx2: overlap,
+        });
+    }
+    const out = document.getElementById('out');
+    out.textContent = 'pairs=' + rows.length + '\n' + rows.map(r =>
+        `${r.name} poly=${JSON.stringify(r.poly)} dia=${JSON.stringify(r.dia)} overlap=${r.overlapPx2}`).join('\n') +
+        '\n\noverlapping=' + rows.filter(r => r.overlapPx2 > 0).length;
+    document.body.dataset.done = '1';
+}, 6000);
+</script>
+</body>
+</html>

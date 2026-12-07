@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка: подпись диаграммы — DOM, а не канвас</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}#map{position:absolute;inset:0;overflow:hidden}</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" style="position:absolute;inset:0;z-index:9999;background:#fff;padding:8px;white-space:pre;overflow:auto"></pre>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 }),
+});
+
+const LONG = 'Крыловский очень长長ное-название-которое-точно-не-поместится-в-канвас';
+
+const layer = new KRB.GeoJSONLayer({
+    url: '../data/polygon.geojson',
+    diagramToOptions: (f, props) => ({
+        type: 'pie',
+        data: props.nation.map(s => { const [n, v] = String(s).split(': '); return { name: n, value: Number(v) }; }),
+        unitPx: 0.02, fitToPolygon: false,
+        label: props.name === 'Крыловский' ? LONG : props.name,
+    }),
+});
+layer.addTo(map);
+
+setTimeout(() => {
+    const rows = [];
+    for (const p of layer.getObjects()) {
+        const d = p._cartodiagram;
+        if (!d) continue;
+        // DOM-подпись диаграммы — элемент TextManager
+        const box = d.getText?.() ?? '';
+        const el = d._textLabel?.element ?? d._label?.element ?? null;
+        rows.push({
+            text: String(box).slice(0, 24),
+            hasEl: !!el,
+            elTag: el ? el.tagName : null,
+            elW: el ? Math.round(el.getBoundingClientRect().width) : null,
+            canvasW: d.getIconSize?.()[0] ?? null,
+        });
+    }
+    const long = rows.find(r => r.text.startsWith('Крыловский'));
+    const out = document.getElementById('out');
+    out.textContent = JSON.stringify({
+        total: rows.length,
+        withDomLabel: rows.filter(r => r.hasEl).length,
+        longLabel: long ?? null,
+        sample: rows.slice(0, 4),
+    }, null, 1);
+    document.body.dataset.done = '1';
+}, 4000);
+</script>
+</body>
+</html>

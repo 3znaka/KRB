@@ -74,7 +74,11 @@ function hasModifier(node, kind) {
 function parseArticleXml(text) {
     const pick = (re) => [...text.matchAll(re)].map(m => m[1]);
     return {
-        methods: pick(/<Method\s+name="([^"]+)"/g),
+        // Методы объявляются в двух разделах: <Setters> и <Getters>.
+        methods: [
+            ...pick(/<Setter\s+name="([^"]+)"/g),
+            ...pick(/<Getter\s+name="([^"]+)"/g),
+        ],
         options: pick(/<Option\s+name="([^"]+)"/g),
         classes: pick(/\bKRB\.(\w+)/g),
         // Вызовы методов из примера: obj.setX( / obj.getX(
@@ -128,11 +132,11 @@ for (const meta of manifest.articles) {
         }
     }
 
-    // Методы, объявленные в <Methods>, должны существовать в каком-либо классе src.
+    // Методы, объявленные в <Setters>/<Getters>, должны существовать в каком-либо классе src.
     const allMethods = new Set();
     for (const { methods } of api.classes.values()) for (const m of methods) allMethods.add(m);
     for (const m of new Set(parsed.methods)) {
-        if (!allMethods.has(m)) errors.push(`${tag} метод <Method name="${m}"> не найден ни в одном классе src/`);
+        if (!allMethods.has(m)) errors.push(`${tag} метод "${m}" не найден ни в одном классе src/`);
     }
 
     // Вызовы set*/get* из примера — тоже должны существовать, и не быть устаревшими.
@@ -142,7 +146,7 @@ for (const meta of manifest.articles) {
         else if (!allMethods.has(call)) errors.push(`${tag} в примере вызывается ${call}(), такого метода нет в src/`);
     }
     for (const m of new Set(parsed.methods)) {
-        if (DEPRECATED.has(m)) errors.push(`${tag} <Method name="${m}"> — устаревший метод, не документируется`);
+        if (DEPRECATED.has(m)) errors.push(`${tag} "${m}" — устаревший метод, не документируется`);
     }
 
     // Опции: имя опции из <Option>. Вложенные пути (a.b) проверяются по последнему сегменту

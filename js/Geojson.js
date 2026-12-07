@@ -7,7 +7,7 @@ import { buildDiagramLegend, buildChoroplethLegend, buildDiagram3DLegend, } from
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
 import { geometryMetrics } from './Geodesy.js';
-import { compileExpressionFilter, compileObjectFilter, mapboxToJsExpr, resolveColorMapValue, resolveStyle, normalizeStyle, interpolateStyle, evaluateValueExpression, getTitle, getTooltip, parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber, } from './GeojsonUtils.js';
+import { compileExpressionFilter, compileObjectFilter, mapboxToJsExpr, resolveStyle, normalizeStyle, expandDiagramFields, interpolateStyle, evaluateValueExpression, getTitle, getTooltip, parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber, } from './GeojsonUtils.js';
 import { PointsMixin } from './GeojsonPoints.js';
 import { ShapesMixin } from './GeojsonShapes.js';
 import { VectorsMixin } from './GeojsonVectors.js';
@@ -589,10 +589,9 @@ export class GeoJSONLayer extends Layer {
             if (this.featureFilter && !this.featureFilter(f))
                 return;
             const p = f.properties ?? {};
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
-                if (isFinite(v) && v > maxValue)
-                    maxValue = v;
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                if (isFinite(s.value) && s.value > maxValue)
+                    maxValue = s.value;
             }
         };
         if (geojson.type === 'FeatureCollection')
@@ -620,10 +619,9 @@ export class GeoJSONLayer extends Layer {
             const p = f.properties ?? {};
             if (p.diagram === false)
                 return;
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
-                if (isFinite(v) && v > 0)
-                    allValues.push(v);
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                if (isFinite(s.value) && s.value > 0)
+                    allValues.push(s.value);
             }
         };
         if (geojson.type === 'FeatureCollection')
@@ -664,8 +662,8 @@ export class GeoJSONLayer extends Layer {
                 return;
             const p = f.properties ?? {};
             let localMax = 0, cnt = 0;
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                const v = s.value;
                 if (isFinite(v) && v > 0) {
                     if (v > localMax)
                         localMax = v;
@@ -828,20 +826,18 @@ export class GeoJSONLayer extends Layer {
             return null;
         const unitM = this._diagram3DAuto?.unitM ?? (typeof cfg.unitM === 'number' ? cfg.unitM : 1);
         const minVal = (cfg.minValueM ?? 0) > 0 ? (cfg.minValueM / unitM) : 0;
-        const data = [];
-        for (const key of cfg.fields) {
-            const raw = Number(props[key]);
-            if (!isFinite(raw))
-                continue;
-            const value = Math.max(raw, minVal);
-            const color = resolveColorMapValue(cfg.colorMap?.[key], raw);
-            data.push(color !== undefined ? { label: key, value, color } : { label: key, value });
-        }
+        const segments = expandDiagramFields(cfg.fields, props, cfg.colorMap);
+        const data = segments.map(s => {
+            const value = Math.max(s.value, minVal);
+            return s.color !== undefined
+                ? { label: s.label, value, color: s.color }
+                : { label: s.label, value };
+        });
         if (!data.length)
             return null;
         let tooltip = this._getTooltip(props);
         if (!tooltip)
-            tooltip = cfg.fields.map(k => `${k}: <b>${props[k]}</b>`).join('<br>');
+            tooltip = data.map(d => `${d.label}: <b>${d.value}</b>`).join('<br>');
         return {
             type: cfg.type ?? 'bar3d', data, unitM,
             barWidthM: cfg.barWidthM, barDepthM: cfg.barDepthM, gapM: cfg.gapM,
@@ -857,16 +853,7 @@ export class GeoJSONLayer extends Layer {
             return null;
         const typeName = cfg.type ?? 'bar';
         const unitPx = resolveDiagramUnitPx(typeName, cfg, this._diagramAuto?.unitPx);
-        const data = cfg.fields.map(key => {
-            const v = Number(props[key]);
-            if (!isFinite(v))
-                return null;
-            const color = resolveColorMapValue(cfg.colorMap?.[key], v);
-            return {
-                label: cfg.labelField ? String(props[cfg.labelField] ?? key) : key,
-                value: v, color,
-            };
-        }).filter((d) => d !== null);
+        const data = expandDiagramFields(cfg.fields, props, cfg.colorMap);
         if (!data.length)
             return null;
         let tooltip = this._getTooltip(props);

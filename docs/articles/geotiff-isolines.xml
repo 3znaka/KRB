@@ -1,83 +1,224 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  Статья: GeoTIFF — изолинии. Пример основан на test/isolines_geotiff.html
-  (проверенный рабочий код). Растр — пример bratkov.tif из test/.
--->
 <Article id="geotiff-isolines">
     <Title>GeoTIFF — изолинии</Title>
-    <Summary>Построить изолинии по растру высот с подписями и бергштрихами.</Summary>
+    <Summary>Изолинии, подписи и бергштрихи по растру.</Summary>
 
     <Example>
-        <Html><![CDATA[<div id="map"></div>]]></Html>
+        <Html><![CDATA[<div id="map"></div>
+<div id="legend" style="position:absolute;right:12px;bottom:12px;z-index:10;background:#fff;padding:8px;border-radius:6px;"></div>]]></Html>
         <Script><![CDATA[
-// Слой GeoTIFF в режиме изолиний.
-// Замените source на свой растр (GeoTIFF с геопривязкой).
-const tiff = new KRB.GeoTiffLayer({
-    source: 'bratkov.tif',
-    mode: ['isolines'],
-    isolineParams: {
-        step: 10,          // шаг обычных горизонталей, в единицах растра
-        majorStep: 50,     // шаг главных горизонталей (кратен step)
-        precision: 0.3,    // точность построения, 0..1
-        labels: true,      // подписывать изолинии значениями
-        labelBudget: 5     // сколько подписей одновременно на экране
-    },
-    isolineHachure: {
-        enabled: true,     // бергштрихи (штрихи, показывающие уклон)
-        lengthPx: 10
-    },
-    onLoad: (layer) => {
-        // Когда растр загрузился — показать его целиком
-        const b = layer.getBounds();
-        if (b) map.fitToBounds(b, { duration: 1.0, padding: 40 });
-    }
-});
-
 const map = new KRB.Map({
     target: 'map',
-    layers: [new KRB.Tile({ texture: 'demo' })],
+    layers: [new KRB.Tile({ url: 'demo' })],
     view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10, pitch: 0 })
+});
+
+const tiff = new KRB.GeoTiffLayer({
+    source: 'https://cdn.mapengine.ru/KRB/data/geotiff.tif',
+    mode: ['isolines'],
+    isolineParams: {
+        step: 10,
+        majorStep: 50,
+        width: 1,
+        majorWidth: 2.2,
+        color: '#7a5a3a',
+        majorColor: '#4a2f14',
+        opacity: 0.9,
+        precision: 0.3,
+        quantile: 0.995,
+        labels: true,
+        labelBudget: 5,
+        labelMajorOnly: false,
+        labelBackground: 'rgba(255,255,255,0.85)',
+        hachures: true,
+        hachureSpacing: 1000,
+        hachureLengthPx: 10,
+        hachureMajorOnly: false,
+        hachureEveryNth: 1,
+        hachureNiceCorners: true,
+        hachureColor: '#5a4632',
+        hachureWidth: 1,
+        hachureBudget: 30
+    },
+    isolineHachure: {
+        enabled: true,
+        budget: 30,
+        lengthPx: 10,
+        majorOnly: false,
+        everyNth: 1,
+        niceCorners: true,
+        color: '#5a4632',
+        width: 2
+    },
+    legend: {
+        title: 'Высоты, м',
+        display: 'classes',
+        target: 'legend'
+    },
+    opacity: 1,
+    blending: 'normal',
+    renderOrder: 995,
+    alwaysOnTop: false,
+    polygonOffset: -4,
+    altitude: 0,
+    minZoom: -Infinity,
+    maxZoom: Infinity,
+    title: 'Изолинии',
+    titleStyle: { color: '#333', fontSize: '12px' },
+    titleCaps: false,
+    titleMinZoom: 8,
+    titleMaxZoom: 18,
+    titleAlign: 'center',
+    titleOffset: [0, -8],
+    titleAllowOverflow: false,
+    titlePriority: 0,
+    tooltip: '<b>Растр высот</b><br>Изолинии с шагом 10 м',
+    properties: { id: 'bratkov-isolines' },
+    userData: { category: 'relief' },
+    onLoad: (layer) => {
+        const b = layer.getBounds();
+        if (b) map.fitToBounds(b, { duration: 1.0, padding: 40 });
+    },
+    onError: (err) => console.error('Ошибка загрузки растра:', err),
+    onProgress: (p) => console.log('загрузка:', Math.round(p * 100) + '%'),
+    onClick: (event, layer) => console.log('клик по изолиниям'),
+    onHover: (hovered) => console.log('наведение:', hovered)
 });
 
 tiff.addTo(map);
 
-// ── Сеттеры (раскомментируйте, чтобы попробовать) ──
-// tiff.setOpacity(0.7);
-// tiff.setZoomBounds(8, 18);
+//tiff.setOpacity(0.7);
+//tiff.setBlending('multiply');
+//tiff.setRenderOrder(990);
+//tiff.setAlwaysOnTop(true);
+//tiff.setPolygonOffset(-2);
+//tiff.setTooltip('Другая подсказка');
+//tiff.setZoomBounds(8, 18);
+//tiff.setAltitude(50);
+//tiff.setTitle('Новая подпись');
+//tiff.setTitleCaps(true);
+//tiff.setVisible(false);
+//tiff.setProperties({ id: 'bratkov-2' });
+//tiff.setUserData({ tag: 'relief' });
 
-// ── Геттеры (раскомментируйте, чтобы увидеть значения в консоли) ──
-// console.log('границы растра:', tiff.getBounds());
-// console.log('данные изолиний:', tiff.getIsolineDebugInfo());
+//console.log(tiff.getBounds());
+//console.log(tiff.getOpacity());
+//console.log(tiff.getBlending());
+//console.log(tiff.getRenderOrder());
+//console.log(tiff.getAlwaysOnTop());
+//console.log(tiff.getPolygonOffset());
+//console.log(tiff.getAltitude());
+//console.log(tiff.getText());
+//console.log(tiff.getTooltip());
+//console.log(tiff.getZoomBounds());
+//console.log(tiff.isVisible());
+//console.log(tiff.getProperties());
+//console.log(tiff.getUserData());
+//console.log(tiff.getIsolineDebugInfo());
         ]]></Script>
     </Example>
 
     <Options>
         <Option name="source" type="string" required="true"
-                description="Путь или URL GeoTIFF-файла с геопривязкой." />
-        <Option name="mode" type="'isolines' | string[]" required="true"
-                description="Вид отображения. Для изолиний — ['isolines']." />
-        <Option name="isolineParams.step" type="number"
-                description="Шаг обычных горизонталей в единицах значения растра." />
-        <Option name="isolineParams.majorStep" type="number"
-                description="Шаг главных горизонталей; должен быть кратен step." />
-        <Option name="isolineParams.precision" type="number" default="1"
-                description="Точность построения от 0 до 1. Меньше — быстрее, грубее линии." />
-        <Option name="isolineParams.labels" type="boolean" default="false"
-                description="Подписывать изолинии значениями." />
-        <Option name="isolineParams.labelBudget" type="number" default="5"
-                description="Максимум подписей одновременно на экране." />
-        <Option name="isolineHachure.enabled" type="boolean" default="false"
-                description="Рисовать бергштрихи на изолиниях." />
-        <Option name="isolineHachure.lengthPx" type="number" default="14"
-                description="Длина бергштриха в экранных пикселях." />
+                description="Адрес GeoTIFF-файла с геопривязкой." />
+        <Option name="crs" type="string" default="—"
+                description="Система координат растра. Не задана — берётся из файла." />
+        <Option name="mode" type="('color' | 'elevation' | 'dots' | 'isolines')[]" default="[]"
+                description="Виды отображения. Для изолиний — ['isolines']." />
+        <Option name="isolineParams" type="IsolineParams" default="{}"
+                description="Параметры изолиний: step, majorStep, levels, majorLevels, width, majorWidth, color, majorColor, opacity, precision, quantile, min, max, labels, labelBudget, labelMajorOnly, labelBackground, hachures, hachureSpacing, hachureLengthPx, hachureMajorOnly, hachureEveryNth, hachureNiceCorners, hachureColor, hachureWidth, hachureBudget, minLength." />
+        <Option name="isolineHachure" type="IsolineHachureOptions" default="—"
+                description="Настройки бергштрихов: enabled, budget, spacing, lengthPx, majorOnly, everyNth, niceCorners, color, width. Перекрывают поля isolineParams." />
+        <Option name="legend" type="LegendOptions" default="—"
+                description="Легенда растра: title, target (контейнер), template, styles." />
+        <Option name="opacity" type="number" default="1"
+                description="Непрозрачность слоя от 0 до 1." />
+        <Option name="blending" type="string" default="'normal'"
+                description="Режим смешивания слоя." />
+        <Option name="renderOrder" type="number" default="995"
+                description="Порядок отрисовки слоя." />
+        <Option name="alwaysOnTop" type="boolean" default="false"
+                description="Рисовать поверх остальных объектов." />
+        <Option name="polygonOffset" type="number" default="-4"
+                description="Смещение полигонов для борьбы с z-fighting." />
+        <Option name="altitude" type="number" default="0"
+                description="Высота над поверхностью в метрах." />
+        <Option name="minZoom" type="number" default="-Infinity"
+                description="Минимальный зум видимости слоя." />
+        <Option name="maxZoom" type="number" default="Infinity"
+                description="Максимальный зум видимости слоя." />
+        <Option name="title" type="string" default="''"
+                description="Подпись слоя." />
+        <Option name="titleStyle" type="Record&lt;string, string | number&gt;" default="{}"
+                description="CSS-стили подписи." />
+        <Option name="titleCaps" type="boolean | null" default="null"
+                description="Подпись заглавными буквами. null — глобальная настройка карты." />
+        <Option name="titleMinZoom" type="number" default="-Infinity"
+                description="Минимальный зум видимости подписи." />
+        <Option name="titleMaxZoom" type="number" default="Infinity"
+                description="Максимальный зум видимости подписи." />
+        <Option name="titleAlign" type="'left' | 'center' | 'right'" default="'center'"
+                description="Выравнивание подписи." />
+        <Option name="titleOffset" type="[number, number] | null" default="null"
+                description="Смещение подписи в пикселях." />
+        <Option name="titleAllowOverflow" type="boolean" default="false"
+                description="Разрешить подписи выходить за границы карты." />
+        <Option name="titlePriority" type="number" default="0"
+                description="Приоритет подписи." />
+        <Option name="tooltip" type="string" default="''"
+                description="HTML-текст подсказки." />
+        <Option name="properties" type="Record&lt;string, any&gt;" default="{}"
+                description="Бизнес-данные слоя." />
+        <Option name="userData" type="Record&lt;string, any&gt;" default="{}"
+                description="Пользовательские данные, в рендер не участвуют." />
+        <Option name="onLoad" type="(layer: GeoTiffLayer) => void" default="null"
+                description="Вызывается после успешной загрузки растра." />
+        <Option name="onError" type="(err: Error) => void" default="null"
+                description="Вызывается при ошибке загрузки растра." />
+        <Option name="onProgress" type="(progress: number) => void" default="null"
+                description="Прогресс загрузки от 0 до 1." />
+        <Option name="onClick" type="(event: MouseEvent, layer: GeoTiffLayer) => void" default="null"
+                description="Обработчик клика." />
+        <Option name="onHover" type="(hovered: boolean) => void" default="null"
+                description="Обработчик наведения." />
     </Options>
 
-    <Methods>
-        <Method name="getBounds" returns="[[number, number], [number, number]] | null" description="Границы растра в WGS84." />
-        <Method name="setOpacity" returns="GeoTiffLayer" description="Меняет непрозрачность слоя." />
-        <Method name="setZoomBounds" returns="GeoTiffLayer" description="Задаёт диапазон зума видимости слоя." />
-        <Method name="getIsolineDebugInfo" returns="object | null" description="Служебная информация о построенных изолиниях (для отладки)." />
-        <Method name="addTo" returns="GeoTiffLayer" description="Добавляет слой на карту." />
-        <Method name="remove" returns="void" description="Убирает слой с карты." />
-    </Methods>
+    <Setters>
+        <Setter name="setOpacity" returns="GeoTiffLayer" description="Меняет непрозрачность слоя." />
+        <Setter name="setBlending" returns="GeoTiffLayer" description="Меняет режим смешивания." />
+        <Setter name="setRenderOrder" returns="GeoTiffLayer" description="Меняет порядок отрисовки." />
+        <Setter name="setAlwaysOnTop" returns="GeoTiffLayer" description="Включает или выключает показ поверх объектов." />
+        <Setter name="setPolygonOffset" returns="GeoTiffLayer" description="Меняет смещение полигонов." />
+        <Setter name="setHeightScale" returns="GeoTiffLayer" description="Меняет масштаб высот для рельефа." />
+        <Setter name="setMask" returns="GeoTiffLayer" description="Задаёт маску по GeoJSON." />
+        <Setter name="setTooltip" returns="GeoTiffLayer" description="Меняет подсказку." />
+        <Setter name="setZoomBounds" returns="GeoTiffLayer" description="Задаёт диапазон зума видимости." />
+        <Setter name="setAltitude" returns="GeoTiffLayer" description="Меняет высоту над поверхностью." />
+        <Setter name="setTitle" returns="GeoTiffLayer" description="Меняет подпись." />
+        <Setter name="setTitleCaps" returns="GeoTiffLayer" description="Включает или выключает заглавные буквы подписи." />
+        <Setter name="setVisible" returns="GeoTiffLayer" description="Показывает или скрывает слой." />
+        <Setter name="setProperties" returns="GeoTiffLayer" description="Заменяет бизнес-данные слоя." />
+        <Setter name="setUserData" returns="GeoTiffLayer" description="Заменяет пользовательские данные." />
+    </Setters>
+
+    <Getters>
+        <Getter name="getBounds" returns="[[number, number], [number, number]] | null" description="Границы растра в WGS84." />
+        <Getter name="getOpacity" returns="number" description="Непрозрачность слоя." />
+        <Getter name="getBlending" returns="string" description="Режим смешивания." />
+        <Getter name="getRenderOrder" returns="number" description="Порядок отрисовки." />
+        <Getter name="getAlwaysOnTop" returns="boolean" description="Показ поверх объектов." />
+        <Getter name="getPolygonOffset" returns="number" description="Смещение полигонов." />
+        <Getter name="getHeightScale" returns="number" description="Масштаб высот." />
+        <Getter name="getAltitude" returns="number" description="Высота над поверхностью." />
+        <Getter name="getText" returns="string" description="Текст подписи." />
+        <Getter name="getTooltip" returns="string" description="Подсказка." />
+        <Getter name="getZoomBounds" returns="{ min: number, max: number }" description="Диапазон зума видимости." />
+        <Getter name="isVisible" returns="boolean" description="Виден ли слой сейчас." />
+        <Getter name="getProperties" returns="Record&lt;string, any&gt;" description="Бизнес-данные слоя." />
+        <Getter name="getUserData" returns="Record&lt;string, any&gt;" description="Пользовательские данные." />
+        <Getter name="getIsolineDebugInfo" returns="object | null" description="Служебная информация об изолиниях." />
+        <Getter name="getImage" returns="object | null" description="Загруженное изображение растра." />
+        <Getter name="getDataRange" returns="object" description="Диапазон значений растра." />
+        <Getter name="getLegend" returns="object | null" description="Легенда растра." />
+    </Getters>
 </Article>

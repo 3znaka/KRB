@@ -5,7 +5,7 @@
     "jsUrl": "https://cdn.mapengine.ru/min/js/KRB.js"
   },
   "data": {
-    "basePath": "../data/",
+    "basePath": "https://cdn.mapengine.ru/KRB/data/",
     "polygon": "polygon.geojson",
     "point": "point.geojson",
     "line": "line.geojson",

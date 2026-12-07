@@ -39,7 +39,7 @@ function buildApiIndex() {
                 // Наследование: добавим методы родителей по имени, если класс найден в индексе позже.
                 classes.set(node.name.text, { methods, extends: node.heritageClauses?.[0]?.types?.[0]?.expression?.getText(sf) ?? null });
             }
-            if (ts.isInterfaceDeclaration(node) && node.name && /(Options|Params|Hachure\w*)$/.test(node.name.text)) {
+            if (ts.isInterfaceDeclaration(node) && node.name && /(Options|Params|Hachure\w*|Config)$/.test(node.name.text)) {
                 const props = new Set();
                 for (const m of node.members) {
                     if (m.name && ts.isIdentifier(m.name)) props.add(m.name.text);

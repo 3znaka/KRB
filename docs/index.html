@@ -166,7 +166,11 @@ function parseArticle(xmlText) {
             ...attrs(o, ['name', 'type', 'default', 'required']),
             description: o.getAttribute('description') || '',
         })),
-        methods: [...doc.querySelectorAll('Methods > Method')].map(m => ({
+        setters: [...doc.querySelectorAll('Setters > Setter')].map(m => ({
+            ...attrs(m, ['name', 'returns']),
+            description: m.getAttribute('description') || '',
+        })),
+        getters: [...doc.querySelectorAll('Getters > Getter')].map(m => ({
             ...attrs(m, ['name', 'returns']),
             description: m.getAttribute('description') || '',
         })),
@@ -176,12 +180,10 @@ function parseArticle(xmlText) {
 // ── Сборка srcdoc для песочницы ──
 function buildSandbox(article) {
     const { cssUrl, jsUrl } = manifest.library;
-    // База для относительных путей примера (../data/…): srcdoc не знает адреса страницы,
-    // поэтому ставим <base> на папку docs/ в абсолютном виде.
-    const docsBase = new URL('.', location.href).href;
+    // Данные (geojson, растры, иконки) берутся с CDN по абсолютным путям из манифеста.
+    const dataBase = manifest.data.basePath;
     return `<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<base href="${docsBase}">
 <link href="${cssUrl}" rel="stylesheet">
 <style>html,body{margin:0;height:100%}#map{position:absolute;inset:0}</style>
 </head><body>
@@ -198,6 +200,7 @@ ${article.html}
 <script type="module">
 import * as KRB_MODULE from '${jsUrl}';
 window.KRB = KRB_MODULE;
+window.KRB_DATA = '${dataBase}';
 const KRB = KRB_MODULE;
 ${article.script}
 <\/script>
@@ -259,12 +262,17 @@ function renderArticle(article) {
             <td>${esc(o.description)}</td>
         </tr>`).join('');
 
-    const methRows = article.methods.map(m => `
+    const methodRows = (list) => list.map(m => `
         <tr>
             <td><code>${esc(m.name)}()</code></td>
             <td><code>${esc(m.returns)}</code></td>
             <td>${esc(m.description)}</td>
         </tr>`).join('');
+    const methodTable = (list) => `
+        <table>
+            <thead><tr><th>Метод</th><th>Возврат</th><th>Описание</th></tr></thead>
+            <tbody>${methodRows(list)}</tbody>
+        </table>`;
 
     document.getElementById('main').innerHTML = `
         <h1>${esc(article.title)}</h1>
@@ -304,12 +312,11 @@ function renderArticle(article) {
             <tbody>${optsRows}</tbody>
         </table>` : '<p class="muted">Нет опций.</p>'}
 
-        <h2 class="section">Методы</h2>
-        ${article.methods.length ? `
-        <table>
-            <thead><tr><th>Метод</th><th>Возврат</th><th>Описание</th></tr></thead>
-            <tbody>${methRows}</tbody>
-        </table>` : '<p class="muted">Нет методов.</p>'}
+        <h2 class="section">Сеттеры</h2>
+        ${article.setters.length ? methodTable(article.setters) : '<p class="muted">Нет сеттеров.</p>'}
+
+        <h2 class="section">Геттеры</h2>
+        ${article.getters.length ? methodTable(article.getters) : '<p class="muted">Нет геттеров.</p>'}
     `;
 
     // Редактор

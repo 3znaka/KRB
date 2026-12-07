@@ -29,7 +29,7 @@ import {
     type LineOptionsCallback, type PolygonOptionsCallback, type Polygon3DOptionsCallback,
     type VectorOptionsCallback, type OnEachFeatureCallback,
     compileExpressionFilter, compileObjectFilter, mapboxToJsExpr,
-    resolveColorMapValue, resolveStyle, normalizeStyle,
+    resolveColorMapValue, resolveStyle, normalizeStyle, expandDiagramFields,
     interpolateStyle, evaluateValueExpression, getTitle, getTooltip,
     parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber,
 } from './GeojsonUtils.js';
@@ -602,9 +602,8 @@ if (this.crs) await Projections.ensure(this.crs);
         const scan = (f: GeoJSONFeature) => {
             if (this.featureFilter && !this.featureFilter(f)) return;
             const p = f.properties ?? {};
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
-                if (isFinite(v) && v > maxValue) maxValue = v;
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                if (isFinite(s.value) && s.value > maxValue) maxValue = s.value;
             }
         };
         if (geojson.type === 'FeatureCollection') geojson.features.forEach(scan);
@@ -627,9 +626,8 @@ if (this.crs) await Projections.ensure(this.crs);
             if (this.featureFilter && !this.featureFilter(f)) return;
             const p = f.properties ?? {};
             if (p.diagram === false) return;
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
-                if (isFinite(v) && v > 0) allValues.push(v);
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                if (isFinite(s.value) && s.value > 0) allValues.push(s.value);
             }
         };
         if (geojson.type === 'FeatureCollection') geojson.features.forEach(scan);
@@ -664,8 +662,8 @@ if (this.crs) await Projections.ensure(this.crs);
             if (this.featureFilter && !this.featureFilter(f)) return;
             const p = f.properties ?? {};
             let localMax = 0, cnt = 0;
-            for (const k of cfg.fields) {
-                const v = Number(p[k]);
+            for (const s of expandDiagramFields(cfg.fields, p, cfg.colorMap)) {
+                const v = s.value;
                 if (isFinite(v) && v > 0) { if (v > localMax) localMax = v; cnt++; }
             }
             if (cnt === 0) return;
@@ -812,18 +810,17 @@ if (this.crs) await Projections.ensure(this.crs);
         const unitM = this._diagram3DAuto?.unitM ?? (typeof cfg.unitM === 'number' ? cfg.unitM : 1);
         const minVal = (cfg.minValueM ?? 0) > 0 ? (cfg.minValueM! / unitM) : 0;
 
-        const data: Diagram3DData[] = [];
-        for (const key of cfg.fields) {
-            const raw = Number(props[key]);
-            if (!isFinite(raw)) continue;
-            const value = Math.max(raw, minVal);
-            const color = resolveColorMapValue(cfg.colorMap?.[key], raw);
-            data.push(color !== undefined ? { label: key, value, color } : { label: key, value });
-        }
+        const segments = expandDiagramFields(cfg.fields, props, cfg.colorMap);
+        const data: Diagram3DData[] = segments.map(s => {
+            const value = Math.max(s.value, minVal);
+            return s.color !== undefined
+                ? { label: s.label, value, color: s.color }
+                : { label: s.label, value };
+        });
         if (!data.length) return null;
 
         let tooltip = this._getTooltip(props);
-        if (!tooltip) tooltip = cfg.fields.map(k => `${k}: <b>${props[k]}</b>`).join('<br>');
+        if (!tooltip) tooltip = data.map(d => `${d.label}: <b>${d.value}</b>`).join('<br>');
 
         return {
             type: cfg.type ?? 'bar3d', data, unitM,
@@ -841,15 +838,7 @@ if (this.crs) await Projections.ensure(this.crs);
         const typeName = cfg.type ?? 'bar';
         const unitPx = resolveDiagramUnitPx(typeName, cfg, this._diagramAuto?.unitPx);
 
-        const data = cfg.fields.map(key => {
-            const v = Number(props[key]);
-            if (!isFinite(v)) return null;
-            const color = resolveColorMapValue(cfg.colorMap?.[key], v);
-            return {
-                label: cfg.labelField ? String(props[cfg.labelField] ?? key) : key,
-                value: v, color,
-            };
-        }).filter((d): d is NonNullable<typeof d> => d !== null);
+        const data = expandDiagramFields(cfg.fields, props, cfg.colorMap);
         if (!data.length) return null;
 
         let tooltip = this._getTooltip(props);

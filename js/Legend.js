@@ -4,6 +4,7 @@
 // Публичное ядро реэкспортируется, чтобы существующие импорты не менялись.
 import { getDiagramType, resolveDiagramUnitPx, } from './DiagramTypes.js';
 import { MapLegend, renderDiagramCanvas, buildClassLegend, } from './LegendCore.js';
+import { expandDiagramFields } from './GeojsonUtils.js';
 export * from './LegendCore.js';
 // ─────────────────────────────────────────────────────────────────
 // GeoJSON-хелперы
@@ -29,8 +30,16 @@ function pickAverageFeature(features, fields) {
     if (!features.length)
         return null;
     const n = features.length;
-    const m = fields.length;
-    const values = features.map(f => fields.map(k => Number(f.properties?.[k]) || 0));
+    // Вектор признаков — по сегментам (для 'Имя: число' это все имена сегментов),
+    // а не по сырым полям: иначе массив строк даёт нули и все объекты одинаковы.
+    const keys = [...new Set(features.flatMap(f => expandDiagramFields(fields, f.properties ?? {}, undefined).map(s => s.label)))].sort();
+    const m = keys.length;
+    const valueOf = (f, key) => {
+        const seg = expandDiagramFields(fields, f.properties ?? {}, undefined)
+            .find(s => s.label === key);
+        return seg ? seg.value : 0;
+    };
+    const values = features.map(f => keys.map(k => valueOf(f, k)));
     const mean = new Array(m).fill(0);
     const std = new Array(m).fill(0);
     for (let i = 0; i < n; i++)
@@ -64,10 +73,20 @@ function pickAverageFeature(features, fields) {
 // ─────────────────────────────────────────────────────────────────
 export function buildDiagramLegend(layer, geojson, cfg, opts) {
     const features = featuresOf(geojson).filter(f => !layer.featureFilter || layer.featureFilter(f));
-    const fields = (cfg.fields ?? []).map((key) => ({
-        key,
-        label: key,
-        color: fallbackColor(cfg.colorMap?.[key]),
+    // Список полей легенды — сегменты, а не сырые имена полей: для массива
+    // 'Имя: число' (nation) это строки 'Гномы', 'Люди' … Цвет берётся тем же правилом,
+    // что и в диаграмме (см. expandDiagramFields).
+    const segmentColors = new Map();
+    for (const f of features) {
+        for (const s of expandDiagramFields(cfg.fields ?? [], f.properties ?? {}, cfg.colorMap)) {
+            if (!segmentColors.has(s.label))
+                segmentColors.set(s.label, s.color);
+        }
+    }
+    const fields = [...segmentColors.entries()].map(([label, color]) => ({
+        key: label,
+        label,
+        color: fallbackColor(color),
     }));
     const typeName = cfg.type ?? 'bar';
     const legend = new MapLegend({
@@ -92,10 +111,9 @@ export function buildDiagramLegend(layer, geojson, cfg, opts) {
     // на случай, если coins пуст.
     let maxVal = 1;
     for (const f of features) {
-        for (const k of (cfg.fields ?? [])) {
-            const v = Number(f.properties?.[k]);
-            if (isFinite(v) && v > maxVal)
-                maxVal = v;
+        for (const s of expandDiagramFields(cfg.fields ?? [], f.properties ?? {}, cfg.colorMap)) {
+            if (isFinite(s.value) && s.value > maxVal)
+                maxVal = s.value;
         }
     }
     const scale = type.describeScale?.({
@@ -125,14 +143,7 @@ export function buildDiagramLegend(layer, geojson, cfg, opts) {
         exampleFeature = features.find(f => Object.entries(pick).every(([k, v]) => f.properties?.[k] === v)) ?? null;
     }
     if (exampleFeature && opts.showExample !== false) {
-        const data = cfg.fields
-            .map((key) => {
-            const raw = Number(exampleFeature.properties?.[key]);
-            if (!isFinite(raw))
-                return null;
-            return { label: key, value: Math.max(0, raw), color: legend.fields[key]?.color };
-        })
-            .filter((d) => d !== null);
+        const data = expandDiagramFields(cfg.fields ?? [], exampleFeature.properties ?? {}, cfg.colorMap).map(s => ({ label: s.label, value: Math.max(0, s.value), color: s.color }));
         if (data.length) {
             legend.example = renderDiagramCanvas(legend.diagramType, data, {
                 unitPx,

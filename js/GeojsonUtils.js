@@ -253,6 +253,51 @@ export const resolveColorMapValue = (spec, value) => {
     }
     return undefined;
 };
+const NAMED_PAIR_RE = /^(.+?):\s*(-?\d+(?:\.\d+)?)$/;
+/**
+ * Превращает `fields` декларативной диаграммы в сегменты.
+ *
+ * Поле может быть:
+ *  - числовым (`population` → один сегмент);
+ *  - массивом строк вида `"Имя: число"` (`nation` → сегмент на каждую строку).
+ *
+ * Цвет сегмента задаётся через `colorMap`:
+ *  - по имени сегмента: `'nation.Гномы': '#8e44ad'`;
+ *  - по индексу в массиве: `'nation.0': '#8e44ad'`;
+ *  - по ключу поля (для числовых полей): `'population': '#3498db'`.
+ * Порядок приоритета: имя → индекс → поле.
+ */
+export function expandDiagramFields(fields, props, colorMap) {
+    const out = [];
+    for (const field of fields) {
+        const raw = props[field];
+        if (Array.isArray(raw)) {
+            raw.forEach((item, idx) => {
+                const m = typeof item === 'string' ? NAMED_PAIR_RE.exec(item) : null;
+                if (!m)
+                    return;
+                const name = m[1];
+                const value = Number(m[2]);
+                if (!isFinite(value))
+                    return;
+                const color = resolveColorMapValue(colorMap?.[`${field}.${name}`], value) ??
+                    resolveColorMapValue(colorMap?.[`${field}.${idx}`], value) ??
+                    resolveColorMapValue(colorMap?.[field], value);
+                out.push({ label: name, value, color });
+            });
+            continue;
+        }
+        const value = Number(raw);
+        if (!isFinite(value))
+            continue;
+        out.push({
+            label: field,
+            value,
+            color: resolveColorMapValue(colorMap?.[field], value),
+        });
+    }
+    return out;
+}
 // =====================================================================
 // Style helpers (free functions, no `this`)
 // =====================================================================

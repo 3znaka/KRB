@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Article id="marker">
     <Title>Marker — точечный маркер</Title>
-    <Summary>Точка с подписью и подсказкой на карте.</Summary>
+    <Summary>Точка с иконкой, подписью и подсказкой на карте.</Summary>
 
     <Example>
         <Html><![CDATA[<div id="map"></div>]]></Html>
@@ -15,6 +15,7 @@ const map = new KRB.Map({
 const marker = new KRB.Marker({
     position: [37.6178, 55.7558],
     //crs: 'EPSG:4326',
+    iconUrl: 'https://cdn.mapengine.ru/KRB/data/markers/marker.png',
     size: [24, 24],
     //anchor: [0.5, 1.0],
     rotate: 0,
@@ -22,8 +23,7 @@ const marker = new KRB.Marker({
     maxZoom: 19,
     altitudeMode: 'ground',
     altitude: 0,
-    tooltip: 'Красная площадь',
-    //iconUrl: 'https://example.com/pin.png',
+    tooltip: '<b>Красная площадь</b><br>Москва',
     //onHover: (hovered) => console.log('hover:', hovered),
     //onClick: (event, marker) => console.log('click:', marker.getText()),
     title: 'Москва',
@@ -47,31 +47,29 @@ marker.addTo(map);
 
 //marker.setLonLat([37.63, 55.75]);
 //marker.setNodeHeight(50);
-//marker.setIconUrl('https://example.com/other.png');
+//marker.setIconUrl('https://cdn.mapengine.ru/KRB/data/markers/domik.png');
 //marker.setIconUrl(null);
-//marker.setSize([32, 32]);
-//marker.setRotate(45);
+//marker.setIconSize([32, 32]);
+//marker.setRotation(45);
 //marker.setAnchor([0.5, 0.5]);
 //marker.setAltitudeMode('clampToGround');
 //marker.setAltitude(100);
 //marker.setTitle('Новая подпись');
 //marker.setTitleCaps(true);
-//marker.setTooltip('<b>Другая подсказка</b>');
-//marker.setOnClick((event, m) => console.log('клик'));
-//marker.setOnHover((hovered) => console.log('наведение:', hovered));
+//marker.setTooltip('<i>Другая подсказка</i>');
 //marker.setZoomBounds(10, 18);
 //marker.setVisible(false);
 //marker.setProperties({ id: 'moscow-2', kind: 'city' });
 //marker.setUserData({ tag: 'capital' });
 //marker.setZoomInterpolations({ rotate: [[10, 0], [18, 90]] });
-//marker.setPriority(2);
+//marker.setIconPriority(2);
 
 //console.log(marker.getLonLat());
 //console.log(marker.getPosition());
 //console.log(marker.getCRS());
 //console.log(marker.getNodeHeight());
 //console.log(marker.getIconSize());
-//console.log(marker.getRotate());
+//console.log(marker.getRotation());
 //console.log(marker.getAnchor());
 //console.log(marker.getAltitude());
 //console.log(marker.getAltitudeMode());
@@ -87,9 +85,11 @@ marker.addTo(map);
 
     <Options>
         <Option name="position" type="[number, number] | [number, number, number]" required="true"
-                default="—" description="Позиция: [lon, lat] или [lon, lat, высота узла]." />
+                description="Позиция: [lon, lat] или [lon, lat, высота узла]." />
         <Option name="crs" type="string" default="—"
                 description="Система координат входной позиции. Не задана — WGS84." />
+        <Option name="iconUrl" type="string | null" default="встроенная иконка"
+                description="URL иконки. null — скрыть иконку." />
         <Option name="size" type="[number, number]" default="[16, 16]"
                 description="Размер иконки в пикселях [ширина, высота]." />
         <Option name="anchor" type="[number, number]" default="[0.5, 1.0]"
@@ -106,8 +106,6 @@ marker.addTo(map);
                 description="Базовое смещение по вертикали в метрах." />
         <Option name="tooltip" type="string" default="''"
                 description="HTML-текст подсказки." />
-        <Option name="iconUrl" type="string | null" default="встроенная иконка"
-                description="URL иконки. null — скрыть иконку." />
         <Option name="onHover" type="(hovered: boolean) => void" default="null"
                 description="Обработчик наведения." />
         <Option name="onClick" type="(event: MouseEvent, marker: Marker) => void" default="null"
@@ -148,22 +146,20 @@ marker.addTo(map);
         <Setter name="setLonLat" returns="Marker" description="Устанавливает позицию [lon, lat]." />
         <Setter name="setNodeHeight" returns="Marker" description="Устанавливает аддитивную высоту узла." />
         <Setter name="setIconUrl" returns="Marker" description="Меняет иконку; null — скрыть." />
-        <Setter name="setSize" returns="Marker" description="Меняет размер иконки в пикселях." />
-        <Setter name="setRotate" returns="Marker" description="Меняет поворот иконки в градусах." />
+        <Setter name="setIconSize" returns="Marker" description="Меняет размер иконки в пикселях." />
+        <Setter name="setRotation" returns="Marker" description="Меняет поворот иконки в градусах." />
         <Setter name="setAnchor" returns="Marker" description="Меняет точку привязки иконки." />
         <Setter name="setAltitudeMode" returns="Marker" description="Меняет режим высоты." />
         <Setter name="setAltitude" returns="Marker" description="Меняет базовую высоту в метрах." />
         <Setter name="setTitle" returns="Marker" description="Меняет подпись." />
         <Setter name="setTitleCaps" returns="Marker" description="Включает или выключает заглавные буквы подписи." />
         <Setter name="setTooltip" returns="Marker" description="Меняет HTML-подсказку." />
-        <Setter name="setOnClick" returns="Marker" description="Задаёт обработчик клика." />
-        <Setter name="setOnHover" returns="Marker" description="Задаёт обработчик наведения." />
         <Setter name="setZoomBounds" returns="Marker" description="Задаёт диапазон зума видимости." />
         <Setter name="setVisible" returns="Marker" description="Показывает или скрывает маркер." />
         <Setter name="setProperties" returns="Marker" description="Заменяет бизнес-данные объекта." />
         <Setter name="setUserData" returns="Marker" description="Заменяет пользовательские данные." />
         <Setter name="setZoomInterpolations" returns="Marker" description="Задаёт интерполяцию свойств по зуму." />
-        <Setter name="setPriority" returns="Marker" description="Задаёт приоритет иконки." />
+        <Setter name="setIconPriority" returns="Marker" description="Задаёт приоритет иконки." />
     </Setters>
 
     <Getters>
@@ -172,7 +168,7 @@ marker.addTo(map);
         <Getter name="getCRS" returns="string | null" description="Код СК маркера." />
         <Getter name="getNodeHeight" returns="number" description="Аддитивная высота узла." />
         <Getter name="getIconSize" returns="[number, number]" description="Размер иконки." />
-        <Getter name="getRotate" returns="number" description="Поворот иконки." />
+        <Getter name="getRotation" returns="number" description="Поворот иконки." />
         <Getter name="getAnchor" returns="[number, number]" description="Точка привязки иконки." />
         <Getter name="getAltitude" returns="number" description="Базовая высота." />
         <Getter name="getAltitudeMode" returns="string" description="Режим высоты." />

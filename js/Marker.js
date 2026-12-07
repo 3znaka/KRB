@@ -175,6 +175,12 @@ export class Marker extends SpatialObject {
     // Позиция / CRS / bounds
     // =================================================================
     /** Устанавливает позицию `[x, y]` или `[x, y, altitude]` (высота узла обновится). */
+    /**
+     * @desc Устанавливает позицию маркера по географическим координатам.
+     * @param lonLat [lon, lat] или [lon, lat, высота узла].
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLonLat([37.63, 55.75]);
+     */
     setLonLat(lonLat) {
         if (!lonLat || lonLat.length < 2)
             return this;
@@ -191,6 +197,11 @@ export class Marker extends SpatialObject {
         this._afterPositionChange();
         return this;
     }
+    /**
+     * @desc Возвращает позицию маркера как [lon, lat].
+     * @returns [lon, lat] или null, если система координат ещё не разрешена.
+     * @example console.log({obj}.getLonLat());
+     */
     getLonLat() {
         if (this._lon !== null && this._lat !== null) {
             return [this._lon, this._lat];
@@ -201,20 +212,45 @@ export class Marker extends SpatialObject {
         const ll = crs.toLonLat(this._coord);
         return [ll[0], ll[1]];
     }
-    /** Плоские координаты [x, y] в CRS маркера (без высоты). */
+    /**
+     * @desc Возвращает плоские координаты [x, y] в СК маркера, без высоты.
+     * @returns [x, y] в системе координат маркера.
+     * @example console.log({obj}.getPosition());
+     */
     getPosition() {
         return [this._coord[0], this._coord[1]];
     }
+    /**
+     * @desc Возвращает код системы координат маркера, заданный при создании.
+     * @returns Код СК или null, если используется СК карты.
+     * @example console.log({obj}.getCRS());
+     */
     getCRS() {
         return this._crsCode;
     }
+    /**
+     * @desc Возвращает центр объекта как [lon, lat]. Синоним getLonLat().
+     * @returns [lon, lat] или null.
+     * @example console.log({obj}.getCenter());
+     */
     getCenter() {
         return this.getLonLat();
     }
     // ── Высота узла (3-я координата) ──
+    /**
+     * @desc Возвращает аддитивную высоту узла (третью координату позиции).
+     * @returns Высота узла в метрах.
+     * @example console.log({obj}.getNodeHeight());
+     */
     getNodeHeight() {
         return this._nodeHeight;
     }
+    /**
+     * @desc Устанавливает аддитивную высоту узла в метрах. Неконечные значения игнорируются.
+     * @param height Высота узла в метрах.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setNodeHeight(50);
+     */
     setNodeHeight(height) {
         if (!Number.isFinite(height))
             return this;
@@ -225,6 +261,12 @@ export class Marker extends SpatialObject {
     // =================================================================
     // Иконка
     // =================================================================
+    /**
+     * @desc Меняет URL иконки. null скрывает иконку, оставляя только подпись.
+     * @param url URL изображения иконки или null.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconUrl('https://cdn.mapengine.ru/KRB/data/markers/domik.png');
+     */
     setIconUrl(url) {
         const wasNull = this._iconUrl === null;
         const willBeNull = url === null;
@@ -235,6 +277,12 @@ export class Marker extends SpatialObject {
             this._refreshLabel(true);
         return this;
     }
+    /**
+     * @desc Меняет размер иконки в пикселях. Некорректный вход игнорируется.
+     * @param size [ширина, высота] в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconSize([32, 32]);
+     */
     setIconSize(size) {
         if (!size || size.length !== 2)
             return this;
@@ -242,9 +290,20 @@ export class Marker extends SpatialObject {
         this._refreshLabel(true);
         return this;
     }
+    /**
+     * @desc Возвращает текущий размер иконки.
+     * @returns [ширина, высота] в пикселях (копия массива).
+     * @example console.log({obj}.getIconSize());
+     */
     getIconSize() {
         return [this._iconSize[0], this._iconSize[1]];
     }
+    /**
+     * @desc Меняет точку привязки иконки: долю её размера, прижимаемую к позиции.
+     * @param anchor Точка привязки в долях размера иконки [x, y] (0–1).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setAnchor([0.5, 0.5]);
+     */
     setAnchor(anchor) {
         if (!anchor || anchor.length !== 2)
             return this;
@@ -252,51 +311,113 @@ export class Marker extends SpatialObject {
         this._refreshLabel(true);
         return this;
     }
+    /**
+     * @desc Возвращает текущую точку привязки иконки.
+     * @returns Точка привязки в долях размера иконки (копия массива).
+     * @example console.log({obj}.getAnchor());
+     */
     getAnchor() {
         return [this._anchor[0], this._anchor[1]];
     }
-    /** Канонический алиас `setIconSize`. Размер в пикселях. */
+    /** @deprecated Используйте `setIconSize`. */
     setSize(size) { return this.setIconSize(size); }
+    /** @deprecated Используйте `getIconSize`. */
     getSize() { return this.getIconSize(); }
-    /** Канонический алиас `setRotation`. Поворот в градусах. */
+    /** @deprecated Используйте `setRotation`. */
     setRotate(degrees) { return this.setRotation(degrees); }
+    /** @deprecated Используйте `getRotation`. */
     getRotate() { return this.getRotation(); }
+    /**
+     * @desc Устанавливает поворот иконки в градусах. Неконечные значения приводятся к 0.
+     * @param degrees Угол поворота в градусах по часовой стрелке.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setRotation(45);
+     */
     setRotation(degrees) {
         this._rotation = Number.isFinite(degrees) ? degrees : 0;
         this._refreshLabel(true);
         return this;
     }
+    /**
+     * @desc Возвращает текущий угол поворота иконки.
+     * @returns Угол поворота в градусах.
+     * @example console.log({obj}.getRotation());
+     */
     getRotation() {
         return this._rotation;
     }
+    /**
+     * @desc Задаёт CSS-стили подписи поверх значений по умолчанию.
+     * @param style CSS-свойства подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleStyle({ color: '#333', fontSize: '12px' });
+     */
     setTitleStyle(style) {
         this._titleStyle = style ?? {};
         this._refreshTextLabel();
         return this;
     }
+    /**
+     * @desc Возвращает CSS-стили подписи.
+     * @returns Копия объекта стилей.
+     * @example console.log({obj}.getTitleStyle());
+     */
     getTitleStyle() {
         return { ...this._titleStyle };
     }
+    /**
+     * @desc Меняет горизонтальное выравнивание подписи относительно маркера.
+     * @param align Выравнивание: 'left', 'center' или 'right'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleAlign('left');
+     */
     setTitleAlign(align) {
         this._titleAlign = align;
         this._refreshTextLabel();
         return this;
     }
+    /**
+     * @desc Возвращает выравнивание подписи.
+     * @returns 'left', 'center' или 'right'.
+     * @example console.log({obj}.getTitleAlign());
+     */
     getTitleAlign() {
         return this._titleAlign;
     }
+    /**
+     * @desc Задаёт ручное смещение подписи в пикселях. null — вернуть смещение по умолчанию.
+     * @param offset Смещение [dx, dy] в пикселях или null.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleOffset([0, -12]);
+     */
     setTitleOffset(offset) {
         this._userTitleOffset = offset ? [...offset] : null;
         this._resolveTitleOffset();
         this._refreshTextLabel();
         return this;
     }
+    /**
+     * @desc Возвращает текущее смещение подписи.
+     * @returns Смещение [dx, dy] в пикселях.
+     * @example console.log({obj}.getTitleOffset());
+     */
     getTitleOffset() {
         return this._titleOffset;
     }
+    /**
+     * @desc Возвращает приоритет иконки, унаследованный от подписи при отсутствии своего.
+     * @returns Приоритет иконки.
+     * @example console.log({obj}.getIconPriority());
+     */
     getIconPriority() {
         return this._iconPriority ?? this._titlePriority;
     }
+    /**
+     * @desc Устанавливает приоритет иконки при конкуренции за место. Неконечные значения сбрасывают его в null.
+     * @param priority Приоритет, больше — важнее.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconPriority(2);
+     */
     setIconPriority(priority) {
         this._iconPriority = Number.isFinite(priority) ? priority : null;
         return this;
@@ -304,17 +425,33 @@ export class Marker extends SpatialObject {
     // =================================================================
     // Altitude MODE (setAltitude/getAltitude — в базе)
     // =================================================================
+    /**
+     * @desc Переключает режим интерпретации высоты и пересчитывает позицию.
+     * @param mode 'ground', 'clampToGround' или 'absolute'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setAltitudeMode('clampToGround');
+     */
     setAltitudeMode(mode) {
         this._altitudeMode = mode;
         this._afterPositionChange();
         return this;
     }
+    /**
+     * @desc Возвращает текущий режим интерпретации высоты.
+     * @returns 'ground', 'clampToGround' или 'absolute'.
+     * @example console.log({obj}.getAltitudeMode());
+     */
     getAltitudeMode() {
         return this._altitudeMode;
     }
     // =================================================================
     // Кластеризация
     // =================================================================
+    /**
+     * @desc Возвращает флаг участия маркера в кластеризации слоя.
+     * @returns true, если маркер кластеризуется.
+     * @example console.log({obj}.getClusterable());
+     */
     getClusterable() {
         return this._clusterable;
     }

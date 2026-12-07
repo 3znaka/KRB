@@ -92,6 +92,9 @@
             font-size: 0.78em; font-weight: 700; margin-left: 6px; border: 1px solid #ffcdd2;
         }
         .muted { color: #6c757d; }
+        /* Унаследованные методы: строка серая, пометка «(наследовано от X)» */
+        .row-inherited td { color: #8a8f94; }
+        .inherited { color: #9aa0a6; font-size: 0.85em; font-style: italic; }
         .error-box { background: #ffebee; color: #c62828; padding: 18px; border-radius: 8px; border: 1px solid #ef9a9a; }
 
         @media (max-width: 1000px) {
@@ -156,23 +159,36 @@ function parseArticle(xmlText) {
     const text = (sel) => doc.querySelector(sel)?.textContent?.trim() ?? '';
     const attrs = (el, names) => Object.fromEntries(names.map(n => [n, el.getAttribute(n)]));
 
+    // Секции методов: у элементов может быть атрибут inherited="Класс" —
+    // метод унаследован и не переопределён в классе статьи.
+    const readMethods = (sel, tag) => [...doc.querySelectorAll(`${sel} > ${tag}`)].map(m => ({
+        ...attrs(m, ['name', 'returns', 'inherited']),
+        description: m.getAttribute('description') || '',
+        // Параметры метода (из @param в TS-разметке).
+        params: [...m.querySelectorAll(':scope > Param')].map(p => ({
+            name: p.getAttribute('name') || '',
+            type: p.getAttribute('type') || '',
+            description: p.getAttribute('description') || '',
+        })),
+    }));
+
     return {
         title: text('Article > Title'),
         summary: text('Article > Summary'),
         html: text('Example > Html'),
-        script: text('Example > Script'),
+        // Код примера = Script + сгенерированные вызовы из @example.
+        // Вызовы лежат в отдельном теге ExampleCalls, чтобы служебные маркеры
+        // генератора не попадали в видимый пользователю код.
+        script: [text('Example > Script'), text('Example > ExampleCalls')]
+            .filter(Boolean)
+            .join('\n\n'),
         options: [...doc.querySelectorAll('Options > Option')].map(o => ({
             ...attrs(o, ['name', 'type', 'default', 'required']),
             description: o.getAttribute('description') || '',
         })),
-        setters: [...doc.querySelectorAll('Setters > Setter')].map(m => ({
-            ...attrs(m, ['name', 'returns']),
-            description: m.getAttribute('description') || '',
-        })),
-        getters: [...doc.querySelectorAll('Getters > Getter')].map(m => ({
-            ...attrs(m, ['name', 'returns']),
-            description: m.getAttribute('description') || '',
-        })),
+        methods: readMethods('Methods', 'Method'),
+        setters: readMethods('Setters', 'Setter'),
+        getters: readMethods('Getters', 'Getter'),
     };
 }
 
@@ -261,17 +277,38 @@ function renderArticle(article) {
             <td>${esc(o.description)}</td>
         </tr>`).join('');
 
-    const methodRows = (list) => list.map(m => `
-        <tr>
-            <td><code>${esc(m.name)}()</code></td>
-            <td><code>${esc(m.returns)}</code></td>
-            <td>${esc(m.description)}</td>
-        </tr>`).join('');
-    const methodTable = (list) => `
-        <table>
-            <thead><tr><th>Метод</th><th>Возврат</th><th>Описание</th></tr></thead>
-            <tbody>${methodRows(list)}</tbody>
-        </table>`;
+    // Унаследованные методы (inherited="Класс") помечаются серой пометкой
+    // «(наследовано от X)»: так видно, что метод пришёл из базового класса.
+    const inheritedNote = (m) => m.inherited
+        ? ` <span class="inherited">(наследовано от ${esc(m.inherited)})</span>`
+        : '';
+    // Параметры метода: имя + тип + описание из @param.
+    const paramsCell = (m) => !m.params || !m.params.length
+        ? '<span class="muted">—</span>'
+        : m.params.map(p => `<div><code>${esc(p.name)}</code>` +
+            ` <span class="tag-type">${esc(p.type)}</span>` +
+            (p.description ? ` — ${esc(p.description)}` : '') + '</div>').join('');
+    /**
+     * Таблица методов. Колонки зависят от секции:
+     *   Сеттеры   — что принимает (возврат у них всегда this, он бесполезен);
+     *   Методы    — что принимает И что возвращает;
+     *   Геттеры   — только что возвращает.
+     */
+    const methodTable = (list, withParams, withReturns) => {
+        const head = [`<th>${withReturns && !withParams ? 'Геттер' : 'Метод'}</th>`];
+        if (withParams) head.push('<th>Параметры</th>');
+        if (withReturns) head.push('<th>Возврат</th>');
+        head.push('<th>Описание</th>');
+        const rows = list.map(m => {
+            const cls = m.inherited ? ' class="row-inherited"' : '';
+            const cells = [`<td><code>${esc(m.name)}()</code>${inheritedNote(m)}</td>`];
+            if (withParams) cells.push(`<td>${paramsCell(m)}</td>`);
+            if (withReturns) cells.push(`<td><code>${esc(m.returns)}</code></td>`);
+            cells.push(`<td>${esc(m.description)}</td>`);
+            return `<tr${cls}>${cells.join('')}</tr>`;
+        }).join('');
+        return `<table><thead><tr>${head.join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+    };
 
     document.getElementById('main').innerHTML = `
         <h1>${esc(article.title)}</h1>
@@ -311,11 +348,14 @@ function renderArticle(article) {
             <tbody>${optsRows}</tbody>
         </table>` : '<p class="muted">Нет опций.</p>'}
 
+        <h2 class="section">Методы</h2>
+        ${article.methods.length ? methodTable(article.methods, true, true) : '<p class="muted">Нет методов.</p>'}
+
         <h2 class="section">Сеттеры</h2>
-        ${article.setters.length ? methodTable(article.setters) : '<p class="muted">Нет сеттеров.</p>'}
+        ${article.setters.length ? methodTable(article.setters, true, false) : '<p class="muted">Нет сеттеров.</p>'}
 
         <h2 class="section">Геттеры</h2>
-        ${article.getters.length ? methodTable(article.getters) : '<p class="muted">Нет геттеров.</p>'}
+        ${article.getters.length ? methodTable(article.getters, false, true) : '<p class="muted">Нет геттеров.</p>'}
     `;
 
     // Редактор

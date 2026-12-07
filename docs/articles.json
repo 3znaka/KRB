@@ -32,16 +32,8 @@
       "file": "articles/diagram-pie.xml",
       "title": "Картодиаграмма «пай»",
       "category": "diagrams",
-      "task": "Показать долю величины внутри территории круговой диаграммой",
-      "order": 31
-    },
-    {
-      "id": "geotiff-isolines",
-      "file": "articles/geotiff-isolines.xml",
-      "title": "GeoTIFF — изолинии",
-      "category": "rasters",
-      "task": "Построить изолинии по растру высот",
-      "order": 14
+      "task": "Показать состав величины внутри каждой территории круговой диаграммой",
+      "order": 34
     }
   ]
 }

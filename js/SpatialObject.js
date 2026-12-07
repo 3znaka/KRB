@@ -50,6 +50,11 @@ export class SpatialObject {
     // =================================================================
     // Жизненный цикл
     // =================================================================
+    /**
+         * @desc Добавляет объект на карту. Создаёт для него персональный слой.
+         * @param map Экземпляр карты.
+         * @returns this для цепочки вызовов.
+         */
     addTo(map) {
         if (this._map === map && this._layer)
             return this; // уже там — no-op
@@ -84,6 +89,11 @@ export class SpatialObject {
     _createTextLabelSource(tm) {
         return tm.addLabel(this);
     }
+    /**
+     * @desc Отвязывает объект от карты: снимает подпись и отсоединяет от слоя.
+     * @returns Ничего не возвращает.
+     * @example {obj}.remove();
+     */
     remove() {
         this._teardown();
         if (this._textLabel && this._map?.textManager) {
@@ -108,17 +118,35 @@ export class SpatialObject {
     // =================================================================
     // Zoom
     // =================================================================
+    /**
+     * @desc Задаёт границы зума, в которых объект виден.
+     * @param minZoom Минимальный зум видимости.
+     * @param maxZoom Максимальный зум видимости.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setZoomBounds(10, 18);
+     */
     setZoomBounds(minZoom, maxZoom) {
         this._minZoom = minZoom;
         this._maxZoom = maxZoom;
         return this;
     }
+    /**
+     * @desc Возвращает границы зума видимости объекта.
+     * @returns Объект `{ min, max }`.
+     * @example console.log({obj}.getZoomBounds());
+     */
     getZoomBounds() {
         return { min: this._minZoom, max: this._maxZoom };
     }
     // =================================================================
     // Высота
     // =================================================================
+    /**
+     * @desc Устанавливает базовую высоту в метрах. Неконечные значения игнорируются.
+     * @param altitude Высота в метрах.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setAltitude(100);
+     */
     setAltitude(altitude) {
         if (!Number.isFinite(altitude))
             return this;
@@ -126,27 +154,55 @@ export class SpatialObject {
         this._onAltitudeChanged();
         return this;
     }
+    /**
+     * @desc Возвращает базовую высоту объекта.
+     * @returns Высота в метрах.
+     * @example console.log({obj}.getAltitude());
+     */
     getAltitude() {
         return this._altitude;
     }
     // =================================================================
     // Интерактив
     // =================================================================
+    /**
+     * @desc Устанавливает HTML-текст всплывающей подсказки.
+     * @param html HTML-текст подсказки.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTooltip('<b>Другая подсказка</b>');
+     */
     setTooltip(html) {
         this._tooltipText = html ?? '';
         if (this._map)
             this._onTooltipChanged();
         return this;
     }
+    /**
+     * @desc Возвращает HTML-текст подсказки.
+     * @returns HTML-текст подсказки.
+     * @example console.log({obj}.getTooltip());
+     */
     getTooltip() {
         return this._tooltipText;
     }
+    /**
+     * @desc Устанавливает обработчик клика по объекту.
+     * @param fn Обработчик `(event, объект)` или null для действия по умолчанию.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setOnClick((event, m) => console.log('клик'));
+     */
     setOnClick(fn) {
         this._onClick = fn;
         if (this._map)
             this._onTooltipChanged();
         return this;
     }
+    /**
+     * @desc Устанавливает обработчик наведения курсора.
+     * @param fn Обработчик `(hovered: boolean)` или null для действия по умолчанию.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setOnHover((hovered) => console.log(hovered));
+     */
     setOnHover(fn) {
         this._onHover = fn;
         if (this._map)
@@ -156,6 +212,12 @@ export class SpatialObject {
     // =================================================================
     // Видимость
     // =================================================================
+    /**
+     * @desc Показывает или скрывает объект.
+     * @param visible true — показать, false — скрыть.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setVisible(false);
+     */
     setVisible(visible) {
         this._userVisible = !!visible;
         if (!this._userVisible) {
@@ -172,6 +234,12 @@ export class SpatialObject {
     // =================================================================
     // Подпись (TextManager contract)
     // =================================================================
+    /**
+     * @desc Устанавливает текст подписи объекта.
+     * @param text Текст подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitle('Новая подпись');
+     */
     setTitle(text) {
         const next = text ?? '';
         if (this._title === next)
@@ -180,9 +248,20 @@ export class SpatialObject {
         this._refreshTextLabel();
         return this;
     }
+    /**
+     * @desc Возвращает текст подписи объекта.
+     * @returns Текст подписи.
+     * @example console.log({obj}.getText());
+     */
     getText() { return this._title; }
     /** Капители для этого объекта: true/false переопределяет глобальную настройку, null — глобальная. */
     _titleCaps = null;
+    /**
+     * @desc Включает или выключает написание подписи заглавными буквами.
+     * @param on true — заглавными, null — взять глобальную настройку карты.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleCaps(true);
+     */
     setTitleCaps(on) {
         if (this._titleCaps === on)
             return this;
@@ -190,7 +269,17 @@ export class SpatialObject {
         this._refreshTextLabel();
         return this;
     }
+    /**
+     * @desc Возвращает признак написания подписи заглавными буквами.
+     * @returns true, false или null (глобальная настройка карты).
+     * @example console.log({obj}.getTitleCaps());
+     */
     getTitleCaps() { return this._titleCaps; }
+    /**
+     * @desc Возвращает CSS-стили подписи объекта.
+     * @returns Копия объекта стилей.
+     * @example console.log({obj}.getTextStyle());
+     */
     getTextStyle() {
         // resolveTitleStyle: алиас textFontStyle → fontStyle (канонический ключ).
         return Object.assign({
@@ -200,37 +289,103 @@ export class SpatialObject {
             textAlign: this._titleAlign,
         }, resolveTitleStyle(this._titleStyle));
     }
+    /**
+     * @desc Возвращает границы зума, в которых видна подпись.
+     * @returns Объект `{ min, max }`.
+     * @example console.log({obj}.getTextZoomBounds());
+     */
     getTextZoomBounds() {
         return { min: this._titleMinZoom, max: this._titleMaxZoom };
     }
+    /**
+     * @desc Возвращает горизонтальное выравнивание подписи.
+     * @returns 'left', 'center' или 'right'.
+     * @example console.log({obj}.getTitleAlign());
+     */
     getTitleAlign() { return this._titleAlign; }
-    /** Перенос многострочной подписи по пробелам (по умолчанию true). */
+    /**
+     * @desc Возвращает признак переноса многострочной подписи.
+     * @returns true, если подпись переносится по пробелам.
+     * @example console.log({obj}.getTitleWrap());
+     */
     getTitleWrap() { return this._titleWrap; }
-    getTitleOffset() { return this._titleOffset; }
+    /**
+     * @desc Возвращает вертикальное выравнивание подписи.
+     * @returns 'top', 'center' или 'bottom'.
+     * @example console.log({obj}.getTitleVerticalAlign());
+     */
     getTitleVerticalAlign() { return 'center'; }
+    /**
+     * @desc Возвращает признак разрешения подписи выходить за границы карты.
+     * @returns true, если выход разрешён.
+     * @example console.log({obj}.getAllowOverflow());
+     */
     getAllowOverflow() { return this._titleAllowOverflow; }
+    /**
+     * @desc Возвращает приоритет подписи при конкуренции за место на экране.
+     * @returns Приоритет (больше — важнее).
+     * @example console.log({obj}.getPriority());
+     */
     getPriority() { return this._titlePriority; }
+    /**
+     * @desc Возвращает смещение подписи объекта относительно точки привязки.
+     * @returns Смещение [dx, dy] в пикселях.
+     * @example console.log({obj}.getTitleOffset());
+     */
+    getTitleOffset() { return this._titleOffset; }
+    /**
+     * @desc Возвращает экранные координаты объекта.
+     * @returns Координаты `{ x, y }` в пикселях или null, если объект не виден.
+     * @example console.log({obj}.getScreenPosition());
+     */
     getScreenPosition() {
         return this._isVisible ? this._lastScreenPos : null;
     }
+    /**
+     * @desc Возвращает слой, к которому привязан объект.
+     * @returns Слой или null, если объект не добавлен на карту.
+     * @example console.log({obj}.getLayer());
+     */
     getLayer() {
         return this._layer;
     }
     /** Устанавливает `properties` (заменяет целиком). */
+    /**
+     * @desc Заменяет бизнес-данные объекта целиком.
+     * @param props Новый объект свойств (null эквивалентен пустому объекту).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setProperties({ id: 'moscow-2', kind: 'city' });
+     */
     setProperties(props) {
         this._properties = props ?? {};
         return this;
     }
     /** Возвращает `properties` (живую ссылку). */
+    /**
+     * @desc Возвращает бизнес-данные объекта.
+     * @returns Живая ссылка на объект свойств.
+     * @example console.log({obj}.getProperties());
+     */
     getProperties() {
         return this._properties;
     }
+    /**
+     * @desc Возвращает точку привязки всплывающего окна (попапа).
+     * @returns Координаты `{ x, y }` или null, если объект не виден.
+     * @example console.log({obj}.getPopupAnchor());
+     */
     getPopupAnchor() {
         return this.getScreenPosition();
     }
     /**
  * Интерполяция числовых свойств по зуму: `{prop: [[zoom, value], …]}` через `setProp`; `null` — выключить.
  */
+    /**
+     * @desc Включает интерполяцию числовых свойств по зуму.
+     * @param interp Карта `{ свойство: [[zoom, value], …] }` или null для выключения.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setZoomInterpolations({ rotate: [[10, 0], [18, 90]] });
+     */
     setZoomInterpolations(interp) {
         if (!interp) {
             this._zoomInterpolations = null;
@@ -263,6 +418,11 @@ export class SpatialObject {
         return this;
     }
     /** Возвращает копию текущей карты интерполяций (или `null`). */
+    /**
+     * @desc Возвращает карту интерполяции свойств по зуму.
+     * @returns Копия карты интерполяций или null.
+     * @example console.log({obj}.getZoomInterpolations());
+     */
     getZoomInterpolations() {
         if (!this._zoomInterpolations)
             return null;
@@ -312,11 +472,22 @@ export class SpatialObject {
         return last[1];
     }
     /** Устанавливает `userData` (заменяет целиком). */
+    /**
+     * @desc Заменяет пользовательские данные объекта целиком.
+     * @param data Новый объект данных (null эквивалентен пустому объекту).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setUserData({ tag: 'capital' });
+     */
     setUserData(data) {
         this._userData = data ?? {};
         return this;
     }
     /** Возвращает `userData` (живую ссылку). */
+    /**
+     * @desc Возвращает пользовательские данные объекта.
+     * @returns Живая ссылка на объект данных.
+     * @example console.log({obj}.getUserData());
+     */
     getUserData() {
         return this._userData;
     }

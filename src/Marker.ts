@@ -1,4 +1,4 @@
-/** Marker — маркер на карте; иконка рендерится через TextManager. */
+﻿/** Marker — маркер на карте; иконка рендерится через TextManager. */
 
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
@@ -26,41 +26,182 @@ export type TitleAlign = TitleAlignH;
 export type AltitudeMode = 'ground' | 'clampToGround' | 'absolute';
 
 export interface MarkerOptions {
-    /** `[x, y]` или `[x, y, altitude]` в СК `crs` (по умолчанию — WGS84). */
+    /**
+     * @desc Позиция маркера: `[x, y]` или `[x, y, высота узла]` в СК `crs`. Без `crs` — WGS84.
+     * @type [number, number] | [number, number, number]
+     * @default -
+     * @required
+     */
     position: MarkerPosition;
+    /**
+     * @desc Система координат входной позиции, например `'EPSG:4326'`.
+     * @type string
+     * @default -
+     */
     crs?: string;
-    /** Размер иконки в пикселях. */
+    /**
+     * @desc Размер иконки в пикселях: `[ширина, высота]`.
+     * @type [number, number]
+     * @default [16, 16]
+     * @unit px
+     */
     size?: IconSize;
     /** @deprecated Используйте `size`. */
     iconSize?: IconSize;
+    /**
+     * @desc Точка иконки в долях её размера (0–1), прижимаемая к позиции. `[0.5, 1]` — нижний центр.
+     * @type [number, number]
+     * @default [0.5, 0.5]
+     */
     anchor?: Anchor;
-    /** Поворот в градусах. */
+    /**
+     * @desc Поворот иконки в градусах по часовой стрелке.
+     * @type number
+     * @default 0
+     * @unit deg
+     */
     rotate?: number;
     /** @deprecated Используйте `rotate`. */
     rotation?: number;
+    /**
+     * @desc Минимальный зум карты, при котором маркер виден.
+     * @type number
+     * @default -Infinity
+     */
     minZoom?: number;
+    /**
+     * @desc Максимальный зум карты, при котором маркер виден.
+     * @type number
+     * @default Infinity
+     */
     maxZoom?: number;
+    /**
+     * @desc Режим интерпретации высоты: `'ground'` — от плоскости, `'clampToGround'` — от рельефа, `'absolute'` — абсолютная.
+     * @type 'ground' | 'clampToGround' | 'absolute'
+     * @default 'ground'
+     */
     altitudeMode?: AltitudeMode;
+    /**
+     * @desc Базовое смещение по вертикали в метрах. Складывается с высотой узла.
+     * @type number
+     * @default 0
+     * @unit m
+     */
     altitude?: number;
+    /**
+     * @desc HTML-текст всплывающей подсказки при наведении.
+     * @type string
+     * @default ''
+     */
     tooltip?: string;
+    /**
+     * @desc URL изображения иконки. `null` — скрыть иконку, оставить только подпись.
+     * @type string | null
+     * @default встроенная иконка marker.png
+     */
     iconUrl?: string | null;
+    /**
+     * @desc Обработчик наведения: вызывается при входе и выходе курсора.
+     * @type (hovered: boolean) => void
+     * @default null
+     */
     onHover?: (hovered: boolean) => void;
+    /**
+     * @desc Обработчик клика по маркеру. Если не задан — действие по умолчанию: плавный перенос камеры к маркеру.
+     * @type (event: MouseEvent, marker: Marker) => void
+     * @default null
+     */
     onClick?: (event: MouseEvent, marker: Marker) => void;
+    /**
+     * @desc Текст подписи рядом с иконкой.
+     * @type string
+     * @default ''
+     */
     title?: string;
+    /**
+     * @desc Горизонтальное выравнивание подписи относительно маркера.
+     * @type 'left' | 'center' | 'right'
+     * @default 'center'
+     */
     titleAlign?: TitleAlign;
-    /** Перенос многострочной подписи по пробелам (по умолчанию true). */
+    /**
+     * @desc Перенос многострочной подписи по пробелам.
+     * @type boolean
+     * @default true
+     */
     titleWrap?: boolean;
+    /**
+     * @desc CSS-стили подписи: `color`, `fontSize`, `fontFamily` и другие.
+     * @type Record<string, string | number>
+     * @default {}
+     */
     titleStyle?: Record<string, string | number>;
-    titleCaps?: boolean;
+    /**
+     * @desc Подпись заглавными буквами. `null` — взять глобальную настройку карты.
+     * @type boolean | null
+     * @default null
+     */
+    titleCaps?: boolean | null;
+    /**
+     * @desc Минимальный зум, при котором видна подпись (иконка видна всегда).
+     * @type number
+     * @default -Infinity
+     */
     titleMinZoom?: number;
+    /**
+     * @desc Максимальный зум, при котором видна подпись.
+     * @type number
+     * @default Infinity
+     */
     titleMaxZoom?: number;
+    /**
+     * @desc Ручное смещение подписи в пикселях: `[dx, dy]`.
+     * @type [number, number] | null
+     * @default null
+     * @unit px
+     */
     titleOffset?: Anchor | null;
+    /**
+     * @desc Участвует ли маркер в кластеризации слоя.
+     * @type boolean
+     * @default true
+     */
     clusterable?: boolean;
+    /**
+     * @desc Разрешить подписи выходить за границы контейнера карты.
+     * @type boolean
+     * @default false
+     */
     titleAllowOverflow?: boolean;
+    /**
+     * @desc Приоритет подписи при конкуренции за место на экране (больше — важнее).
+     * @type number
+     * @default 0
+     */
     titlePriority?: number;
-    iconPriority?: number;
+    /**
+     * @desc Приоритет иконки при конкуренции за место. `null` — наследуется от `titlePriority`.
+     * @type number | null
+     * @default null
+     */
+    iconPriority?: number | null;
+    /**
+     * @desc Бизнес-данные объекта. Попадают в GeoJSON при экспорте. Без `id` генерируется автоматически.
+     * @type Record<string, any>
+     * @default {}
+     */
     properties?: Record<string, any>;
+    /**
+     * @desc Пользовательские данные. В рендере и экспорте не участвуют.
+     * @type Record<string, any>
+     * @default {}
+     */
     userData?: Record<string, any>;
+    /**
+     * @desc Интерполяция числовых свойств по зуму: `{ свойство: [[zoom, value], …] }`.
+     * @type ZoomInterpolation | null
+     * @default null
+     */
     zoomInterpolate?: ZoomInterpolation | null;
 }
 
@@ -269,6 +410,12 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     // =================================================================
 
     /** Устанавливает позицию `[x, y]` или `[x, y, altitude]` (высота узла обновится). */
+    /**
+     * @desc Устанавливает позицию маркера по географическим координатам.
+     * @param lonLat [lon, lat] или [lon, lat, высота узла].
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLonLat([37.63, 55.75]);
+     */
     setLonLat(lonLat: MarkerPosition): this {
         if (!lonLat || lonLat.length < 2) return this;
         const crs = this._resolveCrs() ?? Projections.get('EPSG:4326');
@@ -285,6 +432,11 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return this;
     }
 
+    /**
+     * @desc Возвращает позицию маркера как [lon, lat].
+     * @returns [lon, lat] или null, если система координат ещё не разрешена.
+     * @example console.log({obj}.getLonLat());
+     */
     getLonLat(): LonLat | null {
         if (this._lon !== null && this._lat !== null) {
             return [this._lon, this._lat];
@@ -295,25 +447,50 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return [ll[0], ll[1]];
     }
 
-    /** Плоские координаты [x, y] в CRS маркера (без высоты). */
+    /**
+     * @desc Возвращает плоские координаты [x, y] в СК маркера, без высоты.
+     * @returns [x, y] в системе координат маркера.
+     * @example console.log({obj}.getPosition());
+     */
     getPosition(): CoordXY {
         return [this._coord[0], this._coord[1]];
     }
 
+    /**
+     * @desc Возвращает код системы координат маркера, заданный при создании.
+     * @returns Код СК или null, если используется СК карты.
+     * @example console.log({obj}.getCRS());
+     */
     getCRS(): string | null {
         return this._crsCode;
     }
 
+    /**
+     * @desc Возвращает центр объекта как [lon, lat]. Синоним getLonLat().
+     * @returns [lon, lat] или null.
+     * @example console.log({obj}.getCenter());
+     */
     getCenter(): LonLat | null {
         return this.getLonLat();
     }
 
     // ── Высота узла (3-я координата) ──
 
+    /**
+     * @desc Возвращает аддитивную высоту узла (третью координату позиции).
+     * @returns Высота узла в метрах.
+     * @example console.log({obj}.getNodeHeight());
+     */
     getNodeHeight(): number {
         return this._nodeHeight;
     }
 
+    /**
+     * @desc Устанавливает аддитивную высоту узла в метрах. Неконечные значения игнорируются.
+     * @param height Высота узла в метрах.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setNodeHeight(50);
+     */
     setNodeHeight(height: number): this {
         if (!Number.isFinite(height)) return this;
         this._nodeHeight = height;
@@ -325,6 +502,12 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     // Иконка
     // =================================================================
 
+    /**
+     * @desc Меняет URL иконки. null скрывает иконку, оставляя только подпись.
+     * @param url URL изображения иконки или null.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconUrl('https://cdn.mapengine.ru/KRB/data/markers/domik.png');
+     */
     setIconUrl(url: string | null): this {
         const wasNull = this._iconUrl === null;
         const willBeNull = url === null;
@@ -335,6 +518,12 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return this;
     }
 
+    /**
+     * @desc Меняет размер иконки в пикселях. Некорректный вход игнорируется.
+     * @param size [ширина, высота] в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconSize([32, 32]);
+     */
     setIconSize(size: IconSize): this {
         if (!size || size.length !== 2) return this;
         this._iconSize = [size[0], size[1]];
@@ -342,10 +531,21 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return this;
     }
 
+    /**
+     * @desc Возвращает текущий размер иконки.
+     * @returns [ширина, высота] в пикселях (копия массива).
+     * @example console.log({obj}.getIconSize());
+     */
     getIconSize(): IconSize {
         return [this._iconSize[0], this._iconSize[1]];
     }
 
+    /**
+     * @desc Меняет точку привязки иконки: долю её размера, прижимаемую к позиции.
+     * @param anchor Точка привязки в долях размера иконки [x, y] (0–1).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setAnchor([0.5, 0.5]);
+     */
     setAnchor(anchor: Anchor): this {
         if (!anchor || anchor.length !== 2) return this;
         this._anchor = [anchor[0], anchor[1]];
@@ -353,48 +553,94 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return this;
     }
 
+    /**
+     * @desc Возвращает текущую точку привязки иконки.
+     * @returns Точка привязки в долях размера иконки (копия массива).
+     * @example console.log({obj}.getAnchor());
+     */
     getAnchor(): Anchor {
         return [this._anchor[0], this._anchor[1]];
     }
 
-    /** Канонический алиас `setIconSize`. Размер в пикселях. */
+    /** @deprecated Используйте `setIconSize`. */
     setSize(size: IconSize): this { return this.setIconSize(size); }
+    /** @deprecated Используйте `getIconSize`. */
     getSize(): IconSize { return this.getIconSize(); }
 
-    /** Канонический алиас `setRotation`. Поворот в градусах. */
+    /** @deprecated Используйте `setRotation`. */
     setRotate(degrees: number): this { return this.setRotation(degrees); }
+    /** @deprecated Используйте `getRotation`. */
     getRotate(): number { return this.getRotation(); }
 
+    /**
+     * @desc Устанавливает поворот иконки в градусах. Неконечные значения приводятся к 0.
+     * @param degrees Угол поворота в градусах по часовой стрелке.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setRotation(45);
+     */
     setRotation(degrees: number): this {
         this._rotation = Number.isFinite(degrees) ? degrees : 0;
         this._refreshLabel(true);
         return this;
     }
 
+    /**
+     * @desc Возвращает текущий угол поворота иконки.
+     * @returns Угол поворота в градусах.
+     * @example console.log({obj}.getRotation());
+     */
     getRotation(): number {
         return this._rotation;
     }
 
+    /**
+     * @desc Задаёт CSS-стили подписи поверх значений по умолчанию.
+     * @param style CSS-свойства подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleStyle({ color: '#333', fontSize: '12px' });
+     */
     setTitleStyle(style: Record<string, string | number>): this {
         this._titleStyle = style ?? {};
         this._refreshTextLabel();
         return this;
     }
 
+    /**
+     * @desc Возвращает CSS-стили подписи.
+     * @returns Копия объекта стилей.
+     * @example console.log({obj}.getTitleStyle());
+     */
     getTitleStyle(): Record<string, string | number> {
         return { ...this._titleStyle };
     }
 
+    /**
+     * @desc Меняет горизонтальное выравнивание подписи относительно маркера.
+     * @param align Выравнивание: 'left', 'center' или 'right'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleAlign('left');
+     */
     setTitleAlign(align: TitleAlign): this {
         this._titleAlign = align;
         this._refreshTextLabel();
         return this;
     }
 
+    /**
+     * @desc Возвращает выравнивание подписи.
+     * @returns 'left', 'center' или 'right'.
+     * @example console.log({obj}.getTitleAlign());
+     */
     getTitleAlign(): TitleAlign {
         return this._titleAlign;
     }
 
+    /**
+     * @desc Задаёт ручное смещение подписи в пикселях. null — вернуть смещение по умолчанию.
+     * @param offset Смещение [dx, dy] в пикселях или null.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTitleOffset([0, -12]);
+     */
     setTitleOffset(offset: Anchor | null): this {
         this._userTitleOffset = offset ? [...offset] : null;
         this._resolveTitleOffset();
@@ -402,14 +648,30 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return this;
     }
 
+    /**
+     * @desc Возвращает текущее смещение подписи.
+     * @returns Смещение [dx, dy] в пикселях.
+     * @example console.log({obj}.getTitleOffset());
+     */
     getTitleOffset(): [number, number] {
         return this._titleOffset as [number, number];
     }
 
+    /**
+     * @desc Возвращает приоритет иконки, унаследованный от подписи при отсутствии своего.
+     * @returns Приоритет иконки.
+     * @example console.log({obj}.getIconPriority());
+     */
     getIconPriority(): number {
         return this._iconPriority ?? this._titlePriority;
     }
 
+    /**
+     * @desc Устанавливает приоритет иконки при конкуренции за место. Неконечные значения сбрасывают его в null.
+     * @param priority Приоритет, больше — важнее.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setIconPriority(2);
+     */
     setIconPriority(priority: number): this {
         this._iconPriority = Number.isFinite(priority) ? priority : null;
         return this;
@@ -419,12 +681,23 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     // Altitude MODE (setAltitude/getAltitude — в базе)
     // =================================================================
 
+    /**
+     * @desc Переключает режим интерпретации высоты и пересчитывает позицию.
+     * @param mode 'ground', 'clampToGround' или 'absolute'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setAltitudeMode('clampToGround');
+     */
     setAltitudeMode(mode: AltitudeMode): this {
         this._altitudeMode = mode;
         this._afterPositionChange();
         return this;
     }
 
+    /**
+     * @desc Возвращает текущий режим интерпретации высоты.
+     * @returns 'ground', 'clampToGround' или 'absolute'.
+     * @example console.log({obj}.getAltitudeMode());
+     */
     getAltitudeMode(): AltitudeMode {
         return this._altitudeMode;
     }
@@ -433,6 +706,11 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     // Кластеризация
     // =================================================================
 
+    /**
+     * @desc Возвращает флаг участия маркера в кластеризации слоя.
+     * @returns true, если маркер кластеризуется.
+     * @example console.log({obj}.getClusterable());
+     */
     getClusterable(): boolean {
         return this._clusterable;
     }

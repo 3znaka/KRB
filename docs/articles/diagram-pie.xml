@@ -36,19 +36,21 @@ const pieLayer = new KRB.GeoJSONLayer({
         unitPx: 0.02,
         //valuePerPx: 22000,
         fitToPolygon: false,
+        minScreenScale: 0.5,
         labelField: 'name',
         labelPosition: 'bottom',
-        labelColor: '#222',
         labelFont: '12px sans-serif',
+        labelColor: '#222',
         showTotal: true,
-        stroke: '#333',
-        width: 1,
-        padding: 4,
         totalFont: '11px sans-serif',
         totalColor: '#222',
         totalBg: 'rgba(255,255,255,0.8)',
         totalBorder: '#999',
-        minScreenScale: 0.5,
+        //totalFormat: (total) => total.toLocaleString('ru-RU') + ' чел.',
+        stroke: '#333',
+        width: 1,
+        padding: 4,
+        gap: 2,
         legend: {
             title: 'Состав населения',
             target: 'legend'
@@ -58,65 +60,399 @@ const pieLayer = new KRB.GeoJSONLayer({
 
 pieLayer.addTo(map);
 
-//pieLayer.setUrl('https://cdn.mapengine.ru/KRB/data/polygon.geojson');
-//pieLayer.setStyle({ fillColor: '#eef', strokeColor: '#333' });
+const pie = pieLayer.getObjects().find(o => o instanceof KRB.Diagram);
         ]]></Script>
+
+        <ExampleCalls><![CDATA[
+//pie.remove();
+
+//pie.setZoomBounds(10, 18);
+//pie.setTooltip('<b>Другая подсказка</b>');
+//pie.setOnClick((event, m) => console.log('клик'));
+//pie.setOnHover((hovered) => console.log(hovered));
+//pie.setVisible(false);
+//pie.setTitle('Новая подпись');
+//pie.setProperties({ id: 'moscow-2', kind: 'city' });
+//pie.setZoomInterpolations({ rotate: [[10, 0], [18, 90]] });
+//pie.setUserData({ tag: 'capital' });
+//pie.setTitleStyle({ color: '#333', fontSize: '12px' });
+//pie.setTitleAlign('left');
+//pie.setTitleOffset([0, -12]);
+//pie.setType('bar');
+//pie.setData([{ name: 'A', value: 60 }, { name: 'B', value: 40 }]);
+//pie.setUnitPx(0.02);
+//pie.setValuePerPx(22000);
+//pie.setPadding(6);
+//pie.setStrokeColor('#333');
+//pie.setStrokeWidth(2);
+//pie.setLabel('Состав населения');
+//pie.setDiagramLabelPosition('top');
+//pie.setLabelFont('12px sans-serif');
+//pie.setLabelColor('#222');
+//pie.setShowTotal(true);
+//pie.setTotalFormat((t) => t.toLocaleString('ru-RU'));
+//pie.setTotalFont('11px sans-serif');
+//pie.setTotalBg('rgba(255,255,255,0.8)');
+//pie.setTotalColor('#222');
+//pie.setTotalBorder('#999');
+//pie.setFitToPolygon(false);
+//pie.setMinScreenScale(1);
+
+//console.log(pie.getZoomBounds());
+//console.log(pie.getTooltip());
+//console.log(pie.getText());
+//console.log(pie.getTextStyle());
+//console.log(pie.getTextZoomBounds());
+//console.log(pie.getTitleAlign());
+//console.log(pie.getTitleWrap());
+//console.log(pie.getTitleVerticalAlign());
+//console.log(pie.getAllowOverflow());
+//console.log(pie.getTitleOffset());
+//console.log(pie.getScreenPosition());
+//console.log(pie.getLayer());
+//console.log(pie.getProperties());
+//console.log(pie.getPopupAnchor());
+//console.log(pie.getZoomInterpolations());
+//console.log(pie.getUserData());
+//console.log(pie.getTitleStyle());
+//console.log(pie.getType());
+//console.log(pie.getData());
+//console.log(pie.getUnitPx());
+//console.log(pie.getValuePerPx());
+//console.log(pie.getScaleInfo());
+//console.log(pie.getPadding());
+//console.log(pie.getStrokeColor());
+//console.log(pie.getStrokeWidth());
+//console.log(pie.getLabel());
+//console.log(pie.getDiagramLabelPosition());
+//console.log(pie.getLabelFont());
+//console.log(pie.getLabelColor());
+//console.log(pie.getShowTotal());
+//console.log(pie.getTotalFormat());
+//console.log(pie.getTotalFont());
+//console.log(pie.getTotalBg());
+//console.log(pie.getTotalColor());
+//console.log(pie.getTotalBorder());
+//console.log(pie.getParentPolygon());
+//console.log(pie.getFitToPolygon());
+//console.log(pie.getMinScreenScale());
+        ]]></ExampleCalls>
     </Example>
 
+    <!-- GEN:Options -->
     <Options>
-        <Option name="url" type="string" required="true"
-                description="Адрес GeoJSON с полигонами." />
-        <Option name="style" type="StyleConfig" default="null"
-                description="Стиль полигонов-подложек: fillColor, strokeColor, strokeWidth." />
-        <Option name="tooltip" type="string | ((props) => string | null)" default="''"
-                description="HTML-шаблон подсказки. Поля подставляются в фигурных скобках: '{name}'." />
-        <Option name="diagram.type" type="string" default="'bar'"
-                description="Тип диаграммы. Для пая — 'pie'." />
-        <Option name="diagram.fields" type="string[]" required="true"
-                description="Поля свойств. Числовое поле даёт один сегмент; массив строк вида 'Имя: число' (например, nation) даёт сегмент на каждую строку." />
-        <Option name="diagram.colorMap" type="Record&lt;string, string | ColorRange[]&gt;" default="{}"
-                description="Цвета сегментов. Ключ: 'поле.Имя' (цвет по имени сегмента), 'поле.индекс' (по порядку в массиве) или 'поле' (для числового поля)." />
-        <Option name="diagram.unitPx" type="number | 'auto'" default="1"
-                description="Радиус пая в пикселях на sqrt(величины). 'auto' — подбирается автоматически. Взаимоисключающе с valuePerPx." />
-        <Option name="diagram.valuePerPx" type="number" default="—"
-                description="Сколько единиц величины укладывается в 1 пиксель радиуса. Взаимоисключающе с unitPx." />
-        <Option name="diagram.labelField" type="string" default="—"
-                description="Поле свойств, из которого берётся подпись диаграммы." />
-        <Option name="diagram.labelPosition" type="'top' | 'bottom' | 'left' | 'right' | 'inside'" default="—"
-                description="Расположение подписи относительно пая." />
-        <Option name="diagram.labelColor" type="string" default="—"
-                description="Цвет подписи." />
-        <Option name="diagram.labelFont" type="string" default="—"
+        <Option name="type" type="string" default="-" required="true"
+                description="Тип картодиаграммы. Для круговой — 'pie'." />
+        <Option name="data" type="DiagramData[]" default="-" required="true"
+                description="Сегменты диаграммы: по одному объекту на сектор." />
+        <Option name="unitPx" type="number" default="1"
+                description="Масштаб диаграммы: пикселей на единицу значения. Для пая — радиус в пикселях" />
+        <Option name="valuePerPx" type="number" default="-"
+                description="Альтернатива unitPx: сколько единиц величины укладывается в 1 пиксель." />
+        <Option name="orientation" type="'horizontal' | 'vertical'" default="-"
+                description="Ориентация диаграммы. Используется столбчатыми способами, пай не читает." />
+        <Option name="barWidth" type="number" default="-"
+                description="Ширина столбика в пикселях. Используется столбчатыми способами, пай не читает." />
+        <Option name="gap" type="number" default="-"
+                description="Промежуток между элементами диаграммы в пикселях." />
+        <Option name="padding" type="number" default="4"
+                description="Внутренний отступ вокруг диаграммы в пикселях." />
+        <Option name="stroke" type="string" default="'#333'"
+                description="Цвет обводки секторов." />
+        <Option name="width" type="number" default="1"
+                description="Толщина обводки секторов в пикселях." />
+        <Option name="label" type="string" default="''"
+                description="Подпись диаграммы. Выводится DOM-подписью рядом с диаграммой, не обрезается." />
+        <Option name="labelPosition" type="'top' | 'bottom' | 'left' | 'right' | 'inside'" default="'bottom'"
+                description="Расположение подписи относительно диаграммы." />
+        <Option name="labelFont" type="string" default="'11px sans-serif'"
                 description="Шрифт подписи в формате CSS." />
-        <Option name="diagram.stroke" type="string" default="'#333'"
-                description="Цвет обводки сегментов." />
-        <Option name="diagram.width" type="number" default="1"
-                description="Толщина обводки в пикселях." />
-        <Option name="diagram.padding" type="number" default="4"
-                description="Внутренний отступ вокруг пая в пикселях." />
-        <Option name="diagram.showTotal" type="boolean" default="false"
+        <Option name="labelColor" type="string" default="'#222'"
+                description="Цвет подписи." />
+        <Option name="unitValue" type="number" default="-"
+                description="Величина одного элемента диаграммы. Используется венским способом." />
+        <Option name="maxCols" type="number" default="-"
+                description="Максимум колонок при раскладке. Используется способами с сеткой." />
+        <Option name="shape" type="'square' | 'circle'" default="-"
+                description="Форма элементов. Используется способом кружков и кубиков." />
+        <Option name="showTotal" type="boolean" default="false"
                 description="Показывать сумму величин рядом с диаграммой." />
-        <Option name="diagram.totalFont" type="string" default="—"
-                description="Шрифт суммы." />
-        <Option name="diagram.totalColor" type="string" default="—"
-                description="Цвет текста суммы." />
-        <Option name="diagram.totalBg" type="string" default="—"
+        <Option name="totalFormat" type="(total: number) =&gt; string" default="-"
+                description="Функция форматирования суммы, например с разделителями разрядов." />
+        <Option name="totalFont" type="string" default="-"
+                description="Шрифт суммы в формате CSS." />
+        <Option name="totalBg" type="string" default="-"
                 description="Цвет подложки суммы." />
-        <Option name="diagram.totalBorder" type="string" default="—"
-                description="Цвет рамки суммы." />
-        <Option name="diagram.minScreenScale" type="number" default="0.5"
-                description="Минимальный масштаб карты, при котором диаграмма отображается (действует только при fitToPolygon)." />
-        <Option name="diagram.fitToPolygon" type="boolean" default="true"
-                description="Подгонять размер диаграммы под полигон. Если true, диаграммы крупнее полигона скрываются — для пая по населению ставьте false." />
-        <Option name="diagram.legend" type="LegendOptions" default="—"
-                description="Легенда диаграмм: title, target (контейнер), template." />
+        <Option name="totalColor" type="string" default="-"
+                description="Цвет текста суммы." />
+        <Option name="totalBorder" type="string" default="-"
+                description="Цвет рамки подложки суммы." />
+        <Option name="projection" type="'oblique' | 'isometric'" default="-"
+                description="Проекция объёмных диаграмм. Используется 3D-способами." />
+        <Option name="coins" type="number[]" default="-"
+                description="Номиналы монет для способа разменной монеты." />
+        <Option name="segmentSizes" type="number[]" default="-"
+                description="Размеры сегментов, заданные вручную." />
+        <Option name="parentPolygon" type="Polygon | null" default="null"
+                description="Полигон, к которому привязана диаграмма. Ставится слоем GeoJSONLayer." />
+        <Option name="fitToPolygon" type="boolean" default="true"
+                description="Скрывать диаграмму, если она не помещается в видимую часть полигона." />
+        <Option name="minScreenScale" type="number" default="0.5"
+                description="Порог показа при fitToPolygon: доля видимой части полигона, которую может" />
     </Options>
+    <!-- /GEN -->
 
+    <!-- GEN:Methods -->
+    <Methods>
+        <Method name="addTo" returns="this" inherited="SpatialObject"
+                description="Добавляет объект на карту. Создаёт для него персональный слой."
+                >
+            <Param name="map" type="any" description="Экземпляр карты." />
+        </Method>
+        <Method name="remove" returns="void" inherited="SpatialObject"
+                description="Отвязывает объект от карты: снимает подпись и отсоединяет от слоя." />
+    </Methods>
+    <!-- /GEN -->
+
+    <!-- GEN:Setters -->
     <Setters>
-        <Setter name="setUrl" returns="GeoJSONLayer" description="Меняет адрес GeoJSON и перестраивает слой." />
-        <Setter name="setStyle" returns="GeoJSONLayer" description="Меняет стиль полигонов." />
+        <Setter name="setZoomBounds" returns="this" inherited="SpatialObject"
+                description="Задаёт границы зума, в которых объект виден."
+                >
+            <Param name="minZoom" type="number" description="Минимальный зум видимости." />
+            <Param name="maxZoom" type="number" description="Максимальный зум видимости." />
+        </Setter>
+        <Setter name="setTooltip" returns="this" inherited="SpatialObject"
+                description="Устанавливает HTML-текст всплывающей подсказки."
+                >
+            <Param name="html" type="string" description="HTML-текст подсказки." />
+        </Setter>
+        <Setter name="setOnClick" returns="this" inherited="SpatialObject"
+                description="Устанавливает обработчик клика по объекту."
+                >
+            <Param name="fn" type="((event: MouseEvent, obj: this) =&gt; void) | null" description="Обработчик `(event, объект)` или null для действия по умолчанию." />
+        </Setter>
+        <Setter name="setOnHover" returns="this" inherited="SpatialObject"
+                description="Устанавливает обработчик наведения курсора."
+                >
+            <Param name="fn" type="((hovered: boolean) =&gt; void) | null" description="Обработчик `(hovered: boolean)` или null для действия по умолчанию." />
+        </Setter>
+        <Setter name="setVisible" returns="this" inherited="SpatialObject"
+                description="Показывает или скрывает объект."
+                >
+            <Param name="visible" type="boolean" description="true — показать, false — скрыть." />
+        </Setter>
+        <Setter name="setTitle" returns="this" inherited="SpatialObject"
+                description="Устанавливает текст подписи объекта."
+                >
+            <Param name="text" type="string" description="Текст подписи." />
+        </Setter>
+        <Setter name="setProperties" returns="this" inherited="SpatialObject"
+                description="Заменяет бизнес-данные объекта целиком."
+                >
+            <Param name="props" type="Record&lt;string, any&gt; | null | undefined" description="Новый объект свойств (null эквивалентен пустому объекту)." />
+        </Setter>
+        <Setter name="setZoomInterpolations" returns="this" inherited="SpatialObject"
+                description="Включает интерполяцию числовых свойств по зуму."
+                >
+            <Param name="interp" type="ZoomInterpolation | null" description="Карта `{ свойство: [[zoom, value], …] }` или null для выключения." />
+        </Setter>
+        <Setter name="setUserData" returns="this" inherited="SpatialObject"
+                description="Заменяет пользовательские данные объекта целиком."
+                >
+            <Param name="data" type="Record&lt;string, any&gt; | null | undefined" description="Новый объект данных (null эквивалентен пустому объекту)." />
+        </Setter>
+        <Setter name="setTitleStyle" returns="this" inherited="Marker"
+                description="Задаёт CSS-стили подписи поверх значений по умолчанию."
+                >
+            <Param name="style" type="Record&lt;string, string | number&gt;" description="CSS-свойства подписи." />
+        </Setter>
+        <Setter name="setTitleAlign" returns="this" inherited="Marker"
+                description="Меняет горизонтальное выравнивание подписи относительно маркера."
+                >
+            <Param name="align" type="TitleAlign" description="Выравнивание: 'left', 'center' или 'right'." />
+        </Setter>
+        <Setter name="setTitleOffset" returns="this" inherited="Marker"
+                description="Задаёт ручное смещение подписи в пикселях. null — вернуть смещение по умолчанию."
+                >
+            <Param name="offset" type="Anchor | null" description="Смещение [dx, dy] в пикселях или null." />
+        </Setter>
+        <Setter name="setType" returns="this"
+                description="Меняет тип картодиаграммы и перерисовывает её."
+                >
+            <Param name="name" type="string" description="Название типа, например 'bar' или 'pie'." />
+        </Setter>
+        <Setter name="setData" returns="this"
+                description="Заменяет сегменты диаграммы и перерисовывает её."
+                >
+            <Param name="data" type="DiagramData[]" description="Новые сегменты: массив `{ name, value, color? }`." />
+        </Setter>
+        <Setter name="setUnitPx" returns="this"
+                description="Задаёт масштаб диаграммы в пикселях на единицу значения."
+                >
+            <Param name="px" type="number" description="Новый масштаб; значения ≤ 0 игнорируются." />
+        </Setter>
+        <Setter name="setValuePerPx" returns="this"
+                description="Задаёт масштаб через количество единиц величины на 1 пиксель."
+                >
+            <Param name="v" type="number" description="Единиц величины на пиксель; значения ≤ 0 игнорируются." />
+        </Setter>
+        <Setter name="setPadding" returns="this"
+                description="Меняет внутренний отступ вокруг диаграммы."
+                >
+            <Param name="p" type="number" description="Отступ в пикселях." />
+        </Setter>
+        <Setter name="setStrokeColor" returns="this"
+                description="Меняет цвет обводки секторов."
+                >
+            <Param name="c" type="string" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setStrokeWidth" returns="this"
+                description="Меняет толщину обводки секторов."
+                >
+            <Param name="w" type="number" description="Толщина в пикселях." />
+        </Setter>
+        <Setter name="setLabel" returns="this"
+                description="Меняет подпись диаграммы. Подпись выводится DOM-подписью рядом с диаграммой."
+                >
+            <Param name="l" type="string | undefined" description="Новый текст подписи." />
+        </Setter>
+        <Setter name="setDiagramLabelPosition" returns="this"
+                description="Меняет расположение подписи относительно диаграммы."
+                >
+            <Param name="p" type="LabelPosition | undefined" description="Новое положение подписи." />
+        </Setter>
+        <Setter name="setLabelFont" returns="this"
+                description="Меняет шрифт подписи."
+                >
+            <Param name="f" type="string | undefined" description="Шрифт в формате CSS, например '12px sans-serif'." />
+        </Setter>
+        <Setter name="setLabelColor" returns="this"
+                description="Меняет цвет подписи."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setShowTotal" returns="this"
+                description="Включает или выключает показ суммы величин рядом с диаграммой."
+                >
+            <Param name="s" type="boolean | undefined" description="true — показывать сумму." />
+        </Setter>
+        <Setter name="setTotalFormat" returns="this"
+                description="Задаёт функцию форматирования суммы, например с разделителями разрядов."
+                >
+            <Param name="f" type="((total: number) =&gt; string) | undefined" description="Функция `(total) =&gt; string` или undefined." />
+        </Setter>
+        <Setter name="setTotalFont" returns="this"
+                description="Меняет шрифт суммы."
+                >
+            <Param name="f" type="string | undefined" description="Шрифт в формате CSS." />
+        </Setter>
+        <Setter name="setTotalBg" returns="this"
+                description="Меняет цвет подложки суммы."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setTotalColor" returns="this"
+                description="Меняет цвет текста суммы."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setTotalBorder" returns="this"
+                description="Меняет цвет рамки подложки суммы."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setFitToPolygon" returns="this"
+                description="Включает или выключает скрытие диаграммы, не поместившейся в полигон."
+                >
+            <Param name="f" type="boolean" description="true — скрывать, если диаграмма не помещается." />
+        </Setter>
+        <Setter name="setMinScreenScale" returns="this"
+                description="Задаёт порог показа диаграммы относительно видимой части полигона."
+                >
+            <Param name="s" type="number" description="Доля видимой части полигона (0–1)." />
+        </Setter>
     </Setters>
+    <!-- /GEN -->
 
+    <!-- GEN:Getters -->
     <Getters>
+        <Getter name="getZoomBounds" returns="{ min: number; max: number }" inherited="SpatialObject"
+                description="Возвращает границы зума видимости объекта." />
+        <Getter name="getTooltip" returns="string" inherited="SpatialObject"
+                description="Возвращает HTML-текст подсказки." />
+        <Getter name="getText" returns="string" inherited="SpatialObject"
+                description="Возвращает текст подписи объекта." />
+        <Getter name="getTextStyle" returns="Record&lt;string, string | number&gt;" inherited="SpatialObject"
+                description="Возвращает CSS-стили подписи объекта." />
+        <Getter name="getTextZoomBounds" returns="{ min: number; max: number }" inherited="SpatialObject"
+                description="Возвращает границы зума, в которых видна подпись." />
+        <Getter name="getTitleAlign" returns="TitleAlignH" inherited="SpatialObject"
+                description="Возвращает горизонтальное выравнивание подписи." />
+        <Getter name="getTitleWrap" returns="boolean" inherited="SpatialObject"
+                description="Возвращает признак переноса многострочной подписи." />
+        <Getter name="getTitleVerticalAlign" returns="TitleAlignV" inherited="SpatialObject"
+                description="Возвращает вертикальное выравнивание подписи." />
+        <Getter name="getAllowOverflow" returns="boolean" inherited="SpatialObject"
+                description="Возвращает признак разрешения подписи выходить за границы карты." />
+        <Getter name="getTitleOffset" returns="[number, number]" inherited="SpatialObject"
+                description="Возвращает смещение подписи объекта относительно точки привязки." />
+        <Getter name="getScreenPosition" returns="{ x: number; y: number } | null" inherited="SpatialObject"
+                description="Возвращает экранные координаты объекта." />
+        <Getter name="getLayer" returns="Layer | null" inherited="SpatialObject"
+                description="Возвращает слой, к которому привязан объект." />
+        <Getter name="getProperties" returns="Record&lt;string, any&gt;" inherited="SpatialObject"
+                description="Возвращает бизнес-данные объекта." />
+        <Getter name="getPopupAnchor" returns="{ x: number; y: number } | null" inherited="SpatialObject"
+                description="Возвращает точку привязки всплывающего окна (попапа)." />
+        <Getter name="getZoomInterpolations" returns="ZoomInterpolation | null" inherited="SpatialObject"
+                description="Возвращает карту интерполяции свойств по зуму." />
+        <Getter name="getUserData" returns="Record&lt;string, any&gt;" inherited="SpatialObject"
+                description="Возвращает пользовательские данные объекта." />
+        <Getter name="getTitleStyle" returns="Record&lt;string, string | number&gt;" inherited="Marker"
+                description="Возвращает CSS-стили подписи." />
+        <Getter name="getType" returns="string"
+                description="Возвращает текущий тип картодиаграммы." />
+        <Getter name="getData" returns="DiagramData[]"
+                description="Возвращает копию сегментов диаграммы." />
+        <Getter name="getUnitPx" returns="number"
+                description="Возвращает текущий масштаб диаграммы." />
+        <Getter name="getValuePerPx" returns="number"
+                description="Возвращает масштаб как количество единиц величины на 1 пиксель." />
+        <Getter name="getScaleInfo" returns="DiagramScaleInfo | null"
+                description="Возвращает описание масштаба для легенды." />
+        <Getter name="getPadding" returns="number | undefined"
+                description="Возвращает внутренний отступ вокруг диаграммы." />
+        <Getter name="getStrokeColor" returns="string | undefined"
+                description="Возвращает цвет обводки секторов." />
+        <Getter name="getStrokeWidth" returns="number | undefined"
+                description="Возвращает толщину обводки секторов." />
+        <Getter name="getLabel" returns="string | undefined"
+                description="Возвращает подпись диаграммы." />
+        <Getter name="getDiagramLabelPosition" returns="LabelPosition | undefined"
+                description="Возвращает расположение подписи относительно диаграммы." />
+        <Getter name="getLabelFont" returns="string | undefined"
+                description="Возвращает шрифт подписи в формате CSS." />
+        <Getter name="getLabelColor" returns="string | undefined"
+                description="Возвращает цвет подписи." />
+        <Getter name="getShowTotal" returns="boolean | undefined"
+                description="Возвращает признак показа суммы величин." />
+        <Getter name="getTotalFormat" returns="((total: number) =&gt; string) | undefined"
+                description="Возвращает функцию форматирования суммы." />
+        <Getter name="getTotalFont" returns="string | undefined"
+                description="Возвращает шрифт суммы." />
+        <Getter name="getTotalBg" returns="string | undefined"
+                description="Возвращает цвет подложки суммы." />
+        <Getter name="getTotalColor" returns="string | undefined"
+                description="Возвращает цвет текста суммы." />
+        <Getter name="getTotalBorder" returns="string | undefined"
+                description="Возвращает цвет рамки подложки суммы." />
+        <Getter name="getParentPolygon" returns="Polygon | null"
+                description="Возвращает полигон, к которому привязана диаграмма." />
+        <Getter name="getFitToPolygon" returns="boolean"
+                description="Возвращает текущий флаг подгонки под полигон." />
+        <Getter name="getMinScreenScale" returns="number"
+                description="Возвращает порог показа диаграммы относительно видимой части полигона." />
     </Getters>
+    <!-- /GEN -->
 </Article>

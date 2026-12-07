@@ -117,7 +117,18 @@ export class Diagram extends Marker {
     // =================================================================
     // Геттеры и Сеттеры
     // =================================================================
+    /**
+     * @desc Возвращает текущий тип картодиаграммы.
+     * @returns Название типа, например 'pie'.
+     * @example console.log({obj}.getType());
+     */
     getType() { return this._typeName; }
+    /**
+     * @desc Меняет тип картодиаграммы и перерисовывает её.
+     * @param name Название типа, например 'bar' или 'pie'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setType('bar');
+     */
     setType(name) {
         if (this._typeName === name)
             return this;
@@ -130,14 +141,36 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает копию сегментов диаграммы.
+     * @returns Массив сегментов `{ name, value, color? }`.
+     * @example console.log({obj}.getData());
+     */
     getData() { return this._data.map(d => ({ ...d })); }
+    /**
+     * @desc Заменяет сегменты диаграммы и перерисовывает её.
+     * @param data Новые сегменты: массив `{ name, value, color? }`.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setData([{ name: 'A', value: 60 }, { name: 'B', value: 40 }]);
+     */
     setData(data) {
         this._data = data;
         this._params.data = data;
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает текущий масштаб диаграммы.
+     * @returns Пикселей на единицу значения; для пая — радиус на sqrt(суммы).
+     * @example console.log({obj}.getUnitPx());
+     */
     getUnitPx() { return this._params.unitPx; }
+    /**
+     * @desc Задаёт масштаб диаграммы в пикселях на единицу значения.
+     * @param px Новый масштаб; значения ≤ 0 игнорируются.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setUnitPx(0.02);
+     */
     setUnitPx(px) {
         if (!(px > 0))
             return this;
@@ -149,9 +182,20 @@ export class Diagram extends Marker {
         return this;
     }
     /** «1 px [размерность] = N ед.» для текущего типа. */
+    /**
+     * @desc Возвращает масштаб как количество единиц величины на 1 пиксель.
+     * @returns Единиц величины, приходящихся на пиксель.
+     * @example console.log({obj}.getValuePerPx());
+     */
     getValuePerPx() {
         return valuePerPxFromUnitPx(this._type.scaleKind, this._params.unitPx);
     }
+    /**
+     * @desc Задаёт масштаб через количество единиц величины на 1 пиксель.
+     * @param v Единиц величины на пиксель; значения ≤ 0 игнорируются.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setValuePerPx(22000);
+     */
     setValuePerPx(v) {
         if (!(v > 0))
             return this;
@@ -161,6 +205,11 @@ export class Diagram extends Marker {
         return this;
     }
     /** Описание масштаба для легенды или null. */
+    /**
+     * @desc Возвращает описание масштаба для легенды.
+     * @returns Описание масштаба или null, если способ его не поддерживает.
+     * @example console.log({obj}.getScaleInfo());
+     */
     getScaleInfo() {
         return this._type.describeScale?.(this._params) ?? null;
     }
@@ -188,7 +237,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает внутренний отступ вокруг диаграммы.
+     * @returns Отступ в пикселях или undefined.
+     * @example console.log({obj}.getPadding());
+     */
     getPadding() { return this._params.padding; }
+    /**
+     * @desc Меняет внутренний отступ вокруг диаграммы.
+     * @param p Отступ в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setPadding(6);
+     */
     setPadding(p) {
         if (this._params.padding === p)
             return this;
@@ -196,7 +256,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает цвет обводки секторов.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getStrokeColor());
+     */
     getStrokeColor() { return this._params.strokeColor; }
+    /**
+     * @desc Меняет цвет обводки секторов.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setStrokeColor('#333');
+     */
     setStrokeColor(c) {
         if (this._params.strokeColor === c)
             return this;
@@ -204,7 +275,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает толщину обводки секторов.
+     * @returns Толщина в пикселях или undefined.
+     * @example console.log({obj}.getStrokeWidth());
+     */
     getStrokeWidth() { return this._params.strokeWidth; }
+    /**
+     * @desc Меняет толщину обводки секторов.
+     * @param w Толщина в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setStrokeWidth(2);
+     */
     setStrokeWidth(w) {
         if (this._params.strokeWidth === w)
             return this;
@@ -215,7 +297,18 @@ export class Diagram extends Marker {
     // ── Подпись ──
     // label — алиас DOM-подписи маркера (title): хранится в _params и выводится
     // через TextManager, поэтому не обрезается по размеру канваса.
+    /**
+     * @desc Возвращает подпись диаграммы.
+     * @returns Текст подписи или undefined.
+     * @example console.log({obj}.getLabel());
+     */
     getLabel() { return this._params.label; }
+    /**
+     * @desc Меняет подпись диаграммы. Подпись выводится DOM-подписью рядом с диаграммой.
+     * @param l Новый текст подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabel('Состав населения');
+     */
     setLabel(l) {
         if (this._params.label === l)
             return this;
@@ -223,7 +316,18 @@ export class Diagram extends Marker {
         this.setTitle(l ?? '');
         return this;
     }
+    /**
+     * @desc Возвращает расположение подписи относительно диаграммы.
+     * @returns 'top', 'bottom', 'left', 'right' или 'inside'.
+     * @example console.log({obj}.getDiagramLabelPosition());
+     */
     getDiagramLabelPosition() { return this._params.labelPosition; }
+    /**
+     * @desc Меняет расположение подписи относительно диаграммы.
+     * @param p Новое положение подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setDiagramLabelPosition('top');
+     */
     setDiagramLabelPosition(p) {
         if (this._params.labelPosition === p)
             return this;
@@ -233,7 +337,18 @@ export class Diagram extends Marker {
         this._refreshLabel?.();
         return this;
     }
+    /**
+     * @desc Возвращает шрифт подписи в формате CSS.
+     * @returns Строка шрифта или undefined.
+     * @example console.log({obj}.getLabelFont());
+     */
     getLabelFont() { return this._params.labelFont; }
+    /**
+     * @desc Меняет шрифт подписи.
+     * @param f Шрифт в формате CSS, например '12px sans-serif'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabelFont('12px sans-serif');
+     */
     setLabelFont(f) {
         if (this._params.labelFont === f)
             return this;
@@ -241,7 +356,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает цвет подписи.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getLabelColor());
+     */
     getLabelColor() { return this._params.labelColor; }
+    /**
+     * @desc Меняет цвет подписи.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabelColor('#222');
+     */
     setLabelColor(c) {
         if (this._params.labelColor === c)
             return this;
@@ -274,7 +400,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает признак показа суммы величин.
+     * @returns true, если сумма показывается.
+     * @example console.log({obj}.getShowTotal());
+     */
     getShowTotal() { return this._params.showTotal; }
+    /**
+     * @desc Включает или выключает показ суммы величин рядом с диаграммой.
+     * @param s true — показывать сумму.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setShowTotal(true);
+     */
     setShowTotal(s) {
         if (this._params.showTotal === s)
             return this;
@@ -282,13 +419,35 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает функцию форматирования суммы.
+     * @returns Функция `(total) => string` или undefined.
+     * @example console.log({obj}.getTotalFormat());
+     */
     getTotalFormat() { return this._params.totalFormat; }
+    /**
+     * @desc Задаёт функцию форматирования суммы, например с разделителями разрядов.
+     * @param f Функция `(total) => string` или undefined.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalFormat((t) => t.toLocaleString('ru-RU'));
+     */
     setTotalFormat(f) {
         this._params.totalFormat = f;
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает шрифт суммы.
+     * @returns Шрифт в формате CSS или undefined.
+     * @example console.log({obj}.getTotalFont());
+     */
     getTotalFont() { return this._params.totalFont; }
+    /**
+     * @desc Меняет шрифт суммы.
+     * @param f Шрифт в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalFont('11px sans-serif');
+     */
     setTotalFont(f) {
         if (this._params.totalFont === f)
             return this;
@@ -296,7 +455,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает цвет подложки суммы.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalBg());
+     */
     getTotalBg() { return this._params.totalBg; }
+    /**
+     * @desc Меняет цвет подложки суммы.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalBg('rgba(255,255,255,0.8)');
+     */
     setTotalBg(c) {
         if (this._params.totalBg === c)
             return this;
@@ -304,7 +474,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает цвет текста суммы.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalColor());
+     */
     getTotalColor() { return this._params.totalColor; }
+    /**
+     * @desc Меняет цвет текста суммы.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalColor('#222');
+     */
     setTotalColor(c) {
         if (this._params.totalColor === c)
             return this;
@@ -312,7 +493,18 @@ export class Diagram extends Marker {
         this._recompute();
         return this;
     }
+    /**
+     * @desc Возвращает цвет рамки подложки суммы.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalBorder());
+     */
     getTotalBorder() { return this._params.totalBorder; }
+    /**
+     * @desc Меняет цвет рамки подложки суммы.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalBorder('#999');
+     */
     setTotalBorder(c) {
         if (this._params.totalBorder === c)
             return this;
@@ -342,6 +534,11 @@ export class Diagram extends Marker {
         return this;
     }
     // ── Полигон и Fit ──
+    /**
+     * @desc Возвращает полигон, к которому привязана диаграмма.
+     * @returns Полигон или null.
+     * @example console.log({obj}.getParentPolygon());
+     */
     getParentPolygon() { return this._parentPolygon; }
     /**
      * Клик по умолчанию: диаграмма может стоять не в исходной точке, поэтому
@@ -378,12 +575,34 @@ export class Diagram extends Marker {
         }
         return super.getScreenPosition();
     }
+    /**
+     * @desc Возвращает текущий флаг подгонки под полигон.
+     * @returns true, если диаграмма скрывается при нехватке места.
+     * @example console.log({obj}.getFitToPolygon());
+     */
     getFitToPolygon() { return this._fitToPolygon; }
+    /**
+     * @desc Включает или выключает скрытие диаграммы, не поместившейся в полигон.
+     * @param f true — скрывать, если диаграмма не помещается.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setFitToPolygon(false);
+     */
     setFitToPolygon(f) {
         this._fitToPolygon = f;
         return this;
     }
+    /**
+     * @desc Возвращает порог показа диаграммы относительно видимой части полигона.
+     * @returns Доля видимой части, которую может занять диаграмма.
+     * @example console.log({obj}.getMinScreenScale());
+     */
     getMinScreenScale() { return this._minScreenScale; }
+    /**
+     * @desc Задаёт порог показа диаграммы относительно видимой части полигона.
+     * @param s Доля видимой части полигона (0–1).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMinScreenScale(1);
+     */
     setMinScreenScale(s) {
         this._minScreenScale = s;
         return this;

@@ -263,7 +263,7 @@ export const pieDiagram = {
             anchor: [0.5, 0.5],
         };
     },
-    render(ctx, { data, width, height, unitPx, padding = 4, strokeColor = '#333', strokeWidth = 1 }) {
+    render(ctx, { data, width, height, unitPx, padding = 4, strokeColor = '#333', strokeWidth = 1, showTotal = false, totalFont = 'bold 12px sans-serif', totalFormat, totalBg = 'rgba(255,255,255,0.95)', totalColor = '#222', totalBorder = '#333' }) {
         const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
         if (total <= 0)
             return;
@@ -286,6 +286,24 @@ export const pieDiagram = {
                 ctx.stroke();
             }
             start = end;
+        }
+        // Сумма величин — плашка в центре круга (поверх секторов).
+        if (showTotal) {
+            const text = totalFormat ? totalFormat(total) : String(total);
+            const m = measureText(text, totalFont);
+            const badgeR = Math.max(m.width / 2 + 6, 14) + 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
+            ctx.fillStyle = totalBg;
+            ctx.fill();
+            ctx.strokeStyle = totalBorder;
+            ctx.lineWidth = Math.max(1, strokeWidth);
+            ctx.stroke();
+            ctx.font = totalFont;
+            ctx.fillStyle = totalColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, cx, cy + 0.5);
         }
     },
     describeScale({ unitPx }) {

@@ -17,6 +17,10 @@ const map = new KRB.Map({
     view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 })
 });
 
+// Один масштаб для диаграмм на карте и для легенды — иначе шкала и пример легенды
+// расходятся с картой (радиус пая в легенде станет огромным).
+const PIE_UNIT_PX = 0.02;
+
 const NATION_COLORS = {
     'Гномы': '#8e44ad',
     'Гнявы': '#16a085',
@@ -43,7 +47,7 @@ const pieLayer = new KRB.GeoJSONLayer({
         return {
             type: 'pie',
             data,
-            unitPx: 0.02,
+            unitPx: PIE_UNIT_PX,
             fitToPolygon: false,
             minScreenScale: 0.5,
             labelPosition: 'bottom',
@@ -61,6 +65,7 @@ const pieLayer = new KRB.GeoJSONLayer({
     diagramLegendToOptions: () => ({
         type: 'pie',
         fields: ['nation'],
+        unitPx: PIE_UNIT_PX,
         colorMap: Object.fromEntries(
             Object.entries(NATION_COLORS).map(([name, color]) => [`nation.${name}`, color])
         ),

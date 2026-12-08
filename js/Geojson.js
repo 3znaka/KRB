@@ -851,9 +851,25 @@ export class GeoJSONLayer extends Layer {
                 if (spec === null)
                     return;
                 if (spec && spec.fields?.length) {
+                    // Масштаб легенды должен совпадать с масштабом диаграмм на карте.
+                    // Без unitPx/valuePerPx в spec resolveDiagramUnitPx даёт 1, и шкала
+                    // с примером становятся огромными (радиус в сотни px). Берём масштаб
+                    // из декларативного diagram, если он задан; иначе предупреждаем.
+                    const hasScale = spec.unitPx != null || spec.valuePerPx != null;
+                    const scaleSrc = hasScale ? null : this.diagram;
+                    const fallbackScale = scaleSrc?.unitPx != null || scaleSrc?.valuePerPx != null;
+                    if (!hasScale && !fallbackScale) {
+                        console.warn('GeoJSONLayer: diagramLegendToOptions без unitPx/valuePerPx — ' +
+                            'масштаб легенды 1px, пример может быть огромным. Задайте unitPx в spec.');
+                    }
                     // Состав диаграммы — сам spec (DiagramShapeConfig); опции вывода
                     // легенды — тот же объект (LegendOptions). Лишние ключи безвредны.
-                    const syntheticCfg = { ...spec, type: spec.type ?? 'bar' };
+                    const syntheticCfg = {
+                        ...spec,
+                        type: spec.type ?? 'bar',
+                        unitPx: hasScale ? spec.unitPx : scaleSrc?.unitPx,
+                        valuePerPx: hasScale ? spec.valuePerPx : scaleSrc?.valuePerPx,
+                    };
                     const legendOpts = spec;
                     this.legend = buildDiagramLegend(this, geojson, syntheticCfg, legendOpts);
                     if (legendOpts.target)

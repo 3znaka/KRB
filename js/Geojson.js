@@ -346,11 +346,45 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygon3DDepthWrite = o.polygon3DDepthWrite ?? o.defaultPolygon3DDepthWrite ?? true;
         this.legendToOptions = o.legendToOptions ?? null;
     }
+    /**
+     * @desc Добавляет слой на карту и запускает загрузку данных. Загрузка асинхронна.
+     * @param map Экземпляр карты.
+     * @returns this для цепочки вызовов.
+     * @scope layer
+     */
     addTo(map) {
         super.addTo(map);
         if (!this._loaded && !this._readyPromise) {
             this._readyPromise = this._load();
         }
+        return this;
+    }
+    /**
+     * @desc Отвязывает слой от карты: удаляет все его диаграммы, полигоны и подписи.
+     * Если загрузка ещё идёт, её результат отбрасывается. Передача объекта удаляет
+     * только его из слоя (поведение Layer.remove).
+     * @param object Объект слоя; если не задан — отвязывается весь слой.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.remove();
+     * @scope layer
+     */
+    remove(object) {
+        if (object)
+            return super.remove(object);
+        // Инвалидируем текущую загрузку: _load() после await проверяет токен и не
+        // добавит объекты к уже отвязанному слою. Без этого remove сразу после addTo
+        // не срабатывал: объекты появлялись позже, уже у отвязанного слоя.
+        this._buildToken = (this._buildToken ?? 0) + 1;
+        this._readyPromise = null;
+        this._loaded = false;
+        if (this.legend) {
+            try {
+                this.legend.destroy();
+            }
+            catch { }
+            this.legend = null;
+        }
+        this.removeFromMap();
         return this;
     }
     reload() {
@@ -510,6 +544,169 @@ export class GeoJSONLayer extends Layer {
             this.reload();
         return this;
     }
+    // ── Слойные настройки картодиаграмм ─────────────────────────────────
+    // Применяются ко всем диаграммам слоя сразу: меняется общий конфиг
+    // this.diagram и слой пересоздаёт объекты (reload()). Диаграммы-маркеры
+    // не трогаются по одной — отсюда и @scope layer в JSDoc.
+    /** Применяет частичное изменение к конфигу диаграмм слоя и перерисовывает слой. */
+    _patchDiagram(patch) {
+        if (!this.diagram)
+            return this;
+        this.diagram = { ...this.diagram, ...patch };
+        if (this._map && this._loaded)
+            this.reload();
+        return this;
+    }
+    /**
+     * @desc Меняет тип картодиаграммы у всех объектов слоя и перерисовывает их.
+     * @param name Название типа, например 'bar' или 'pie'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setType('bar');
+     * @scope layer
+     */
+    setType(name) { return this._patchDiagram({ type: name }); }
+    /**
+     * @desc Задаёт масштаб диаграмм слоя в пикселях на единицу величины.
+     * @param px Новый масштаб; значения ≤ 0 игнорируются.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setUnitPx(0.02);
+     * @scope layer
+     */
+    setUnitPx(px) {
+        if (!(px > 0))
+            return this;
+        return this._patchDiagram({ unitPx: px, valuePerPx: undefined });
+    }
+    /**
+     * @desc Задаёт масштаб диаграмм слоя через количество единиц величины на 1 пиксель.
+     * @param v Единиц величины на пиксель; значения ≤ 0 игнорируются.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setValuePerPx(22000);
+     * @scope layer
+     */
+    setValuePerPx(v) {
+        if (!(v > 0))
+            return this;
+        return this._patchDiagram({ valuePerPx: v, unitPx: undefined });
+    }
+    /**
+     * @desc Меняет внутренний отступ вокруг диаграмм слоя.
+     * @param p Отступ в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setPadding(6);
+     * @scope layer
+     */
+    setPadding(p) { return this._patchDiagram({ padding: p }); }
+    /**
+     * @desc Меняет цвет обводки секторов у всех диаграмм слоя.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setStrokeColor('#333');
+     * @scope layer
+     */
+    setStrokeColor(c) { return this._patchDiagram({ stroke: c }); }
+    /**
+     * @desc Меняет толщину обводки секторов у всех диаграмм слоя.
+     * @param w Толщина в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setStrokeWidth(2);
+     * @scope layer
+     */
+    setStrokeWidth(w) { return this._patchDiagram({ width: w }); }
+    /**
+     * @desc Меняет расположение подписи относительно диаграмм слоя.
+     * @param p Новое положение подписи.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setDiagramLabelPosition('top');
+     * @scope layer
+     */
+    setDiagramLabelPosition(p) { return this._patchDiagram({ labelPosition: p }); }
+    /**
+     * @desc Меняет шрифт подписей диаграмм слоя.
+     * @param f Шрифт в формате CSS, например '12px sans-serif'.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabelFont('12px sans-serif');
+     * @scope layer
+     */
+    setLabelFont(f) { return this._patchDiagram({ labelFont: f }); }
+    /**
+     * @desc Меняет цвет подписей диаграмм слоя.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabelColor('#222');
+     * @scope layer
+     */
+    setLabelColor(c) { return this._patchDiagram({ labelColor: c }); }
+    /**
+     * @desc Включает или выключает показ суммы величин рядом с диаграммами слоя.
+     * @param s true — показывать сумму.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setShowTotal(true);
+     * @scope layer
+     */
+    setShowTotal(s) { return this._patchDiagram({ showTotal: s }); }
+    /**
+     * @desc Меняет шрифт суммы величин.
+     * @param f Шрифт в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalFont('11px sans-serif');
+     * @scope layer
+     */
+    setTotalFont(f) { return this._patchDiagram({ totalFont: f }); }
+    /**
+     * @desc Меняет цвет подложки суммы величин.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalBg('rgba(255,255,255,0.8)');
+     * @scope layer
+     */
+    setTotalBg(c) { return this._patchDiagram({ totalBg: c }); }
+    /**
+     * @desc Меняет цвет текста суммы величин.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalColor('#222');
+     * @scope layer
+     */
+    setTotalColor(c) { return this._patchDiagram({ totalColor: c }); }
+    /**
+     * @desc Меняет цвет рамки подложки суммы величин.
+     * @param c Цвет в формате CSS.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setTotalBorder('#999');
+     * @scope layer
+     */
+    setTotalBorder(c) { return this._patchDiagram({ totalBorder: c }); }
+    /**
+     * @desc Включает или выключает скрытие диаграмм, не помещающихся в полигон.
+     * @param f true — скрывать, если диаграмма не помещается.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setFitToPolygon(false);
+     * @scope layer
+     */
+    setFitToPolygon(f) { return this._patchDiagram({ fitToPolygon: f }); }
+    /**
+     * @desc Задаёт порог показа диаграмм относительно видимой части полигона.
+     * @param s Доля видимой части полигона (0–1).
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMinScreenScale(1);
+     * @scope layer
+     */
+    setMinScreenScale(s) { return this._patchDiagram({ minScreenScale: s }); }
+    /**
+     * @desc Возвращает текущий тип картодиаграмм слоя.
+     * @returns Название типа, например 'pie'.
+     * @example console.log({obj}.getDiagramType());
+     * @scope layer
+     */
+    getDiagramType() { return this.diagram?.type; }
+    /**
+     * @desc Возвращает текущий масштаб диаграмм слоя в пикселях на единицу величины.
+     * @returns Значение unitPx конфигурации или undefined, если задан valuePerPx или auto.
+     * @example console.log({obj}.getDiagramUnitPx());
+     * @scope layer
+     */
+    getDiagramUnitPx() { return this.diagram?.unitPx; }
     setDiagram3D(cfg) {
         this.diagram3D = cfg;
         if (this._map && this._loaded)

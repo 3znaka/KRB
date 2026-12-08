@@ -50,31 +50,20 @@ const TARGETS = [
         exclude: [],
     },
     {
+        // Статья про слой: читатель работает с pieLayer, а не с отдельным маркером.
+        // Документируется только то, что применяется ко всему слою (@scope layer).
         id: 'diagram-pie',
-        optionsInterface: 'DiagramOptions',
-        classes: ['Diagram'],
-        // Marker — родитель, но его icon/title-API в этой статье не нужен.
-        inheritFrom: 'SpatialObject',
-        varName: 'pie',
-        exclude: [
-            // Наследовано от Marker: управление иконкой и позицией маркера.
-            // У диаграммы иконка — это её канвас, а позиция задаётся полигоном,
-            // поэтому читателю статьи эти методы не нужны.
-            'setLonLat', 'getLonLat', 'getPosition', 'getCRS', 'getCenter',
-            'setNodeHeight', 'getNodeHeight',
-            'setIconUrl', 'setIconSize', 'getIconSize',
-            'setAnchor', 'getAnchor', 'setRotation', 'getRotation',
-            'setIconPriority', 'getIconPriority',
-            'setAltitudeMode', 'getAltitudeMode',
-            'getClusterable',
-            // Наследовано от SpatialObject: управление подписью и данные есть
-            // в этой статье, но высота/зум-интерполяции диаграмме как объекту
-            // на полигоне не задаются — это свойство самого полигона.
-            'setAltitude', 'getAltitude',
-            'setTitleCaps', 'getTitleCaps',
-            // Служебные члены TextManager, не предназначенные читателю статьи.
-            'getLabelType', 'getIcon', 'getLabelPosition', 'getPriority',
-        ],
+        // Опции — конфиг diagram слоя (DiagramLayerConfig), методы — слойные (@scope layer).
+        optionsInterface: 'DiagramLayerConfig',
+        classes: ['GeoJSONLayer'],
+        inheritFrom: null,
+        varName: 'pieLayer',
+        // Ключ словаря @applies, по которому выбирается описание опции/метода.
+        // Опция/метод без описания для этого ключа в статью не попадает.
+        articleType: 'pie',
+        // Публичные члены, которые документируются только если помечены @scope layer.
+        scope: 'layer',
+        exclude: [],
     },
 ];
 
@@ -108,7 +97,29 @@ function readDoc(node, sf) {
     if (!tags.desc) return null;
 
     const deprecated = /@deprecated/.test(text) || hasMod(node, ts.SyntaxKind.DeprecatedKeyword);
-    return { ...tags, params, deprecated };
+    return { ...tags, params, deprecated, applies: parseApplies(tags.applies) };
+}
+
+/**
+ * Разбирает @applies — словарь `{ ключ: "описание", ... }` по типам диаграмм.
+ * Формат строгий: ключ — идентификатор, значение — строка в двойных кавычках.
+ * Не eval: разбор регулярным выражением, любой другой ввод — null (ошибка разметки).
+ */
+function parseApplies(raw) {
+    if (!raw) return null;
+    const body = raw.trim();
+    if (!body.startsWith('{') || !body.endsWith('}')) return null;
+    const map = {};
+    const re = /([A-Za-z_][\w]*)\s*:\s*"((?:[^"\\]|\\.)*)"\s*(,|$)/g;
+    const inner = body.slice(1, -1);
+    let m;
+    let consumed = 0;
+    while ((m = re.exec(inner))) {
+        map[m[1]] = m[2].replace(/\\"/g, '"');
+        consumed = re.lastIndex;
+    }
+    if (!Object.keys(map).length || inner.slice(consumed).trim() !== '') return null;
+    return map;
 }
 
 /**
@@ -184,6 +195,7 @@ function readSources() {
                         default: doc.default ?? '—',
                         required: 'required' in doc || !m.questionToken,
                         description: doc.desc,
+                        applies: doc.applies,
                     });
                 }
                 interfaces.set(node.name.text, { members });
@@ -225,6 +237,8 @@ function readSources() {
                         description: doc.desc,
                         params,
                         example: doc.example ?? null,
+                        scope: doc.scope ?? null,
+                        applies: doc.applies,
                     });
                 }
                 const heritage = node.heritageClauses?.find(h => h.token === ts.SyntaxKind.ExtendsKeyword);
@@ -251,13 +265,26 @@ function buildTarget(sources, target) {
     const out = { options: [], methods: [], setters: [], getters: [] };
     const exclude = new Set(target.exclude ?? []);
 
+    // Описание под тип статьи:
+    //   - есть @applies с ключом articleType — берём его (смысл для этого типа);
+    //   - @applies есть, но ключа нет — член НЕ относится к типу, в статью не попадает;
+    //   - @applies не задан — описание общее для всех типов, берём @desc.
+    const pick = (entry) => {
+        if (!target.articleType || !entry.applies) return entry;
+        const text = entry.applies[target.articleType];
+        if (!text) return null;
+        return { ...entry, description: text };
+    };
+
     // Опции: интерфейс цели.
     const optSrc = sources.interfaces.get(target.optionsInterface);
     if (!optSrc) {
         errors.push(`${target.optionsInterface}: интерфейс не найден в src/`);
     } else {
         for (const o of optSrc.members.values()) {
-            if (!exclude.has(o.name)) out.options.push(o);
+            if (exclude.has(o.name)) continue;
+            const e = pick(o);
+            if (e) out.options.push(e);
         }
     }
 
@@ -298,7 +325,11 @@ function buildTarget(sources, target) {
             }
         }
 
-        for (const e of seen.values()) {
+        for (const raw of seen.values()) {
+            // Статья про слой: в таблицы попадает только то, что помечено @scope layer.
+            if (target.scope && raw.scope !== target.scope) continue;
+            const e = pick(raw);
+            if (!e) continue;
             const k = kindOf(e.name);
             if (k === 'setter') out.setters.push(e);
             else if (k === 'getter') out.getters.push(e);
@@ -370,8 +401,11 @@ function buildMethods(list, tag, singular) {
  * иначе в статье появится обращения к несуществующей переменной.
  */
 function buildExampleCalls(api, varName, articleId) {
+    // Порядок групп: методы (remove и др.), сеттеры, геттеры. addTo пропускаем:
+    // по правилу раздела 7.1 он вызывается активным кодом статьи, и без пропуска
+    // получился бы дубль. Остальные методы — с @example попадают в пример.
     const groups = [
-        api.methods.filter(m => m.inheritedFrom),   // addTo/remove: базовый каркас
+        api.methods.filter(m => m.name !== 'addTo'),
         api.setters,
         api.getters,
     ];

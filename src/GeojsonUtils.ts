@@ -126,41 +126,210 @@ export interface Diagram3DLayerConfig {
 }
 
 export interface DiagramLayerConfig {
+    /**
+     * @desc Тип картодиаграммы. Для круговой — 'pie'.
+     * @type string
+     * @default 'bar'
+     */
     type?: string;
+    /**
+     * @desc Поля свойств объекта, каждое даёт один сегмент (формат "Народ: число" или "поле").
+     * @type string[]
+     * @default -
+     * @required
+     */
     fields: string[];
+    /**
+     * @desc Масштаб диаграмм в пикселях на единицу величины. Смысл зависит от типа.
+     * @applies { pie: "Радиус круга в пикселях: r = sqrt(сумма величин) · unitPx.", bar: "Высота самого длинного столбика в пикселях: h = значение · unitPx.", circle: "Диаметр круга в пикселях: d = 2 · sqrt(значение) · unitPx.", cube: "Ребро куба в пикселях: a = cbrt(значение) · unitPx.", coin: "Радиус монеты в пикселях: r = sqrt(номинал) · unitPx.", vienna: "Сторона квадрата сетки в пикселях; величина одного квадрата задаётся unitValue.", vienna_cubes: "Сторона квадрата сетки в пикселях; величина одного кубика задаётся unitValue." }
+     * @type number | 'auto'
+     * @default 1
+     */
     unitPx?: number | 'auto';
+    /**
+     * @desc Альтернатива unitPx: сколько единиц величины укладывается в 1 пиксель.
+     * @type number
+     * @default -
+     */
     valuePerPx?: number;
+    /**
+     * @desc Высота самого большого элемента в пикселях при unitPx: 'auto'.
+     * @type number
+     * @default 200
+     */
     maxHeightPx?: number;
+    /**
+     * @desc Ориентация диаграмм.
+     * @applies { bar: "Направление столбиков: 'vertical' — вертикальные, 'horizontal' — горизонтальные." }
+     * @type 'horizontal' | 'vertical'
+     * @default -
+     */
     orientation?: DiagramOrientation;
+    /**
+     * @desc Соответствие сегмента и цвета: ключ "поле.значение" → цвет.
+     * @type Record<string, ColorMapValue>
+     * @default -
+     */
     colorMap?: Record<string, ColorMapValue>;
+    /**
+     * @desc Ширина столбика в пикселях.
+     * @applies { bar: "Ширина каждого столбика по поперечной оси в пикселях." }
+     * @type number
+     * @default -
+     */
     barWidth?: number;
+    /**
+     * @desc Промежуток между элементами диаграмм в пикселях.
+     * @type number
+     * @default -
+     */
     gap?: number;
+    /**
+     * @desc Внутренний отступ вокруг диаграмм в пикселях.
+     * @type number
+     * @default 4
+     */
     padding?: number;
+    /**
+     * @desc Цвет обводки секторов.
+     * @type string
+     * @default '#333'
+     */
     stroke?: string;
     /** @deprecated Используйте `stroke`. */
     strokeColor?: string;
+    /**
+     * @desc Толщина обводки секторов в пикселях.
+     * @type number
+     * @default 1
+     */
     width?: number;
     /** @deprecated Используйте `width`. */
     strokeWidth?: number;
+    /**
+     * @desc Размеры сегментов, заданные вручную.
+     * @type number[]
+     * @default -
+     */
     segmentSizes?: number[];
+    /**
+     * @desc Поле свойств, из которого берётся подпись диаграммы.
+     * @type string
+     * @default -
+     */
     labelField?: string;
+    /**
+     * @desc Расположение подписи относительно диаграммы.
+     * @type 'top' | 'bottom' | 'left' | 'right' | 'inside'
+     * @default 'bottom'
+     */
     labelPosition?: LabelPosition;
+    /**
+     * @desc Шрифт подписи в формате CSS.
+     * @type string
+     * @default '11px sans-serif'
+     */
     labelFont?: string;
+    /**
+     * @desc Цвет подписи.
+     * @type string
+     * @default '#222'
+     */
     labelColor?: string;
+    /**
+     * @desc Величина одного элемента диаграммы.
+     * @applies { vienna: "Величина, которую представляет один квадрат сетки.", vienna_cubes: "Величина, которую представляет один кубик." }
+     * @type number
+     * @default -
+     */
     unitValue?: number;
+    /**
+     * @desc Максимум колонок при раскладке.
+     * @applies { vienna: "Максимальное число колонок сетки; лишние элементы переносятся на следующую строку.", vienna_cubes: "Максимальное число колонок сетки кубиков." }
+     * @type number
+     * @default -
+     */
     maxCols?: number;
+    /**
+     * @desc Форма элементов.
+     * @applies { vienna: "Форма ячеек сетки: квадраты или кружки.", coin: "Форма монет: круги или квадраты." }
+     * @type 'square' | 'circle'
+     * @default -
+     */
     shape?: 'square' | 'circle';
+    /**
+     * @desc Показывать сумму величин рядом с диаграммой.
+     * @type boolean
+     * @default false
+     */
     showTotal?: boolean;
+    /**
+     * @desc Шрифт суммы в формате CSS.
+     * @type string
+     * @default -
+     */
     totalFont?: string;
+    /**
+     * @desc Цвет подложки суммы.
+     * @type string
+     * @default -
+     */
     totalBg?: string;
+    /**
+     * @desc Цвет текста суммы.
+     * @type string
+     * @default -
+     */
     totalColor?: string;
+    /**
+     * @desc Цвет рамки подложки суммы.
+     * @type string
+     * @default -
+     */
     totalBorder?: string;
+    /**
+     * @desc Проекция объёмных диаграмм.
+     * @applies { vienna: "Проекция 3D-кубиков: косоугольная (oblique) или изометрическая (isometric)." }
+     * @type 'oblique' | 'isometric'
+     * @default -
+     */
     projection?: 'oblique' | 'isometric';
+    /**
+     * @desc Скрывать диаграммы, не помещающиеся в видимую часть полигона.
+     * @type boolean
+     * @default true
+     */
     fitToPolygon?: boolean;
+    /**
+     * @desc Порог показа при fitToPolygon: доля видимой части полигона, которую может занять диаграмма.
+     * @type number
+     * @default 0.5
+     */
     minScreenScale?: number;
+    /**
+     * @desc Минимальный зум видимости диаграмм.
+     * @type number
+     * @default -
+     */
     minZoom?: number;
+    /**
+     * @desc Максимальный зум видимости диаграмм.
+     * @type number
+     * @default -
+     */
     maxZoom?: number;
+    /**
+     * @desc Номиналы монет для способа разменной монеты.
+     * @applies { coin: "Номиналы монет, из которых набирается сумма каждого объекта." }
+     * @type number[]
+     * @default -
+     */
     coins?: number[];
+    /**
+     * @desc Настройки легенды диаграмм.
+     * @type LegendOptions
+     * @default -
+     */
     legend?: LegendOptions;
 }
 

@@ -7,7 +7,7 @@ import type { ArrowSizeMode } from './Vector3D.js';
 import type { Diagram } from './Diagram.js';
 import type { Diagram3D, Diagram3DSpawnOptions } from './Diagram3D.js';
 import type { PointCloud } from './PointCloud.js';
-import { getAutoCoins, resolveDiagramUnitPx, MIN_COIN_DIAMETER_PX, type LabelPosition } from './DiagramTypes.js';
+import { getAutoCoins, resolveDiagramUnitPx, MIN_COIN_DIAMETER_PX, type LabelPosition, type DiagramOrientation } from './DiagramTypes.js';
 import type { Diagram3DData } from './Diagram3DTypes.js';
 import { calculateBreaks, makeBreaksPretty, getClassIndex } from './Classification.js';
 import { resolveColorRamp, invertColorRamp, sampleColorRamp } from './ColorRamps.js';
@@ -33,6 +33,7 @@ import {
     resolveColorMapValue, resolveStyle, normalizeStyle, expandDiagramFields, assertStyleHasBy,
     interpolateStyle, evaluateValueExpression, getTitle, getTooltip,
     parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber,
+    type ColorMapValue,
 } from './GeojsonUtils.js';
 
 import { PointsMixin, type GeoJSONLayerPoints } from './GeojsonPoints.js';
@@ -783,6 +784,366 @@ reload(): void {
      * @scope layer
      */
     getDiagramUnitPx(): number | 'auto' | undefined { return this.diagram?.unitPx; }
+
+    /**
+     * @desc Меняет ориентацию столбиков у всех диаграмм слоя.
+     * @param o 'vertical' — вертикальные, 'horizontal' — горизонтальные.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setOrientation('horizontal');
+     * @scope layer
+     */
+    setOrientation(o: DiagramOrientation | undefined): this { return this._patchDiagram({ orientation: o }); }
+
+    /**
+     * @desc Возвращает ориентацию столбиков диаграмм слоя.
+     * @returns 'vertical', 'horizontal' или undefined.
+     * @example console.log({obj}.getOrientation());
+     * @scope layer
+     */
+    getOrientation(): DiagramOrientation | undefined { return this.diagram?.orientation; }
+
+    /**
+     * @desc Меняет ширину столбика у всех диаграмм слоя.
+     * @param w Ширина столбика в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setBarWidth(10);
+     * @scope layer
+     */
+    setBarWidth(w: number | undefined): this { return this._patchDiagram({ barWidth: w }); }
+
+    /**
+     * @desc Возвращает ширину столбика диаграмм слоя.
+     * @returns Ширина в пикселях или undefined.
+     * @example console.log({obj}.getBarWidth());
+     * @scope layer
+     */
+    getBarWidth(): number | undefined { return this.diagram?.barWidth; }
+
+    /**
+     * @desc Меняет промежуток между элементами диаграмм слоя.
+     * @param g Промежуток в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setGap(2);
+     * @scope layer
+     */
+    setGap(g: number | undefined): this { return this._patchDiagram({ gap: g }); }
+
+    /**
+     * @desc Возвращает промежуток между элементами диаграмм слоя.
+     * @returns Промежуток в пикселях или undefined.
+     * @example console.log({obj}.getGap());
+     * @scope layer
+     */
+    getGap(): number | undefined { return this.diagram?.gap; }
+
+    /**
+     * @desc Меняет поле, из которого берётся подпись диаграмм слоя.
+     * @param f Имя поля свойств объекта.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setLabelField('name');
+     * @scope layer
+     */
+    setLabelField(f: string | undefined): this { return this._patchDiagram({ labelField: f }); }
+
+    /**
+     * @desc Возвращает поле подписи диаграмм слоя.
+     * @returns Имя поля или undefined.
+     * @example console.log({obj}.getLabelField());
+     * @scope layer
+     */
+    getLabelField(): string | undefined { return this.diagram?.labelField; }
+
+    /**
+     * @desc Меняет высоту самого большого элемента при unitPx: 'auto'.
+     * @param h Высота в пикселях.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMaxHeightPx(120);
+     * @scope layer
+     */
+    setMaxHeightPx(h: number | undefined): this { return this._patchDiagram({ maxHeightPx: h }); }
+
+    /**
+     * @desc Возвращает высоту самого большого элемента при unitPx: 'auto'.
+     * @returns Высота в пикселях или undefined.
+     * @example console.log({obj}.getMaxHeightPx());
+     * @scope layer
+     */
+    getMaxHeightPx(): number | undefined { return this.diagram?.maxHeightPx; }
+
+    /**
+     * @desc Меняет форму элементов диаграмм слоя.
+     * @param s 'square' — квадраты, 'circle' — круги.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setShape('circle');
+     * @scope layer
+     */
+    setShape(s: 'square' | 'circle' | undefined): this { return this._patchDiagram({ shape: s }); }
+
+    /**
+     * @desc Возвращает форму элементов диаграмм слоя.
+     * @returns 'square', 'circle' или undefined.
+     * @example console.log({obj}.getShape());
+     * @scope layer
+     */
+    getShape(): 'square' | 'circle' | undefined { return this.diagram?.shape; }
+
+    /**
+     * @desc Меняет величину одного элемента диаграмм слоя (для венского способа).
+     * @param u Величина одного квадрата или кубика.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setUnitValue(1000);
+     * @scope layer
+     */
+    setUnitValue(u: number | undefined): this { return this._patchDiagram({ unitValue: u }); }
+
+    /**
+     * @desc Возвращает величину одного элемента диаграмм слоя.
+     * @returns Величина или undefined.
+     * @example console.log({obj}.getUnitValue());
+     * @scope layer
+     */
+    getUnitValue(): number | undefined { return this.diagram?.unitValue; }
+
+    /**
+     * @desc Меняет максимум колонок при раскладке диаграмм слоя.
+     * @param m Число колонок.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMaxCols(10);
+     * @scope layer
+     */
+    setMaxCols(m: number | undefined): this { return this._patchDiagram({ maxCols: m }); }
+
+    /**
+     * @desc Возвращает максимум колонок при раскладке диаграмм слоя.
+     * @returns Число колонок или undefined.
+     * @example console.log({obj}.getMaxCols());
+     * @scope layer
+     */
+    getMaxCols(): number | undefined { return this.diagram?.maxCols; }
+
+    /**
+     * @desc Меняет проекцию объёмных диаграмм слоя.
+     * @param p 'oblique' — косоугольная, 'isometric' — изометрическая.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setProjection('isometric');
+     * @scope layer
+     */
+    setProjection(p: 'oblique' | 'isometric' | undefined): this { return this._patchDiagram({ projection: p }); }
+
+    /**
+     * @desc Возвращает проекцию объёмных диаграмм слоя.
+     * @returns 'oblique', 'isometric' или undefined.
+     * @example console.log({obj}.getProjection());
+     * @scope layer
+     */
+    getProjection(): 'oblique' | 'isometric' | undefined { return this.diagram?.projection; }
+
+    /**
+     * @desc Меняет поля свойств, из которых строятся сегменты диаграмм слоя.
+     * @param f Поля в формате "Народ: число" или просто имя поля.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setFields(['nation']);
+     * @scope layer
+     */
+    setFields(f: string[]): this { return this._patchDiagram({ fields: f }); }
+
+    /**
+     * @desc Возвращает поля, из которых строятся сегменты диаграмм слоя.
+     * @returns Массив полей или undefined.
+     * @example console.log({obj}.getFields());
+     * @scope layer
+     */
+    getFields(): string[] | undefined { return this.diagram?.fields; }
+
+    /**
+     * @desc Меняет цвета сегментов диаграмм слоя: ключ "поле.значение" → цвет.
+     * @param m Соответствие ключа и цвета.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setColorMap({ 'nation.Люди': '#27ae60' });
+     * @scope layer
+     */
+    setColorMap(m: Record<string, ColorMapValue> | undefined): this { return this._patchDiagram({ colorMap: m }); }
+
+    /**
+     * @desc Возвращает соответствие сегментов и цветов диаграмм слоя.
+     * @returns Соответствие ключа "поле.значение" и цвета или undefined.
+     * @example console.log({obj}.getColorMap());
+     * @scope layer
+     */
+    getColorMap(): Record<string, ColorMapValue> | undefined { return this.diagram?.colorMap; }
+
+    /**
+     * @desc Меняет размеры сегментов диаграмм слоя, заданные вручную.
+     * @param s Размеры сегментов.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setSegmentSizes([100, 200]);
+     * @scope layer
+     */
+    setSegmentSizes(s: number[] | undefined): this { return this._patchDiagram({ segmentSizes: s }); }
+
+    /**
+     * @desc Возвращает размеры сегментов диаграмм слоя, заданные вручную.
+     * @returns Массив размеров или undefined.
+     * @example console.log({obj}.getSegmentSizes());
+     * @scope layer
+     */
+    getSegmentSizes(): number[] | undefined { return this.diagram?.segmentSizes; }
+
+    /**
+     * @desc Меняет номиналы монет для способа разменной монеты.
+     * @param c Номиналы монет.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setCoins([1, 5, 10]);
+     * @scope layer
+     */
+    setCoins(c: number[] | undefined): this { return this._patchDiagram({ coins: c }); }
+
+    /**
+     * @desc Возвращает номиналы монет диаграмм слоя.
+     * @returns Массив номиналов или undefined.
+     * @example console.log({obj}.getCoins());
+     * @scope layer
+     */
+    getCoins(): number[] | undefined { return this.diagram?.coins; }
+
+    /**
+     * @desc Меняет минимальный зум, с которого показываются диаграммы слоя.
+     * @param z Уровень зума.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMinZoom(4);
+     * @scope layer
+     */
+    setMinZoom(z: number | undefined): this { return this._patchDiagram({ minZoom: z }); }
+
+    /**
+     * @desc Возвращает минимальный зум показа диаграмм слоя.
+     * @returns Уровень зума или undefined.
+     * @example console.log({obj}.getMinZoom());
+     * @scope layer
+     */
+    getMinZoom(): number | undefined { return this.diagram?.minZoom; }
+
+    /**
+     * @desc Меняет максимальный зум, до которого показываются диаграммы слоя.
+     * @param z Уровень зума.
+     * @returns this для цепочки вызовов.
+     * @example {obj}.setMaxZoom(12);
+     * @scope layer
+     */
+    setMaxZoom(z: number | undefined): this { return this._patchDiagram({ maxZoom: z }); }
+
+    /**
+     * @desc Возвращает максимальный зум показа диаграмм слоя.
+     * @returns Уровень зума или undefined.
+     * @example console.log({obj}.getMaxZoom());
+     * @scope layer
+     */
+    getMaxZoom(): number | undefined { return this.diagram?.maxZoom; }
+
+    /**
+     * @desc Возвращает текущую ширину обводки секторов диаграмм слоя.
+     * @returns Толщина в пикселях или undefined.
+     * @example console.log({obj}.getStrokeWidth());
+     * @scope layer
+     */
+    getStrokeWidth(): number | undefined { return this.diagram?.width; }
+
+    /**
+     * @desc Возвращает текущий цвет обводки секторов диаграмм слоя.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getStrokeColor());
+     * @scope layer
+     */
+    getStrokeColor(): string | undefined { return this.diagram?.stroke; }
+
+    /**
+     * @desc Возвращает внутренний отступ вокруг диаграмм слоя.
+     * @returns Отступ в пикселях или undefined.
+     * @example console.log({obj}.getPadding());
+     * @scope layer
+     */
+    getPadding(): number | undefined { return this.diagram?.padding; }
+
+    /**
+     * @desc Возвращает расположение подписи диаграмм слоя.
+     * @returns 'top', 'bottom', 'left', 'right', 'inside' или undefined.
+     * @example console.log({obj}.getDiagramLabelPosition());
+     * @scope layer
+     */
+    getDiagramLabelPosition(): LabelPosition | undefined { return this.diagram?.labelPosition; }
+
+    /**
+     * @desc Возвращает шрифт подписей диаграмм слоя.
+     * @returns Шрифт в формате CSS или undefined.
+     * @example console.log({obj}.getLabelFont());
+     * @scope layer
+     */
+    getLabelFont(): string | undefined { return this.diagram?.labelFont; }
+
+    /**
+     * @desc Возвращает цвет подписей диаграмм слоя.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getLabelColor());
+     * @scope layer
+     */
+    getLabelColor(): string | undefined { return this.diagram?.labelColor; }
+
+    /**
+     * @desc Возвращает признак показа суммы величин диаграмм слоя.
+     * @returns true, если сумма показывается.
+     * @example console.log({obj}.getShowTotal());
+     * @scope layer
+     */
+    getShowTotal(): boolean | undefined { return this.diagram?.showTotal; }
+
+    /**
+     * @desc Возвращает шрифт суммы величин диаграмм слоя.
+     * @returns Шрифт в формате CSS или undefined.
+     * @example console.log({obj}.getTotalFont());
+     * @scope layer
+     */
+    getTotalFont(): string | undefined { return this.diagram?.totalFont; }
+
+    /**
+     * @desc Возвращает цвет подложки суммы величин диаграмм слоя.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalBg());
+     * @scope layer
+     */
+    getTotalBg(): string | undefined { return this.diagram?.totalBg; }
+
+    /**
+     * @desc Возвращает цвет текста суммы величин диаграмм слоя.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalColor());
+     * @scope layer
+     */
+    getTotalColor(): string | undefined { return this.diagram?.totalColor; }
+
+    /**
+     * @desc Возвращает цвет рамки подложки суммы величин диаграмм слоя.
+     * @returns Цвет в формате CSS или undefined.
+     * @example console.log({obj}.getTotalBorder());
+     * @scope layer
+     */
+    getTotalBorder(): string | undefined { return this.diagram?.totalBorder; }
+
+    /**
+     * @desc Возвращает признак скрытия диаграмм, не помещающихся в полигон.
+     * @returns true, если диаграммы скрываются при нехватке места.
+     * @example console.log({obj}.getFitToPolygon());
+     * @scope layer
+     */
+    getFitToPolygon(): boolean | undefined { return this.diagram?.fitToPolygon; }
+
+    /**
+     * @desc Возвращает порог показа диаграмм относительно видимой части полигона.
+     * @returns Доля видимой части полигона (0–1) или undefined.
+     * @example console.log({obj}.getMinScreenScale());
+     * @scope layer
+     */
+    getMinScreenScale(): number | undefined { return this.diagram?.minScreenScale; }
+
     setDiagram3D(cfg: Diagram3DLayerConfig | null): this {
         this.diagram3D = cfg;
         if (this._map && this._loaded) this.reload();

@@ -99,6 +99,12 @@ export class MapLegend {
     diagramType;
     title;
     fields = {};
+    /**
+     * Порядок вывода полей — в том порядке, в котором их добавили. Объект `fields`
+     * порядок не гарантирует: ключи, похожие на целые числа ("1", "2"), JS сортирует
+     * по возрастанию раньше остальных.
+     */
+    _fieldOrder = [];
     classes;
     example = null;
     unitPx;
@@ -130,11 +136,16 @@ export class MapLegend {
         this.diagramType = init.diagramType ?? this.kind;
         this.title = init.title ?? '';
         this._template = init.template ?? null;
-        for (const f of init.fields ?? []) {
-            this.fields[f.key] = f;
-            if (!RESERVED.has(f.key) && !(f.key in this)) {
-                this[f.key] = { color: f.color, label: f.label };
-            }
+        for (const f of init.fields ?? [])
+            this.addField(f);
+    }
+    /** Добавляет поле в конец списка вывода; повторный ключ обновляет запись на месте. */
+    addField(f) {
+        if (!(f.key in this.fields))
+            this._fieldOrder.push(f.key);
+        this.fields[f.key] = f;
+        if (!RESERVED.has(f.key) && !(f.key in this)) {
+            this[f.key] = { color: f.color, label: f.label };
         }
     }
     // ── API ──────────────────────────────────────────────────────
@@ -411,7 +422,8 @@ export class MapLegend {
             p.push(`<div class="krb-legend-example"></div>`);
         if (this.gradient)
             p.push(this._gradientWrap(this.gradient, this.showTicks));
-        const items = Object.values(this.fields)
+        const items = this._fieldOrder
+            .map(k => this.fields[k])
             .map(f => `<div><span class="krb-legend-swatch" style="background:${f.color}"></span>${f.label}</div>`);
         if (items.length)
             p.push(`<div class="krb-legend-fields">${items.join('')}</div>`);
@@ -477,7 +489,7 @@ export function buildClassLegend(opts) {
             ?? (fmtRange ? fmtRange(lo, hi, ctx) : defaultFormatRange(lo, hi, ctx, fmtNumber));
         const color = colors[i];
         classes.push({ key, label, color, index: i, lo, hi });
-        legend.fields[key] = { key, label, color };
+        legend.addField({ key, label, color });
         legend[key] = { color, label };
     }
     legend.classes = classes;
@@ -498,7 +510,7 @@ export function buildCategoryLegend(opts) {
     });
     legend.classes = opts.categories.map((c, i) => {
         const key = `cat${c.value}`;
-        legend.fields[key] = { key, label: c.label, color: c.color };
+        legend.addField({ key, label: c.label, color: c.color });
         legend[key] = { color: c.color, label: c.label };
         return { key, label: c.label, color: c.color, index: i, lo: c.value, hi: c.value };
     });

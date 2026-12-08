@@ -101,9 +101,52 @@ pieLayer.addTo(map);
 //pieLayer.setTotalBorder('#999');
 //pieLayer.setFitToPolygon(false);
 //pieLayer.setMinScreenScale(1);
+//pieLayer.setOrientation('horizontal');
+//pieLayer.setBarWidth(10);
+//pieLayer.setGap(2);
+//pieLayer.setLabelField('name');
+//pieLayer.setMaxHeightPx(120);
+//pieLayer.setShape('circle');
+//pieLayer.setUnitValue(1000);
+//pieLayer.setMaxCols(10);
+//pieLayer.setProjection('isometric');
+//pieLayer.setFields(['nation']);
+//pieLayer.setColorMap({ 'nation.Люди': '#27ae60' });
+//pieLayer.setSegmentSizes([100, 200]);
+//pieLayer.setCoins([1, 5, 10]);
+//pieLayer.setMinZoom(4);
+//pieLayer.setMaxZoom(12);
 
 //console.log(pieLayer.getDiagramType());
 //console.log(pieLayer.getDiagramUnitPx());
+//console.log(pieLayer.getOrientation());
+//console.log(pieLayer.getBarWidth());
+//console.log(pieLayer.getGap());
+//console.log(pieLayer.getLabelField());
+//console.log(pieLayer.getMaxHeightPx());
+//console.log(pieLayer.getShape());
+//console.log(pieLayer.getUnitValue());
+//console.log(pieLayer.getMaxCols());
+//console.log(pieLayer.getProjection());
+//console.log(pieLayer.getFields());
+//console.log(pieLayer.getColorMap());
+//console.log(pieLayer.getSegmentSizes());
+//console.log(pieLayer.getCoins());
+//console.log(pieLayer.getMinZoom());
+//console.log(pieLayer.getMaxZoom());
+//console.log(pieLayer.getStrokeWidth());
+//console.log(pieLayer.getStrokeColor());
+//console.log(pieLayer.getPadding());
+//console.log(pieLayer.getDiagramLabelPosition());
+//console.log(pieLayer.getLabelFont());
+//console.log(pieLayer.getLabelColor());
+//console.log(pieLayer.getShowTotal());
+//console.log(pieLayer.getTotalFont());
+//console.log(pieLayer.getTotalBg());
+//console.log(pieLayer.getTotalColor());
+//console.log(pieLayer.getTotalBorder());
+//console.log(pieLayer.getFitToPolygon());
+//console.log(pieLayer.getMinScreenScale());
         ]]></ExampleCalls>
     </Example>
 
@@ -253,6 +296,81 @@ pieLayer.addTo(map);
                 >
             <Param name="s" type="number" description="Доля видимой части полигона (0–1)." />
         </Setter>
+        <Setter name="setOrientation" returns="this"
+                description="Меняет ориентацию столбиков у всех диаграмм слоя."
+                >
+            <Param name="o" type="DiagramOrientation | undefined" description="'vertical' — вертикальные, 'horizontal' — горизонтальные." />
+        </Setter>
+        <Setter name="setBarWidth" returns="this"
+                description="Меняет ширину столбика у всех диаграмм слоя."
+                >
+            <Param name="w" type="number | undefined" description="Ширина столбика в пикселях." />
+        </Setter>
+        <Setter name="setGap" returns="this"
+                description="Меняет промежуток между элементами диаграмм слоя."
+                >
+            <Param name="g" type="number | undefined" description="Промежуток в пикселях." />
+        </Setter>
+        <Setter name="setLabelField" returns="this"
+                description="Меняет поле, из которого берётся подпись диаграмм слоя."
+                >
+            <Param name="f" type="string | undefined" description="Имя поля свойств объекта." />
+        </Setter>
+        <Setter name="setMaxHeightPx" returns="this"
+                description="Меняет высоту самого большого элемента при unitPx: 'auto'."
+                >
+            <Param name="h" type="number | undefined" description="Высота в пикселях." />
+        </Setter>
+        <Setter name="setShape" returns="this"
+                description="Меняет форму элементов диаграмм слоя."
+                >
+            <Param name="s" type="'square' | 'circle' | undefined" description="'square' — квадраты, 'circle' — круги." />
+        </Setter>
+        <Setter name="setUnitValue" returns="this"
+                description="Меняет величину одного элемента диаграмм слоя (для венского способа)."
+                >
+            <Param name="u" type="number | undefined" description="Величина одного квадрата или кубика." />
+        </Setter>
+        <Setter name="setMaxCols" returns="this"
+                description="Меняет максимум колонок при раскладке диаграмм слоя."
+                >
+            <Param name="m" type="number | undefined" description="Число колонок." />
+        </Setter>
+        <Setter name="setProjection" returns="this"
+                description="Меняет проекцию объёмных диаграмм слоя."
+                >
+            <Param name="p" type="'oblique' | 'isometric' | undefined" description="'oblique' — косоугольная, 'isometric' — изометрическая." />
+        </Setter>
+        <Setter name="setFields" returns="this"
+                description="Меняет поля свойств, из которых строятся сегменты диаграмм слоя."
+                >
+            <Param name="f" type="string[]" description="Поля в формате &quot;Народ: число&quot; или просто имя поля." />
+        </Setter>
+        <Setter name="setColorMap" returns="this"
+                description="Меняет цвета сегментов диаграмм слоя: ключ &quot;поле.значение&quot; → цвет."
+                >
+            <Param name="m" type="Record&lt;string, ColorMapValue&gt; | undefined" description="Соответствие ключа и цвета." />
+        </Setter>
+        <Setter name="setSegmentSizes" returns="this"
+                description="Меняет размеры сегментов диаграмм слоя, заданные вручную."
+                >
+            <Param name="s" type="number[] | undefined" description="Размеры сегментов." />
+        </Setter>
+        <Setter name="setCoins" returns="this"
+                description="Меняет номиналы монет для способа разменной монеты."
+                >
+            <Param name="c" type="number[] | undefined" description="Номиналы монет." />
+        </Setter>
+        <Setter name="setMinZoom" returns="this"
+                description="Меняет минимальный зум, с которого показываются диаграммы слоя."
+                >
+            <Param name="z" type="number | undefined" description="Уровень зума." />
+        </Setter>
+        <Setter name="setMaxZoom" returns="this"
+                description="Меняет максимальный зум, до которого показываются диаграммы слоя."
+                >
+            <Param name="z" type="number | undefined" description="Уровень зума." />
+        </Setter>
     </Setters>
     <!-- /GEN -->
 
@@ -262,6 +380,62 @@ pieLayer.addTo(map);
                 description="Возвращает текущий тип картодиаграмм слоя." />
         <Getter name="getDiagramUnitPx" returns="number | 'auto' | undefined"
                 description="Возвращает текущий масштаб диаграмм слоя в пикселях на единицу величины." />
+        <Getter name="getOrientation" returns="DiagramOrientation | undefined"
+                description="Возвращает ориентацию столбиков диаграмм слоя." />
+        <Getter name="getBarWidth" returns="number | undefined"
+                description="Возвращает ширину столбика диаграмм слоя." />
+        <Getter name="getGap" returns="number | undefined"
+                description="Возвращает промежуток между элементами диаграмм слоя." />
+        <Getter name="getLabelField" returns="string | undefined"
+                description="Возвращает поле подписи диаграмм слоя." />
+        <Getter name="getMaxHeightPx" returns="number | undefined"
+                description="Возвращает высоту самого большого элемента при unitPx: 'auto'." />
+        <Getter name="getShape" returns="'square' | 'circle' | undefined"
+                description="Возвращает форму элементов диаграмм слоя." />
+        <Getter name="getUnitValue" returns="number | undefined"
+                description="Возвращает величину одного элемента диаграмм слоя." />
+        <Getter name="getMaxCols" returns="number | undefined"
+                description="Возвращает максимум колонок при раскладке диаграмм слоя." />
+        <Getter name="getProjection" returns="'oblique' | 'isometric' | undefined"
+                description="Возвращает проекцию объёмных диаграмм слоя." />
+        <Getter name="getFields" returns="string[] | undefined"
+                description="Возвращает поля, из которых строятся сегменты диаграмм слоя." />
+        <Getter name="getColorMap" returns="Record&lt;string, ColorMapValue&gt; | undefined"
+                description="Возвращает соответствие сегментов и цветов диаграмм слоя." />
+        <Getter name="getSegmentSizes" returns="number[] | undefined"
+                description="Возвращает размеры сегментов диаграмм слоя, заданные вручную." />
+        <Getter name="getCoins" returns="number[] | undefined"
+                description="Возвращает номиналы монет диаграмм слоя." />
+        <Getter name="getMinZoom" returns="number | undefined"
+                description="Возвращает минимальный зум показа диаграмм слоя." />
+        <Getter name="getMaxZoom" returns="number | undefined"
+                description="Возвращает максимальный зум показа диаграмм слоя." />
+        <Getter name="getStrokeWidth" returns="number | undefined"
+                description="Возвращает текущую ширину обводки секторов диаграмм слоя." />
+        <Getter name="getStrokeColor" returns="string | undefined"
+                description="Возвращает текущий цвет обводки секторов диаграмм слоя." />
+        <Getter name="getPadding" returns="number | undefined"
+                description="Возвращает внутренний отступ вокруг диаграмм слоя." />
+        <Getter name="getDiagramLabelPosition" returns="LabelPosition | undefined"
+                description="Возвращает расположение подписи диаграмм слоя." />
+        <Getter name="getLabelFont" returns="string | undefined"
+                description="Возвращает шрифт подписей диаграмм слоя." />
+        <Getter name="getLabelColor" returns="string | undefined"
+                description="Возвращает цвет подписей диаграмм слоя." />
+        <Getter name="getShowTotal" returns="boolean | undefined"
+                description="Возвращает признак показа суммы величин диаграмм слоя." />
+        <Getter name="getTotalFont" returns="string | undefined"
+                description="Возвращает шрифт суммы величин диаграмм слоя." />
+        <Getter name="getTotalBg" returns="string | undefined"
+                description="Возвращает цвет подложки суммы величин диаграмм слоя." />
+        <Getter name="getTotalColor" returns="string | undefined"
+                description="Возвращает цвет текста суммы величин диаграмм слоя." />
+        <Getter name="getTotalBorder" returns="string | undefined"
+                description="Возвращает цвет рамки подложки суммы величин диаграмм слоя." />
+        <Getter name="getFitToPolygon" returns="boolean | undefined"
+                description="Возвращает признак скрытия диаграмм, не помещающихся в полигон." />
+        <Getter name="getMinScreenScale" returns="number | undefined"
+                description="Возвращает порог показа диаграмм относительно видимой части полигона." />
     </Getters>
     <!-- /GEN -->
 

@@ -63,6 +63,24 @@
       }
     },
     {
+      "id": "diagram-bar",
+      "title": "Картодиаграмма «столбики»",
+      "summary": "Столбчатая диаграмма состава величины внутри каждой территории: столбики по сегментам.",
+      "category": "diagrams",
+      "task": "Показать состав величины внутри каждой территории столбиками",
+      "order": 36,
+      "variable": "barLayer",
+      "articleType": "bar",
+      "example": "articles/diagram-bar.example.html",
+      "sections": {
+        "options": { "from": "geojson", "articleType": "bar" },
+        "methods": { "from": "geojson", "scope": "layer" },
+        "setters": { "from": "geojson", "scope": "layer" },
+        "getters": { "from": "geojson", "scope": "layer" },
+        "callbacks": []
+      }
+    },
+    {
       "id": "diagram-pie-imperative",
       "title": "Картодиаграмма «пай» (императивно)",
       "summary": "Круговая диаграмма состава величины внутри каждой территории, построенная колбэком diagramToOptions.",

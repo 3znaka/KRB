@@ -65,6 +65,18 @@ const TARGETS = [
         scope: 'layer',
         exclude: [],
     },
+    {
+        // Та же API-поверхность, что и diagram-pie: императивный вариант
+        // (diagramToOptions) описывает те же опции и методы слоя.
+        id: 'diagram-pie-imperative',
+        optionsInterface: 'DiagramLayerConfig',
+        classes: ['GeoJSONLayer'],
+        inheritFrom: null,
+        varName: 'pieLayer',
+        articleType: 'pie',
+        scope: 'layer',
+        exclude: [],
+    },
 ];
 
 const errors = [];
@@ -198,7 +210,11 @@ function readSources() {
                         applies: doc.applies,
                     });
                 }
-                interfaces.set(node.name.text, { members });
+                // Родители интерфейса (extends): их поля входят в опции наравне со своими.
+                const parents = (node.heritageClauses ?? [])
+                    .filter(h => h.token === ts.SyntaxKind.ExtendsKeyword)
+                    .flatMap(h => h.types.map(t => t.expression.getText(sf)));
+                interfaces.set(node.name.text, { members, parents });
             }
 
             if (ts.isClassDeclaration(node) && node.name) {
@@ -277,11 +293,20 @@ function buildTarget(sources, target) {
     };
 
     // Опции: интерфейс цели.
-    const optSrc = sources.interfaces.get(target.optionsInterface);
-    if (!optSrc) {
+    // Опции собираются по цепочке extends интерфейса: сначала поля родителей,
+    // затем свои (свои перекрывают одноимённые родительские).
+    const collectOptions = (name, seen = new Map(), depth = 0) => {
+        const src = sources.interfaces.get(name);
+        if (!src || depth > 10) return seen;
+        for (const p of src.parents ?? []) collectOptions(p, seen, depth + 1);
+        for (const [k, v] of src.members) seen.set(k, v);
+        return seen;
+    };
+
+    if (!sources.interfaces.has(target.optionsInterface)) {
         errors.push(`${target.optionsInterface}: интерфейс не найден в src/`);
     } else {
-        for (const o of optSrc.members.values()) {
+        for (const o of collectOptions(target.optionsInterface).values()) {
             if (exclude.has(o.name)) continue;
             const e = pick(o);
             if (e) out.options.push(e);

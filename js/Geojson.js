@@ -50,6 +50,7 @@ export class GeoJSONLayer extends Layer {
     polygon3DToOptions = null;
     vectorToOptions = null;
     legendToOptions = null;
+    diagramLegendToOptions = null;
     tooltip = null;
     /** @deprecated Используйте `tooltip: '{fieldName}'`. */
     tooltipField = null;
@@ -345,6 +346,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygon3DDepthTest = o.polygon3DDepthTest ?? o.defaultPolygon3DDepthTest ?? true;
         this.defaultPolygon3DDepthWrite = o.polygon3DDepthWrite ?? o.defaultPolygon3DDepthWrite ?? true;
         this.legendToOptions = o.legendToOptions ?? null;
+        this.diagramLegendToOptions = o.diagramLegendToOptions ?? null;
     }
     /**
      * @desc Добавляет слой на карту и запускает загрузку данных. Загрузка асинхронна.
@@ -839,6 +841,30 @@ export class GeoJSONLayer extends Layer {
             }
             catch { }
             this.legend = null;
+        }
+        // Императивная легенда диаграмм: приоритетнее декларативного diagram.legend.
+        // Строится тем же buildDiagramLegend, что и декларативная, — из синтетического
+        // конфига. Поэтому результат для одинаковых полей и цветов совпадает.
+        if (this.diagramLegendToOptions) {
+            try {
+                const spec = this.diagramLegendToOptions({ layer: this, geojson });
+                if (spec === null)
+                    return;
+                if (spec && spec.fields?.length) {
+                    // Состав диаграммы — сам spec (DiagramShapeConfig); опции вывода
+                    // легенды — тот же объект (LegendOptions). Лишние ключи безвредны.
+                    const syntheticCfg = { ...spec, type: spec.type ?? 'bar' };
+                    const legendOpts = spec;
+                    this.legend = buildDiagramLegend(this, geojson, syntheticCfg, legendOpts);
+                    if (legendOpts.target)
+                        this.legend.mount(legendOpts.target);
+                    legendOpts.onReady?.(this.legend);
+                    return;
+                }
+            }
+            catch (err) {
+                console.warn('GeoJSONLayer: diagramLegendToOptions threw', err);
+            }
         }
         let kind = null;
         let cfg = null;

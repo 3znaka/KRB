@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Article id="diagram-pie-imperative">
+    <Title>Картодиаграмма «пай» (императивно)</Title>
+    <Summary>Круговая диаграмма состава величины внутри каждой территории, построенная колбэком diagramToOptions.</Summary>
+
+    <Example>
+        <Html><![CDATA[<style>
+#map{position:absolute;inset:0;overflow:hidden}
+#legend{position:absolute;top:12px;right:12px;z-index:9999;background:#fff;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25);font:12px sans-serif}
+</style>
+<div id="map"></div>
+<div id="legend"></div>]]></Html>
+        <Script><![CDATA[
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 })
+});
+
+const NATION_COLORS = {
+    'Гномы': '#8e44ad',
+    'Гнявы': '#16a085',
+    'Джедаи': '#2980b9',
+    'Дрылы': '#d35400',
+    'Люди': '#27ae60',
+    'Хоббиты': '#c0392b',
+    'Эльфы': '#f1c40f'
+};
+
+const pieLayer = new KRB.GeoJSONLayer({
+    url: 'https://cdn.mapengine.ru/KRB/data/polygon.geojson',
+    style: { fillColor: 'rgba(255,255,255,0.15)', strokeColor: '#555', strokeWidth: 1 },
+    tooltip: '<b>{fullName}</b><br>Население: {population}',
+    diagramToOptions: (feature, props) => {
+        const data = (props.nation ?? [])
+            .map(item => {
+                const m = /^\s*(.+?)\s*:\s*([\d.]+)\s*$/.exec(item);
+                if (!m) return null;
+                return { name: m[1], value: Number(m[2]), color: NATION_COLORS[m[1]] };
+            })
+            .filter(seg => seg && seg.value > 0);
+        if (!data.length) return null;
+        return {
+            type: 'pie',
+            data,
+            unitPx: 0.02,
+            fitToPolygon: false,
+            minScreenScale: 0.5,
+            labelPosition: 'bottom',
+            labelFont: '12px sans-serif',
+            labelColor: '#222',
+            showTotal: true,
+            totalFont: '11px sans-serif',
+            totalColor: '#222',
+            stroke: '#333',
+            width: 1,
+            padding: 4,
+            gap: 2
+        };
+    },
+    diagramLegendToOptions: () => ({
+        type: 'pie',
+        fields: ['nation'],
+        colorMap: Object.fromEntries(
+            Object.entries(NATION_COLORS).map(([name, color]) => [`nation.${name}`, color])
+        ),
+        title: 'Состав населения',
+        target: 'legend'
+    })
+});
+
+pieLayer.addTo(map);
+        ]]></Script>
+
+        <ExampleCalls><![CDATA[
+//pieLayer.remove();
+
+//pieLayer.setType('bar');
+//pieLayer.setUnitPx(0.02);
+//pieLayer.setValuePerPx(22000);
+//pieLayer.setPadding(6);
+//pieLayer.setStrokeColor('#333');
+//pieLayer.setStrokeWidth(2);
+//pieLayer.setDiagramLabelPosition('top');
+//pieLayer.setLabelFont('12px sans-serif');
+//pieLayer.setLabelColor('#222');
+//pieLayer.setShowTotal(true);
+//pieLayer.setTotalFont('11px sans-serif');
+//pieLayer.setTotalBg('rgba(255,255,255,0.8)');
+//pieLayer.setTotalColor('#222');
+//pieLayer.setTotalBorder('#999');
+//pieLayer.setFitToPolygon(false);
+//pieLayer.setMinScreenScale(1);
+
+//console.log(pieLayer.getDiagramType());
+//console.log(pieLayer.getDiagramUnitPx());
+        ]]></ExampleCalls>
+    </Example>
+
+    <!-- GEN:Options -->
+    <Options>
+        <Option name="type" type="string" default="'bar'"
+                description="Тип картодиаграммы. Для круговой — 'pie'." />
+        <Option name="fields" type="string[]" default="-" required="true"
+                description="Поля свойств объекта, каждое даёт один сегмент (формат &quot;Народ: число&quot; или &quot;поле&quot;)." />
+        <Option name="unitPx" type="number | 'auto'" default="1"
+                description="Радиус круга в пикселях: r = sqrt(сумма величин) · unitPx." />
+        <Option name="valuePerPx" type="number" default="-"
+                description="Альтернатива unitPx: сколько единиц величины укладывается в 1 пиксель." />
+        <Option name="maxHeightPx" type="number" default="200"
+                description="Высота самого большого элемента в пикселях при unitPx: 'auto'." />
+        <Option name="colorMap" type="Record&lt;string, ColorMapValue&gt;" default="-"
+                description="Соответствие сегмента и цвета: ключ &quot;поле.значение&quot; → цвет." />
+        <Option name="segmentSizes" type="number[]" default="-"
+                description="Размеры сегментов, заданные вручную." />
+        <Option name="gap" type="number" default="-"
+                description="Промежуток между элементами диаграмм в пикселях." />
+        <Option name="padding" type="number" default="4"
+                description="Внутренний отступ вокруг диаграмм в пикселях." />
+        <Option name="stroke" type="string" default="'#333'"
+                description="Цвет обводки секторов." />
+        <Option name="width" type="number" default="1"
+                description="Толщина обводки секторов в пикселях." />
+        <Option name="labelField" type="string" default="-"
+                description="Поле свойств, из которого берётся подпись диаграммы." />
+        <Option name="labelPosition" type="'top' | 'bottom' | 'left' | 'right' | 'inside'" default="'bottom'"
+                description="Расположение подписи относительно диаграммы." />
+        <Option name="labelFont" type="string" default="'11px sans-serif'"
+                description="Шрифт подписи в формате CSS." />
+        <Option name="labelColor" type="string" default="'#222'"
+                description="Цвет подписи." />
+        <Option name="showTotal" type="boolean" default="false"
+                description="Показывать сумму величин рядом с диаграммой." />
+        <Option name="totalFont" type="string" default="-"
+                description="Шрифт суммы в формате CSS." />
+        <Option name="totalBg" type="string" default="-"
+                description="Цвет подложки суммы." />
+        <Option name="totalColor" type="string" default="-"
+                description="Цвет текста суммы." />
+        <Option name="totalBorder" type="string" default="-"
+                description="Цвет рамки подложки суммы." />
+        <Option name="fitToPolygon" type="boolean" default="true"
+                description="Скрывать диаграммы, не помещающиеся в видимую часть полигона." />
+        <Option name="minScreenScale" type="number" default="0.5"
+                description="Порог показа при fitToPolygon: доля видимой части полигона, которую может занять диаграмма." />
+        <Option name="minZoom" type="number" default="-"
+                description="Минимальный зум видимости диаграмм." />
+        <Option name="maxZoom" type="number" default="-"
+                description="Максимальный зум видимости диаграмм." />
+        <Option name="legend" type="LegendOptions" default="-"
+                description="Настройки легенды диаграмм." />
+    </Options>
+    <!-- /GEN -->
+
+    <!-- GEN:Methods -->
+    <Methods>
+        <Method name="addTo" returns="this"
+                description="Добавляет слой на карту и запускает загрузку данных. Загрузка асинхронна."
+                >
+            <Param name="map" type="any" description="Экземпляр карты." />
+        </Method>
+        <Method name="remove" returns="this"
+                description="Отвязывает слой от карты: удаляет все его диаграммы, полигоны и подписи."
+                >
+            <Param name="object" type="SpatialObject" description="Объект слоя; если не задан — отвязывается весь слой." />
+        </Method>
+    </Methods>
+    <!-- /GEN -->
+
+    <!-- GEN:Setters -->
+    <Setters>
+        <Setter name="setType" returns="this"
+                description="Меняет тип картодиаграммы у всех объектов слоя и перерисовывает их."
+                >
+            <Param name="name" type="string" description="Название типа, например 'bar' или 'pie'." />
+        </Setter>
+        <Setter name="setUnitPx" returns="this"
+                description="Задаёт масштаб диаграмм слоя в пикселях на единицу величины."
+                >
+            <Param name="px" type="number" description="Новый масштаб; значения ≤ 0 игнорируются." />
+        </Setter>
+        <Setter name="setValuePerPx" returns="this"
+                description="Задаёт масштаб диаграмм слоя через количество единиц величины на 1 пиксель."
+                >
+            <Param name="v" type="number" description="Единиц величины на пиксель; значения ≤ 0 игнорируются." />
+        </Setter>
+        <Setter name="setPadding" returns="this"
+                description="Меняет внутренний отступ вокруг диаграмм слоя."
+                >
+            <Param name="p" type="number" description="Отступ в пикселях." />
+        </Setter>
+        <Setter name="setStrokeColor" returns="this"
+                description="Меняет цвет обводки секторов у всех диаграмм слоя."
+                >
+            <Param name="c" type="string" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setStrokeWidth" returns="this"
+                description="Меняет толщину обводки секторов у всех диаграмм слоя."
+                >
+            <Param name="w" type="number" description="Толщина в пикселях." />
+        </Setter>
+        <Setter name="setDiagramLabelPosition" returns="this"
+                description="Меняет расположение подписи относительно диаграмм слоя."
+                >
+            <Param name="p" type="LabelPosition | undefined" description="Новое положение подписи." />
+        </Setter>
+        <Setter name="setLabelFont" returns="this"
+                description="Меняет шрифт подписей диаграмм слоя."
+                >
+            <Param name="f" type="string | undefined" description="Шрифт в формате CSS, например '12px sans-serif'." />
+        </Setter>
+        <Setter name="setLabelColor" returns="this"
+                description="Меняет цвет подписей диаграмм слоя."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setShowTotal" returns="this"
+                description="Включает или выключает показ суммы величин рядом с диаграммами слоя."
+                >
+            <Param name="s" type="boolean | undefined" description="true — показывать сумму." />
+        </Setter>
+        <Setter name="setTotalFont" returns="this"
+                description="Меняет шрифт суммы величин."
+                >
+            <Param name="f" type="string | undefined" description="Шрифт в формате CSS." />
+        </Setter>
+        <Setter name="setTotalBg" returns="this"
+                description="Меняет цвет подложки суммы величин."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setTotalColor" returns="this"
+                description="Меняет цвет текста суммы величин."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setTotalBorder" returns="this"
+                description="Меняет цвет рамки подложки суммы величин."
+                >
+            <Param name="c" type="string | undefined" description="Цвет в формате CSS." />
+        </Setter>
+        <Setter name="setFitToPolygon" returns="this"
+                description="Включает или выключает скрытие диаграмм, не помещающихся в полигон."
+                >
+            <Param name="f" type="boolean" description="true — скрывать, если диаграмма не помещается." />
+        </Setter>
+        <Setter name="setMinScreenScale" returns="this"
+                description="Задаёт порог показа диаграмм относительно видимой части полигона."
+                >
+            <Param name="s" type="number" description="Доля видимой части полигона (0–1)." />
+        </Setter>
+    </Setters>
+    <!-- /GEN -->
+
+    <!-- GEN:Getters -->
+    <Getters>
+        <Getter name="getDiagramType" returns="string | undefined"
+                description="Возвращает текущий тип картодиаграмм слоя." />
+        <Getter name="getDiagramUnitPx" returns="number | 'auto' | undefined"
+                description="Возвращает текущий масштаб диаграмм слоя в пикселях на единицу величины." />
+    </Getters>
+    <!-- /GEN -->
+</Article>

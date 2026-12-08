@@ -14,7 +14,7 @@ import {
     renderDiagramCanvas, buildClassLegend,
 } from './LegendCore.js';
 import type { GeoJSONFeature, GeoJSONInput } from './Geojson.js';
-import { expandDiagramFields } from './GeojsonUtils.js';
+import { expandDiagramFields, type DiagramShapeConfig } from './GeojsonUtils.js';
 
 export * from './LegendCore.js';
 
@@ -35,6 +35,20 @@ export interface LegendContext {
     geojson: GeoJSONInput;
     base: LegendOptions;
 }
+
+/** Контекст императивной легенды диаграмм (diagramLegendToOptions). */
+export interface DiagramLegendContext {
+    /** Слой, для которого строится легенда. */
+    layer: any;
+    /** Вся коллекция объектов слоя (до фильтра). */
+    geojson: GeoJSONInput;
+}
+
+/**
+ * Конфиг императивной легенды диаграмм: состав диаграммы (`DiagramShapeConfig`,
+ * тот же, что у декларативного `diagram`) плюс опции вывода легенды (`LegendOptions`).
+ */
+export interface DiagramLegendSpec extends DiagramShapeConfig, LegendOptions {}
 
 // ─────────────────────────────────────────────────────────────────
 // GeoJSON-хелперы

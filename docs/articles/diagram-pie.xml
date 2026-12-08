@@ -100,6 +100,8 @@ pieLayer.addTo(map);
                 description="Высота самого большого элемента в пикселях при unitPx: 'auto'." />
         <Option name="colorMap" type="Record&lt;string, ColorMapValue&gt;" default="-"
                 description="Соответствие сегмента и цвета: ключ &quot;поле.значение&quot; → цвет." />
+        <Option name="segmentSizes" type="number[]" default="-"
+                description="Размеры сегментов, заданные вручную." />
         <Option name="gap" type="number" default="-"
                 description="Промежуток между элементами диаграмм в пикселях." />
         <Option name="padding" type="number" default="4"
@@ -108,8 +110,6 @@ pieLayer.addTo(map);
                 description="Цвет обводки секторов." />
         <Option name="width" type="number" default="1"
                 description="Толщина обводки секторов в пикселях." />
-        <Option name="segmentSizes" type="number[]" default="-"
-                description="Размеры сегментов, заданные вручную." />
         <Option name="labelField" type="string" default="-"
                 description="Поле свойств, из которого берётся подпись диаграммы." />
         <Option name="labelPosition" type="'top' | 'bottom' | 'left' | 'right' | 'inside'" default="'bottom'"

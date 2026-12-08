@@ -34,6 +34,14 @@
       "category": "diagrams",
       "task": "Показать состав величины внутри каждой территории круговой диаграммой",
       "order": 34
+    },
+    {
+      "id": "diagram-pie-imperative",
+      "file": "articles/diagram-pie-imperative.xml",
+      "title": "Картодиаграмма «пай» (императивно)",
+      "category": "diagrams",
+      "task": "То же, что декларативный пай, но диаграммы строятся колбэком diagramToOptions",
+      "order": 35
     }
   ]
 }

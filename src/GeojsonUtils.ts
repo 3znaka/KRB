@@ -9,7 +9,7 @@ import type { Diagram, DiagramOptions } from './Diagram.js';
 import type { Diagram3D, Diagram3DSpawnOptions } from './Diagram3D.js';
 import type { SpatialObject } from './SpatialObject.js';
 import type { DiagramOrientation, LabelPosition } from './DiagramTypes.js';
-import type { LegendOptions, LegendContext } from './Legend.js';
+import type { LegendOptions, LegendContext, DiagramLegendContext, DiagramLegendSpec } from './Legend.js';
 import type { SpatialPosition } from './SpatialObject.js';
 import type { PointCloud } from './PointCloud.js';
 import type { ShapeName } from './ShapeRegistry.js';
@@ -125,7 +125,11 @@ export interface Diagram3DLayerConfig {
     legend?: LegendOptions;
 }
 
-export interface DiagramLayerConfig {
+/**
+ * Что рисуем: состав и форма диаграммы. Общая часть для слоя (`DiagramLayerConfig`)
+ * и императивной легенды (`DiagramLegendSpec`), чтобы описывались один раз.
+ */
+export interface DiagramShapeConfig {
     /**
      * @desc Тип картодиаграммы. Для круговой — 'pie'.
      * @type string
@@ -179,6 +183,54 @@ export interface DiagramLayerConfig {
      */
     barWidth?: number;
     /**
+     * @desc Размеры сегментов, заданные вручную.
+     * @type number[]
+     * @default -
+     */
+    segmentSizes?: number[];
+    /**
+     * @desc Величина одного элемента диаграммы.
+     * @applies { vienna: "Величина, которую представляет один квадрат сетки.", vienna_cubes: "Величина, которую представляет один кубик." }
+     * @type number
+     * @default -
+     */
+    unitValue?: number;
+    /**
+     * @desc Максимум колонок при раскладке.
+     * @applies { vienna: "Максимальное число колонок сетки; лишние элементы переносятся на следующую строку.", vienna_cubes: "Максимальное число колонок сетки кубиков." }
+     * @type number
+     * @default -
+     */
+    maxCols?: number;
+    /**
+     * @desc Форма элементов.
+     * @applies { vienna: "Форма ячеек сетки: квадраты или кружки.", coin: "Форма монет: круги или квадраты." }
+     * @type 'square' | 'circle'
+     * @default -
+     */
+    shape?: 'square' | 'circle';
+    /**
+     * @desc Проекция объёмных диаграмм.
+     * @applies { vienna: "Проекция 3D-кубиков: косоугольная (oblique) или изометрическая (isometric)." }
+     * @type 'oblique' | 'isometric'
+     * @default -
+     */
+    projection?: 'oblique' | 'isometric';
+    /**
+     * @desc Номиналы монет для способа разменной монеты.
+     * @applies { coin: "Номиналы монет, из которых набирается сумма каждого объекта." }
+     * @type number[]
+     * @default -
+     */
+    coins?: number[];
+}
+
+/**
+ * Вид диаграмм на карте: подписи, обводка, сумма, видимость. Поверх состава
+ * (`DiagramShapeConfig`) и легенды слой добавляет то, что видно на карте.
+ */
+export interface DiagramLayerConfig extends DiagramShapeConfig {
+    /**
      * @desc Промежуток между элементами диаграмм в пикселях.
      * @type number
      * @default -
@@ -207,12 +259,6 @@ export interface DiagramLayerConfig {
     /** @deprecated Используйте `width`. */
     strokeWidth?: number;
     /**
-     * @desc Размеры сегментов, заданные вручную.
-     * @type number[]
-     * @default -
-     */
-    segmentSizes?: number[];
-    /**
      * @desc Поле свойств, из которого берётся подпись диаграммы.
      * @type string
      * @default -
@@ -236,27 +282,6 @@ export interface DiagramLayerConfig {
      * @default '#222'
      */
     labelColor?: string;
-    /**
-     * @desc Величина одного элемента диаграммы.
-     * @applies { vienna: "Величина, которую представляет один квадрат сетки.", vienna_cubes: "Величина, которую представляет один кубик." }
-     * @type number
-     * @default -
-     */
-    unitValue?: number;
-    /**
-     * @desc Максимум колонок при раскладке.
-     * @applies { vienna: "Максимальное число колонок сетки; лишние элементы переносятся на следующую строку.", vienna_cubes: "Максимальное число колонок сетки кубиков." }
-     * @type number
-     * @default -
-     */
-    maxCols?: number;
-    /**
-     * @desc Форма элементов.
-     * @applies { vienna: "Форма ячеек сетки: квадраты или кружки.", coin: "Форма монет: круги или квадраты." }
-     * @type 'square' | 'circle'
-     * @default -
-     */
-    shape?: 'square' | 'circle';
     /**
      * @desc Показывать сумму величин рядом с диаграммой.
      * @type boolean
@@ -288,13 +313,6 @@ export interface DiagramLayerConfig {
      */
     totalBorder?: string;
     /**
-     * @desc Проекция объёмных диаграмм.
-     * @applies { vienna: "Проекция 3D-кубиков: косоугольная (oblique) или изометрическая (isometric)." }
-     * @type 'oblique' | 'isometric'
-     * @default -
-     */
-    projection?: 'oblique' | 'isometric';
-    /**
      * @desc Скрывать диаграммы, не помещающиеся в видимую часть полигона.
      * @type boolean
      * @default true
@@ -318,13 +336,6 @@ export interface DiagramLayerConfig {
      * @default -
      */
     maxZoom?: number;
-    /**
-     * @desc Номиналы монет для способа разменной монеты.
-     * @applies { coin: "Номиналы монет, из которых набирается сумма каждого объекта." }
-     * @type number[]
-     * @default -
-     */
-    coins?: number[];
     /**
      * @desc Настройки легенды диаграмм.
      * @type LegendOptions
@@ -770,14 +781,54 @@ export interface GeoJSONLayerOptions {
     polygonToOptions?: PolygonOptionsCallback;
     polygon3DToOptions?: Polygon3DOptionsCallback;
     vectorToOptions?: VectorOptionsCallback;
+    /**
+     * @desc Поправки легенды слоя поверх декларативных настроек (заголовок, цель, шаблон).
+     * Вызывается после построения легенды из `diagram.legend`, `diagram3D.legend` или
+     * `choropleth.legend`. Возврат null — легенду не показывать.
+     * @param ctx Контекст: слой, вид легенды (diagram | diagram3D | choropleth), конфиг и данные.
+     * @returns Частичные опции легенды для слияния; null — не показывать.
+     */
     legendToOptions?: (ctx: LegendContext) => Partial<LegendOptions> | null | undefined;
+    /**
+     * @desc Императивная легенда диаграмм без декларативного `diagram.legend`.
+     * Строит ту же легенду, что и декларативная ветка, но из возвращаемого конфига.
+     * Имеет приоритет над `diagram.legend`, если задан.
+     * @param ctx Контекст: слой и данные объектов слоя.
+     * @returns Состав диаграммы и опции вывода легенды; null — легенду не показывать.
+     */
+    diagramLegendToOptions?: (ctx: DiagramLegendContext) => DiagramLegendSpec | null | undefined;
 
     diagram3D?: Diagram3DLayerConfig;
+    /**
+     * @desc Императивный способ 3D-диаграмм: для каждого объекта возвращает параметры
+     * диаграммы или null, чтобы пропустить объект. Имеет приоритет над `diagram3D`.
+     * @param feature Объект GeoJSON.
+     * @param props Свойства объекта.
+     * @returns Параметры 3D-диаграммы или null.
+     */
     diagram3DToOptions?: (feature: GeoJSONFeature, props: Props) => Diagram3DSpawnOptions | null;
+    /**
+     * @desc Вызывается для каждой созданной 3D-диаграммы — для произвольной доработки.
+     * @param feature Объект GeoJSON, из которого создана диаграмма.
+     * @param diagram Созданная 3D-диаграмма.
+     */
     onEachDiagram3D?: (feature: GeoJSONFeature, diagram: Diagram3D) => void;
 
     diagram?: DiagramLayerConfig;
+    /**
+     * @desc Императивный способ картодиаграмм: для каждого объекта возвращает параметры
+     * диаграммы или null, чтобы пропустить объект. Имеет приоритет над `diagram`.
+     * @param feature Объект GeoJSON.
+     * @param props Свойства объекта.
+     * @returns Параметры диаграммы (как у `Diagram`) или null.
+     */
     diagramToOptions?: (feature: GeoJSONFeature, props: Props) => DiagramSpawnOptions | null;
+    /**
+     * @desc Вызывается для каждой созданной картодиаграммы — для произвольной доработки
+     * (например, подписей или обработчиков).
+     * @param feature Объект GeoJSON, из которого создана диаграмма.
+     * @param diagram Созданная картодиаграмма.
+     */
     onEachDiagram?: (feature: GeoJSONFeature, diagram: Diagram) => void;
 
     /** Точечный способ (декларативно): точки/полилинии/полигоны → PointCloud. */

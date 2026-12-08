@@ -14,6 +14,7 @@ import { resolveColorRamp, invertColorRamp, sampleColorRamp } from './ColorRamps
 import {
     buildDiagramLegend, buildChoroplethLegend, buildDiagram3DLegend,
     type MapLegend, type LegendOptions, type LegendContext,
+    type DiagramLegendContext, type DiagramLegendSpec,
 } from './Legend.js';
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
@@ -88,6 +89,8 @@ export class GeoJSONLayer extends Layer {
     public vectorToOptions: VectorOptionsCallback | null = null;
     public legendToOptions:
         ((ctx: LegendContext) => Partial<LegendOptions> | null | undefined) | null = null;
+    public diagramLegendToOptions:
+        ((ctx: DiagramLegendContext) => DiagramLegendSpec | null | undefined) | null = null;
 
     public tooltip: string | ((props: Props) => string | null) | null = null;
     /** @deprecated Используйте `tooltip: '{fieldName}'`. */
@@ -413,6 +416,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygon3DDepthWrite = o.polygon3DDepthWrite ?? o.defaultPolygon3DDepthWrite ?? true;
 
         this.legendToOptions = o.legendToOptions ?? null;
+        this.diagramLegendToOptions = o.diagramLegendToOptions ?? null;
     }
 
 /**
@@ -890,6 +894,27 @@ if (this.crs) await Projections.ensure(this.crs);
 
     private _buildLegend(geojson: GeoJSONInput): void {
         if (this.legend) { try { this.legend.destroy(); } catch {} this.legend = null; }
+
+        // Императивная легенда диаграмм: приоритетнее декларативного diagram.legend.
+        // Строится тем же buildDiagramLegend, что и декларативная, — из синтетического
+        // конфига. Поэтому результат для одинаковых полей и цветов совпадает.
+        if (this.diagramLegendToOptions) {
+            try {
+                const spec = this.diagramLegendToOptions({ layer: this, geojson });
+                if (spec === null) return;
+                if (spec && spec.fields?.length) {
+                    // Состав диаграммы — сам spec (DiagramShapeConfig); опции вывода
+                    // легенды — тот же объект (LegendOptions). Лишние ключи безвредны.
+                    const syntheticCfg = { ...spec, type: spec.type ?? 'bar' };
+                    const legendOpts = spec as LegendOptions;
+                    this.legend = buildDiagramLegend(this, geojson, syntheticCfg, legendOpts);
+                    if (legendOpts.target) this.legend.mount(legendOpts.target);
+                    legendOpts.onReady?.(this.legend);
+                    return;
+                }
+            } catch (err) { console.warn('GeoJSONLayer: diagramLegendToOptions threw', err); }
+        }
+
         let kind: 'diagram' | 'diagram3D' | 'choropleth' | null = null;
         let cfg: any = null;
         let legendOpts: LegendOptions | undefined;

@@ -7,6 +7,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { callbackNamesOf } from './shared.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const docsDir = resolve(here, '..');
@@ -14,7 +15,9 @@ const repoRoot = resolve(docsDir, '..');
 const srcDir = join(repoRoot, 'src');
 
 // ── 1. Манифест ──
-const manifest = JSON.parse(readFileSync(join(docsDir, 'articles.json'), 'utf8'));
+// Источник правды о статьях — documentation.json. Путь к XML — articles/<id>.xml.
+const manifest = JSON.parse(readFileSync(join(docsDir, 'documentation.json'), 'utf8'));
+const articlesList = manifest.articles.map(a => ({ id: a.id, file: `articles/${a.id}.xml` }));
 
 // ── 2. Индекс API из src: класс → Set(методов), класс → Set(полей Options) ──
 // Берём только публичные члены классов (не private/protected, без '_').
@@ -112,10 +115,62 @@ const jsMethodNoise = new Set([
     'getTooltip','getText','getIconSize','getRotation','getZoomBounds','getLonLat',
 ]);
 
+// ── Сверка колбэков: `only` секции callbacks должен совпадать с примером ──
+// Колбэк считается используемым, если его имя встречается в секции script файла
+// примера как ключ свойства (`name:`) или как вызов (`name(`) — по полному слову.
+const sourceFiles = new Map();
+function sourceOf(file) {
+    if (!sourceFiles.has(file)) {
+        const path = join(repoRoot, file);
+        sourceFiles.set(file, ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true));
+    }
+    return sourceFiles.get(file);
+}
+
+function exampleScript(article) {
+    const path = join(docsDir, article.example);
+    if (!existsSync(path)) return null;
+    const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+    const m = /<!-- script -->\n?([\s\S]*?)(?=\n?<!-- \w+ -->|$)/.exec(text);
+    return m ? m[1] : '';
+}
+
+function checkCallbacks(article) {
+    const sec = article.sections?.callbacks;
+    // Пустой массив — колбэков нет; с from — сверяем `only`.
+    if (!sec || Array.isArray(sec) || !sec.from) return;
+    const src = manifest.sources[sec.from];
+    if (!src) {
+        errors.push(`[${article.id}] callbacks.from "${sec.from}" не объявлен в sources`);
+        return;
+    }
+    const sf = sourceOf(src.file);
+    const available = callbackNamesOf(sf, src.options);
+    const only = sec.only ?? [];
+
+    // Имена из only должны существовать в источнике.
+    for (const n of only) {
+        if (!available.includes(n)) {
+            errors.push(`[${article.id}] callbacks.only: "${n}" не колбэк интерфейса ${src.options}`);
+        }
+    }
+
+    const script = exampleScript(article);
+    if (script === null) return; // файл примера проверяется отдельно
+    const used = available.filter(name => new RegExp(`\\b${name}\\s*:|\\b${name}\\s*\\(`).test(script));
+
+    const extra = used.filter(n => !only.includes(n));   // в примере есть, в статье нет
+    const missing = only.filter(n => !used.includes(n)); // в статье есть, в примере нет
+    for (const n of extra)   errors.push(`[${article.id}] колбэк "${n}" используется в примере, но не указан в callbacks.only`);
+    for (const n of missing) errors.push(`[${article.id}] колбэк "${n}" указан в callbacks.only, но не используется в примере`);
+}
+
+for (const a of manifest.articles) checkCallbacks(a);
+
 // Устаревшие алиасы (см. @deprecated в src): в статьях запрещены.
 const DEPRECATED = new Set(['setSize', 'getSize', 'setRotate', 'getRotate', 'setStroke', 'setWidth']);
 
-for (const meta of manifest.articles) {
+for (const meta of articlesList) {
     const path = join(docsDir, meta.file);
     if (!existsSync(path)) {
         errors.push(`[${meta.id}] файл не найден: ${meta.file}`);
@@ -161,7 +216,7 @@ for (const meta of manifest.articles) {
 }
 
 // ── 5. Отчёт ──
-console.log(`Статей проверено: ${manifest.articles.length}`);
+console.log(`Статей проверено: ${articlesList.length}`);
 for (const w of warnings) console.log('  WARN  ' + w);
 for (const e of errors) console.log('  ERROR ' + e);
 if (errors.length) {

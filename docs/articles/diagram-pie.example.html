@@ -1,0 +1,78 @@
+<!-- html -->
+<style>
+#map{position:absolute;inset:0;overflow:hidden}
+#legend{position:absolute;top:12px;right:12px;z-index:9999;background:#fff;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25);font:12px sans-serif}
+</style>
+<div id="map"></div>
+<div id="legend"></div>
+<!-- script -->
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 6 })
+});
+
+const pieLayer = new KRB.GeoJSONLayer({
+    url: 'https://cdn.mapengine.ru/KRB/data/polygon.geojson',
+    style: { fillColor: 'rgba(255,255,255,0.15)', strokeColor: '#555', strokeWidth: 1 },
+    tooltip: '<b>{fullName}</b><br>Население: {population}',
+    diagram: {
+        type: 'pie',
+        fields: ['nation'],
+        colorMap: {
+            'nation.Гномы': '#8e44ad',
+            'nation.Гнявы': '#16a085',
+            'nation.Джедаи': '#2980b9',
+            'nation.Дрылы': '#d35400',
+            'nation.Люди': '#27ae60',
+            'nation.Хоббиты': '#c0392b',
+            'nation.Эльфы': '#f1c40f'
+        },
+        unitPx: 0.02,
+        //valuePerPx: 22000,
+        fitToPolygon: false,
+        minScreenScale: 0.5,
+        labelField: 'name',
+        labelPosition: 'bottom',
+        labelFont: '12px sans-serif',
+        labelColor: '#222',
+        showTotal: true,
+        totalFont: '11px sans-serif',
+        totalColor: '#222',
+        //totalBg: 'rgba(255,255,255,0.8)',
+        //totalBorder: '#999',
+        //totalFormat: (total) => total.toLocaleString('ru-RU') + ' чел.',
+        stroke: '#333',
+        width: 1,
+        padding: 4,
+        gap: 2,
+        legend: {
+            title: 'Состав населения',
+            target: 'legend'
+        }
+    }
+});
+
+pieLayer.addTo(map);
+<!-- calls -->
+//pieLayer.remove();
+
+//pieLayer.setType('bar');
+//pieLayer.setUnitPx(0.02);
+//pieLayer.setValuePerPx(22000);
+//pieLayer.setPadding(6);
+//pieLayer.setStrokeColor('#333');
+//pieLayer.setStrokeWidth(2);
+//pieLayer.setDiagramLabelPosition('top');
+//pieLayer.setLabelFont('12px sans-serif');
+//pieLayer.setLabelColor('#222');
+//pieLayer.setShowTotal(true);
+//pieLayer.setTotalFont('11px sans-serif');
+//pieLayer.setTotalBg('rgba(255,255,255,0.8)');
+//pieLayer.setTotalColor('#222');
+//pieLayer.setTotalBorder('#999');
+//pieLayer.setFitToPolygon(false);
+//pieLayer.setMinScreenScale(1);
+
+//console.log(pieLayer.getDiagramType());
+//console.log(pieLayer.getDiagramUnitPx());

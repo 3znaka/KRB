@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 2,
+  "sources": {
+    "marker": {
+      "file": "src/Marker.ts",
+      "classes": ["Marker"],
+      "options": "MarkerOptions",
+      "inherits": ["SpatialObject"]
+    },
+    "spatial": {
+      "file": "src/SpatialObject.ts",
+      "classes": ["SpatialObject"]
+    },
+    "geojson": {
+      "file": "src/Geojson.ts",
+      "classes": ["GeoJSONLayer"],
+      "options": "DiagramLayerConfig",
+      "optionsFile": "src/GeojsonUtils.ts"
+    },
+    "diagramOptions": {
+      "file": "src/Diagram.ts",
+      "options": "DiagramOptions"
+    },
+    "layerCallbacks": {
+      "file": "src/GeojsonUtils.ts",
+      "options": "GeoJSONLayerOptions"
+    }
+  },
+  "articles": [
+    {
+      "id": "marker",
+      "title": "Marker — точечный маркер",
+      "summary": "Точка с иконкой, подписью и подсказкой на карте.",
+      "category": "objects",
+      "task": "Поставить точку с подписью на карту",
+      "order": 1,
+      "variable": "marker",
+      "example": "articles/marker.example.html",
+      "sections": {
+        "options": { "from": "marker" },
+        "methods": { "from": "marker", "inherits": true },
+        "setters": { "from": "marker", "inherits": true },
+        "getters": { "from": "marker", "inherits": true },
+        "callbacks": []
+      }
+    },
+    {
+      "id": "diagram-pie",
+      "title": "Картодиаграмма «пай»",
+      "summary": "Круговая диаграмма состава величины внутри каждой территории.",
+      "category": "diagrams",
+      "task": "Показать состав величины внутри каждой территории круговой диаграммой",
+      "order": 34,
+      "variable": "pieLayer",
+      "articleType": "pie",
+      "example": "articles/diagram-pie.example.html",
+      "sections": {
+        "options": { "from": "geojson", "articleType": "pie" },
+        "methods": { "from": "geojson", "scope": "layer" },
+        "setters": { "from": "geojson", "scope": "layer" },
+        "getters": { "from": "geojson", "scope": "layer" },
+        "callbacks": { "from": "layerCallbacks", "only": [] }
+      }
+    },
+    {
+      "id": "diagram-pie-imperative",
+      "title": "Картодиаграмма «пай» (императивно)",
+      "summary": "Круговая диаграмма состава величины внутри каждой территории, построенная колбэком diagramToOptions.",
+      "category": "diagrams",
+      "task": "То же, что декларативный пай, но диаграммы строятся колбэком diagramToOptions",
+      "order": 35,
+      "variable": "pieLayer",
+      "articleType": "pie",
+      "example": "articles/diagram-pie-imperative.example.html",
+      "sections": {
+        "options": {
+          "from": "diagramOptions",
+          "articleType": "pie",
+          "exclude": [
+            "position", "crs", "parentPolygon",
+            "labelField", "fields", "colorMap", "legend"
+          ]
+        },
+        "methods": { "from": "geojson", "scope": "layer" },
+        "setters": { "from": "geojson", "scope": "layer" },
+        "getters": { "from": "geojson", "scope": "layer" },
+        "callbacks": { "from": "layerCallbacks", "only": ["diagramToOptions", "diagramLegendToOptions"] }
+      }
+    }
+  ],
+  "categories": [
+    { "id": "objects", "title": "Одиночные пространственные объекты" },
+    { "id": "diagrams", "title": "Картодиаграммы" },
+    { "id": "rasters", "title": "Пространственные слои" }
+  ],
+  "library": {
+    "cssUrl": "https://cdn.mapengine.ru/KRB/KRB.css",
+    "jsUrl": "https://cdn.mapengine.ru/KRB/js/KRB.js"
+  },
+  "data": {
+    "basePath": "https://cdn.mapengine.ru/KRB/data/",
+    "polygon": "polygon.geojson",
+    "point": "point.geojson",
+    "line": "line.geojson",
+    "raster": "geotiff.tif",
+    "markersPath": "markers/",
+    "imgPath": "img/"
+  }
+}

@@ -113,7 +113,7 @@
 
 <script>
 /**
- * Ридер: читает articles.json, открывает статью по ?article=<id>.
+ * Ридер: читает documentation.json, открывает статью articles/<id>.xml по ?article=<id>.
  * Статья — XML из манифеста; live-пример собирается в iframe.
  */
 let manifest = null;
@@ -128,10 +128,14 @@ function getArticleId() {
     return new URLSearchParams(location.search).get('article');
 }
 
+// Манифест — documentation.json. Путь к статье — articles/<id>.xml (соглашение).
 async function loadManifest() {
-    const r = await fetch('articles.json', { cache: 'no-cache' });
-    if (!r.ok) throw new Error(`articles.json: HTTP ${r.status}`);
-    return r.json();
+    const r = await fetch('documentation.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`documentation.json: HTTP ${r.status}`);
+    const m = await r.json();
+    // Ридеру нужны только поля, которые он показывает; сами статьи — по id.
+    m.articles = m.articles.map(a => ({ ...a, file: `articles/${a.id}.xml` }));
+    return m;
 }
 
 // ── Меню ──
@@ -189,6 +193,8 @@ function parseArticle(xmlText) {
         methods: readMethods('Methods', 'Method'),
         setters: readMethods('Setters', 'Setter'),
         getters: readMethods('Getters', 'Getter'),
+        // Колбэки (diagramToOptions и т.п.): та же структура, что у методов.
+        callbacks: readMethods('Callbacks', 'Callback'),
     };
 }
 
@@ -294,8 +300,9 @@ function renderArticle(article) {
      *   Методы    — что принимает И что возвращает;
      *   Геттеры   — только что возвращает.
      */
-    const methodTable = (list, withParams, withReturns) => {
-        const head = [`<th>${withReturns && !withParams ? 'Геттер' : 'Метод'}</th>`];
+    const methodTable = (list, withParams, withReturns, label) => {
+        const title = label ?? (withReturns && !withParams ? 'Геттер' : 'Метод');
+        const head = [`<th>${title}</th>`];
         if (withParams) head.push('<th>Параметры</th>');
         if (withReturns) head.push('<th>Возврат</th>');
         head.push('<th>Описание</th>');
@@ -356,6 +363,9 @@ function renderArticle(article) {
 
         <h2 class="section">Геттеры</h2>
         ${article.getters.length ? methodTable(article.getters, false, true) : '<p class="muted">Нет геттеров.</p>'}
+
+        <h2 class="section">Колбэки</h2>
+        ${article.callbacks.length ? methodTable(article.callbacks, true, true, 'Колбэк') : '<p class="muted">Нет колбэков.</p>'}
     `;
 
     // Редактор
@@ -383,7 +393,7 @@ async function init() {
         renderNav(id);
         if (!meta) {
             document.getElementById('main').innerHTML =
-                `<div class="error-box">Статья «${esc(id)}» не найдена в articles.json.</div>`;
+                `<div class="error-box">Статья «${esc(id)}» не найдена в documentation.json.</div>`;
             return;
         }
         const r = await fetch(meta.file, { cache: 'no-cache' });

@@ -362,4 +362,8 @@ marker.addTo(map);
                 description="Возвращает флаг участия маркера в кластеризации слоя." />
     </Getters>
     <!-- /GEN -->
+
+    <!-- GEN:Callbacks -->
+    <Callbacks />
+    <!-- /GEN -->
 </Article>

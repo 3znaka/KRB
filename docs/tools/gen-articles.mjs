@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { unwrapFunctionType } from './shared.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const docsDir = resolve(here, '..');
@@ -40,44 +41,33 @@ const srcDir = join(repoRoot, 'src');
 // у диаграммы есть setIconUrl и setLonLat, но читателю статьи про
 // картодиаграммы они не нужны — он работает со слоем и его diagram-конфигом.
 // Наследование НЕ должно автоматически раздувать таблицы чужой статьи.
-const TARGETS = [
-    {
-        id: 'marker',
-        optionsInterface: 'MarkerOptions',
-        classes: ['Marker'],
-        inheritFrom: 'SpatialObject',
-        varName: 'marker',
-        exclude: [],
-    },
-    {
-        // Статья про слой: читатель работает с pieLayer, а не с отдельным маркером.
-        // Документируется только то, что применяется ко всему слою (@scope layer).
-        id: 'diagram-pie',
-        // Опции — конфиг diagram слоя (DiagramLayerConfig), методы — слойные (@scope layer).
-        optionsInterface: 'DiagramLayerConfig',
-        classes: ['GeoJSONLayer'],
-        inheritFrom: null,
-        varName: 'pieLayer',
-        // Ключ словаря @applies, по которому выбирается описание опции/метода.
-        // Опция/метод без описания для этого ключа в статью не попадает.
-        articleType: 'pie',
-        // Публичные члены, которые документируются только если помечены @scope layer.
-        scope: 'layer',
-        exclude: [],
-    },
-    {
-        // Та же API-поверхность, что и diagram-pie: императивный вариант
-        // (diagramToOptions) описывает те же опции и методы слоя.
-        id: 'diagram-pie-imperative',
-        optionsInterface: 'DiagramLayerConfig',
-        classes: ['GeoJSONLayer'],
-        inheritFrom: null,
-        varName: 'pieLayer',
-        articleType: 'pie',
-        scope: 'layer',
-        exclude: [],
-    },
-];
+// Манифест docs/documentation.json — единственный источник правды о статьях.
+// Здесь он адаптируется к внутренней форме цели `t`, которую понимает остальной код:
+//   id, optionsInterface, classes, inheritFrom, varName, articleType, scope, exclude.
+// Одна статья = один вызов `buildTargetFromManifest`; секции с разными фильтрами
+// (scope, articleType, exclude) задаются в манифесте, а не в коде.
+const manifest = JSON.parse(readFileSync(join(docsDir, 'documentation.json'), 'utf8'));
+
+function buildTargetFromManifest(article) {
+    const sec = article.sections;
+    // Опции, методы, сеттеры и геттеры в статье могут идти из разных источников,
+    // но в текущих статьях источник один на все секции — берём из `options`.
+    const optSrc = manifest.sources[sec.options.from];
+    const methodSrc = manifest.sources[sec.methods.from];
+    const exclude = sec.options.exclude ?? [];
+    return {
+        id: article.id,
+        optionsInterface: optSrc.options,
+        classes: methodSrc.classes,
+        inheritFrom: sec.methods.inherits ? (methodSrc.inherits?.[0] ?? null) : null,
+        varName: article.variable,
+        articleType: sec.options.articleType ?? article.articleType ?? null,
+        scope: sec.methods.scope ?? null,
+        exclude,
+    };
+}
+
+const TARGETS = manifest.articles.map(buildTargetFromManifest);
 
 const errors = [];
 
@@ -201,6 +191,17 @@ function readSources() {
                         continue;
                     }
                     if (doc.deprecated) continue;
+                    // Колбэк — свойство, чей тип (с учётом `| null | undefined`) — функция.
+                    const fnNode = unwrapFunctionType(m.type);
+                    const isCallback = !!fnNode;
+                    // Параметры колбэка: имя и тип из его сигнатуры, описание — из @param поля.
+                    const cbParams = fnNode
+                        ? fnNode.parameters.filter(p => ts.isIdentifier(p.name)).map(p => ({
+                            name: p.name.text,
+                            type: typeToText(p.type, sf),
+                            description: doc.params.find(d => d.name === p.name.text)?.description ?? '',
+                        }))
+                        : [];
                     members.set(m.name.text, {
                         name: m.name.text,
                         type: doc.type ?? typeToText(m.type, sf),
@@ -208,6 +209,9 @@ function readSources() {
                         required: 'required' in doc || !m.questionToken,
                         description: doc.desc,
                         applies: doc.applies,
+                        isCallback,
+                        params: cbParams,
+                        returns: fnNode ? typeToText(fnNode.type, sf) : null,
                     });
                 }
                 // Родители интерфейса (extends): их поля входят в опции наравне со своими.
@@ -457,6 +461,143 @@ function buildExampleCalls(api, varName, articleId) {
     return lines.join('\n');
 }
 
+// ── Колбэки ───────────────────────────────────────────────────────────
+/**
+ * Колбэки статьи: члены интерфейса, чей тип — функция (`(...) => ...`).
+ * Берутся из источника manifest.sections.callbacks.from, фильтруются по `only`.
+ * Описание, параметры и возврат — из JSDoc того же поля в src/.
+ */
+function collectCallbacks(sec, sources) {
+    // Пустой массив (или отсутствие секции) — у статьи нет колбэков.
+    if (!sec || Array.isArray(sec) || !sec.from) return [];
+    const src = manifest.sources[sec.from];
+    if (!src) {
+        errors.push(`callbacks: источник "${sec.from}" не объявлен в sources манифеста`);
+        return [];
+    }
+    const iface = sources.interfaces.get(src.options);
+    if (!iface) {
+        errors.push(`callbacks: интерфейс ${src.options} не найден в src/`);
+        return [];
+    }
+    const only = sec.only ?? null;
+    const out = [];
+    for (const [name, entry] of collectInterfaceMembers(sources, src.options)) {
+        if (only && !only.includes(name)) continue;
+        if (!entry.isCallback) continue;
+        out.push(entry);
+    }
+    if (only) {
+        for (const n of only) {
+            if (!out.some(e => e.name === n)) errors.push(`callbacks: колбэк "${n}" не найден в ${src.options}`);
+        }
+    }
+    return out;
+}
+
+/** Члены интерфейса с учётом цепочки extends (свои перекрывают родительские). */
+function collectInterfaceMembers(sources, name, seen = new Map(), depth = 0) {
+    const src = sources.interfaces.get(name);
+    if (!src || depth > 10) return seen;
+    for (const p of src.parents ?? []) collectInterfaceMembers(sources, p, seen, depth + 1);
+    for (const [k, v] of src.members) seen.set(k, v);
+    return seen;
+}
+
+/** Таблица колбэков: имя · параметры · возврат · описание. */
+function buildCallbacks(list) {
+    if (!list.length) return '    <Callbacks />';
+    const lines = ['    <Callbacks>'];
+    for (const c of list) {
+        const params = c.params ?? [];
+        const returnsAttr = c.returns ? ` returns="${xmlEscape(c.returns)}"` : '';
+        lines.push(`        <Callback name="${xmlEscape(c.name)}"${returnsAttr}`);
+        lines.push(`                description="${xmlEscape(c.description)}"${params.length ? '' : ' />'}`);
+        if (params.length) {
+            lines.push('                >');
+            for (const p of params) {
+                lines.push(`            <Param name="${xmlEscape(p.name)}"` +
+                    ` type="${xmlEscape(p.type)}"` +
+                    ` description="${xmlEscape(p.description)}" />`);
+            }
+            lines.push('        </Callback>');
+        }
+    }
+    lines.push('    </Callbacks>');
+    return lines.join('\n');
+}
+
+// ── Сборка статьи целиком ─────────────────────────────────────────────
+/**
+ * Читает файл примера articles/<id>.example.html. Формат — три секции,
+ * разделённые служебными комментариями: <!-- html -->, <!-- script -->, <!-- calls -->.
+ * Служебные комментарии в XML не попадают: это только разделители файла примера.
+ */
+function readExample(article) {
+    const path = join(docsDir, article.example);
+    if (!existsSync(path)) {
+        errors.push(`${article.id}: файл примера не найден: ${article.example}`);
+        return { html: '', script: '' };
+    }
+    // Нормализуем окончания строк к LF: статьи генерируются детерминированно,
+    // независимо от того, как редактор сохранил файл примера.
+    const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+    const part = (name) => {
+        const m = new RegExp(`<!-- ${name} -->\\n?([\\s\\S]*?)(?=\\n?<!-- \\w+ -->|$)`).exec(text);
+        return m ? m[1].replace(/\s+$/, '') : '';
+    };
+    return { html: part('html'), script: part('script') };
+}
+
+/**
+ * Собирает XML статьи целиком: Title/Summary и примеры — из манифеста и файла примера,
+ * таблицы и вызовы — из JSDoc src/. Структура и отступы — как в прежних статьях.
+ */
+function buildArticleXml(article, api, t, sources) {
+    const ex = readExample(article);
+    const callbacks = collectCallbacks(article.sections.callbacks, sources);
+    const exampleCalls = buildExampleCalls(api, t.varName, t.id);
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const lines = [];
+    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+    lines.push(`<Article id="${article.id}">`);
+    lines.push(`    <Title>${esc(article.title)}</Title>`);
+    lines.push(`    <Summary>${esc(article.summary ?? '')}</Summary>`);
+    lines.push('');
+    lines.push('    <Example>');
+    lines.push('        <Html><![CDATA[' + ex.html + ']]></Html>');
+    lines.push('        <Script><![CDATA[');
+    lines.push(ex.script);
+    lines.push('        ]]></Script>');
+    lines.push('');
+    lines.push('        <ExampleCalls><![CDATA[');
+    lines.push(exampleCalls);
+    lines.push('        ]]></ExampleCalls>');
+    lines.push('    </Example>');
+    lines.push('');
+    lines.push('    <!-- GEN:Options -->');
+    lines.push(buildOptions(api.options));
+    lines.push('    <!-- /GEN -->');
+    lines.push('');
+    lines.push('    <!-- GEN:Methods -->');
+    lines.push(buildMethods(api.methods, 'Methods', 'Method'));
+    lines.push('    <!-- /GEN -->');
+    lines.push('');
+    lines.push('    <!-- GEN:Setters -->');
+    lines.push(buildMethods(api.setters, 'Setters', 'Setter'));
+    lines.push('    <!-- /GEN -->');
+    lines.push('');
+    lines.push('    <!-- GEN:Getters -->');
+    lines.push(buildMethods(api.getters, 'Getters', 'Getter'));
+    lines.push('    <!-- /GEN -->');
+    lines.push('');
+    lines.push('    <!-- GEN:Callbacks -->');
+    lines.push(buildCallbacks(callbacks));
+    lines.push('    <!-- /GEN -->');
+    lines.push('</Article>');
+    return lines.join('\n') + '\n';
+}
+
 // ── Основной проход ───────────────────────────────────────────────────
 console.log('Генерация секций статей из TS-разметки\n');
 
@@ -505,13 +646,9 @@ for (const t of TARGETS) {
         continue;
     }
 
-    let xml = readFileSync(xmlPath, 'utf8');
-    xml = replaceBlock(xml, 'Options', buildOptions(api.options), t.id);
-    xml = replaceBlock(xml, 'Methods', buildMethods(api.methods, 'Methods', 'Method'), t.id);
-    xml = replaceBlock(xml, 'Setters', buildMethods(api.setters, 'Setters', 'Setter'), t.id);
-    xml = replaceBlock(xml, 'Getters', buildMethods(api.getters, 'Getters', 'Getter'), t.id);
-    xml = replaceExampleCalls(xml, buildExampleCalls(api, t.varName, t.id), t.id);
-
+    // XML статьи целиком генерируется из манифеста + файла примера: руками не правится.
+    const article = manifest.articles.find(a => a.id === t.id);
+    const xml = buildArticleXml(article, api, t, sources);
     writeFileSync(xmlPath, xml, 'utf8');
 
     const inh = (list) => list.filter(m => m.inheritedFrom).length;

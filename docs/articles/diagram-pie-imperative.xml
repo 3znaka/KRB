@@ -31,23 +31,25 @@ const NATION_COLORS = {
     'Эльфы': '#f1c40f'
 };
 
+// "Гномы: 1200" → { name, value, color }
+const parseNation = item => {
+    const [name, value] = item.split(':').map(s => s.trim());
+    return { name, value: Number(value), color: NATION_COLORS[name] };
+};
+
 const pieLayer = new KRB.GeoJSONLayer({
     url: 'https://cdn.mapengine.ru/KRB/data/polygon.geojson',
     style: { fillColor: 'rgba(255,255,255,0.15)', strokeColor: '#555', strokeWidth: 1 },
     tooltip: '<b>{fullName}</b><br>Население: {population}',
     diagramToOptions: (feature, props) => {
-        const data = (props.nation ?? [])
-            .map(item => {
-                const m = /^\s*(.+?)\s*:\s*([\d.]+)\s*$/.exec(item);
-                if (!m) return null;
-                return { name: m[1], value: Number(m[2]), color: NATION_COLORS[m[1]] };
-            })
-            .filter(seg => seg && seg.value > 0);
+        const data = (props.nation ?? []).map(parseNation).filter(seg => seg.value > 0);
         if (!data.length) return null;
         return {
             type: 'pie',
             data,
+            label: props.name,
             unitPx: PIE_UNIT_PX,
+            //valuePerPx: 22000,
             fitToPolygon: false,
             minScreenScale: 0.5,
             labelPosition: 'bottom',
@@ -56,6 +58,9 @@ const pieLayer = new KRB.GeoJSONLayer({
             showTotal: true,
             totalFont: '11px sans-serif',
             totalColor: '#222',
+            //totalBg: 'rgba(255,255,255,0.8)',
+            //totalBorder: '#999',
+            //totalFormat: (total) => total.toLocaleString('ru-RU') + ' чел.',
             stroke: '#333',
             width: 1,
             padding: 4,
@@ -104,30 +109,24 @@ pieLayer.addTo(map);
 
     <!-- GEN:Options -->
     <Options>
-        <Option name="type" type="string" default="'bar'"
+        <Option name="type" type="string" default="-" required="true"
                 description="Тип картодиаграммы. Для круговой — 'pie'." />
-        <Option name="fields" type="string[]" default="-" required="true"
-                description="Поля свойств объекта, каждое даёт один сегмент (формат &quot;Народ: число&quot; или &quot;поле&quot;)." />
-        <Option name="unitPx" type="number | 'auto'" default="1"
+        <Option name="data" type="DiagramData[]" default="-" required="true"
+                description="Сегменты диаграммы: по одному объекту на сектор." />
+        <Option name="unitPx" type="number" default="1"
                 description="Радиус круга в пикселях: r = sqrt(сумма величин) · unitPx." />
         <Option name="valuePerPx" type="number" default="-"
                 description="Альтернатива unitPx: сколько единиц величины укладывается в 1 пиксель." />
-        <Option name="maxHeightPx" type="number" default="200"
-                description="Высота самого большого элемента в пикселях при unitPx: 'auto'." />
-        <Option name="colorMap" type="Record&lt;string, ColorMapValue&gt;" default="-"
-                description="Соответствие сегмента и цвета: ключ &quot;поле.значение&quot; → цвет." />
-        <Option name="segmentSizes" type="number[]" default="-"
-                description="Размеры сегментов, заданные вручную." />
         <Option name="gap" type="number" default="-"
-                description="Промежуток между элементами диаграмм в пикселях." />
+                description="Промежуток между элементами диаграммы в пикселях." />
         <Option name="padding" type="number" default="4"
-                description="Внутренний отступ вокруг диаграмм в пикселях." />
+                description="Внутренний отступ вокруг диаграммы в пикселях." />
         <Option name="stroke" type="string" default="'#333'"
                 description="Цвет обводки секторов." />
         <Option name="width" type="number" default="1"
                 description="Толщина обводки секторов в пикселях." />
-        <Option name="labelField" type="string" default="-"
-                description="Поле свойств, из которого берётся подпись диаграммы." />
+        <Option name="label" type="string" default="''"
+                description="Подпись диаграммы. Выводится DOM-подписью рядом с диаграммой, не обрезается." />
         <Option name="labelPosition" type="'top' | 'bottom' | 'left' | 'right' | 'inside'" default="'bottom'"
                 description="Расположение подписи относительно диаграммы." />
         <Option name="labelFont" type="string" default="'11px sans-serif'"
@@ -136,6 +135,8 @@ pieLayer.addTo(map);
                 description="Цвет подписи." />
         <Option name="showTotal" type="boolean" default="false"
                 description="Показывать сумму величин рядом с диаграммой." />
+        <Option name="totalFormat" type="(total: number) =&gt; string" default="-"
+                description="Функция форматирования суммы, например с разделителями разрядов." />
         <Option name="totalFont" type="string" default="-"
                 description="Шрифт суммы в формате CSS." />
         <Option name="totalBg" type="string" default="-"
@@ -144,16 +145,14 @@ pieLayer.addTo(map);
                 description="Цвет текста суммы." />
         <Option name="totalBorder" type="string" default="-"
                 description="Цвет рамки подложки суммы." />
+        <Option name="coins" type="number[]" default="-"
+                description="Номиналы монет для способа разменной монеты." />
+        <Option name="segmentSizes" type="number[]" default="-"
+                description="Размеры сегментов, заданные вручную." />
         <Option name="fitToPolygon" type="boolean" default="true"
-                description="Скрывать диаграммы, не помещающиеся в видимую часть полигона." />
+                description="Скрывать диаграмму, если она не помещается в видимую часть полигона." />
         <Option name="minScreenScale" type="number" default="0.5"
-                description="Порог показа при fitToPolygon: доля видимой части полигона, которую может занять диаграмма." />
-        <Option name="minZoom" type="number" default="-"
-                description="Минимальный зум видимости диаграмм." />
-        <Option name="maxZoom" type="number" default="-"
-                description="Максимальный зум видимости диаграмм." />
-        <Option name="legend" type="LegendOptions" default="-"
-                description="Настройки легенды диаграмм." />
+                description="Порог показа при fitToPolygon: доля видимой части полигона, которую может" />
     </Options>
     <!-- /GEN -->
 
@@ -264,5 +263,21 @@ pieLayer.addTo(map);
         <Getter name="getDiagramUnitPx" returns="number | 'auto' | undefined"
                 description="Возвращает текущий масштаб диаграмм слоя в пикселях на единицу величины." />
     </Getters>
+    <!-- /GEN -->
+
+    <!-- GEN:Callbacks -->
+    <Callbacks>
+        <Callback name="diagramLegendToOptions" returns="DiagramLegendSpec | null | undefined"
+                description="Императивная легенда диаграмм без декларативного `diagram.legend`."
+                >
+            <Param name="ctx" type="DiagramLegendContext" description="Контекст: слой и данные объектов слоя." />
+        </Callback>
+        <Callback name="diagramToOptions" returns="DiagramSpawnOptions | null"
+                description="Императивный способ картодиаграмм: для каждого объекта возвращает параметры"
+                >
+            <Param name="feature" type="GeoJSONFeature" description="Объект GeoJSON." />
+            <Param name="props" type="Props" description="Свойства объекта." />
+        </Callback>
+    </Callbacks>
     <!-- /GEN -->
 </Article>

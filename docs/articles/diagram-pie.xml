@@ -44,8 +44,8 @@ const pieLayer = new KRB.GeoJSONLayer({
         showTotal: true,
         totalFont: '11px sans-serif',
         totalColor: '#222',
-        totalBg: 'rgba(255,255,255,0.8)',
-        totalBorder: '#999',
+        //totalBg: 'rgba(255,255,255,0.8)',
+        //totalBorder: '#999',
         //totalFormat: (total) => total.toLocaleString('ru-RU') + ' чел.',
         stroke: '#333',
         width: 1,
@@ -248,5 +248,9 @@ pieLayer.addTo(map);
         <Getter name="getDiagramUnitPx" returns="number | 'auto' | undefined"
                 description="Возвращает текущий масштаб диаграмм слоя в пикселях на единицу величины." />
     </Getters>
+    <!-- /GEN -->
+
+    <!-- GEN:Callbacks -->
+    <Callbacks />
     <!-- /GEN -->
 </Article>

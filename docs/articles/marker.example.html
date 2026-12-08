@@ -1,0 +1,99 @@
+<!-- html -->
+<style>#map{position:absolute;inset:0;overflow:hidden}</style>
+<div id="map"></div>
+<!-- script -->
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10 })
+});
+
+const marker = new KRB.Marker({
+    position: [37.6178, 55.7558],
+    //crs: 'EPSG:4326',
+    iconUrl: 'https://cdn.mapengine.ru/KRB/data/markers/marker.png',
+    size: [24, 24],
+    //anchor: [0.5, 1.0],
+    rotate: 0,
+    minZoom: 0,
+    maxZoom: 19,
+    altitudeMode: 'ground',
+    altitude: 0,
+    tooltip: '<b>Красная площадь</b><br>Москва',
+    //onHover: (hovered) => console.log('hover:', hovered),
+    //onClick: (event, marker) => console.log('click:', marker.getText()),
+    title: 'Москва',
+    titleAlign: 'center',
+    titleWrap: true,
+    titleStyle: { color: '#333', fontSize: '12px' },
+    //titleCaps: false,
+    titleMinZoom: 10,
+    titleMaxZoom: 18,
+    //titleOffset: [0, -12],
+    clusterable: true,
+    titleAllowOverflow: false,
+    titlePriority: 0,
+    iconPriority: 1,
+    properties: { id: 'moscow-center' },
+    userData: { category: 'landmark' },
+    //zoomInterpolate: { rotate: [[10, 0], [18, 90]] }
+});
+
+marker.addTo(map);
+<!-- calls -->
+//marker.remove();
+
+//marker.setZoomBounds(10, 18);
+//marker.setAltitude(100);
+//marker.setTooltip('<b>Другая подсказка</b>');
+//marker.setOnClick((event, m) => console.log('клик'));
+//marker.setOnHover((hovered) => console.log(hovered));
+//marker.setVisible(false);
+//marker.setTitle('Новая подпись');
+//marker.setTitleCaps(true);
+//marker.setProperties({ id: 'moscow-2', kind: 'city' });
+//marker.setZoomInterpolations({ rotate: [[10, 0], [18, 90]] });
+//marker.setUserData({ tag: 'capital' });
+//marker.setLonLat([37.63, 55.75]);
+//marker.setNodeHeight(50);
+//marker.setIconUrl('https://cdn.mapengine.ru/KRB/data/markers/domik.png');
+//marker.setIconSize([32, 32]);
+//marker.setAnchor([0.5, 0.5]);
+//marker.setRotation(45);
+//marker.setTitleStyle({ color: '#333', fontSize: '12px' });
+//marker.setTitleAlign('left');
+//marker.setTitleOffset([0, -12]);
+//marker.setIconPriority(2);
+//marker.setAltitudeMode('clampToGround');
+
+//console.log(marker.getZoomBounds());
+//console.log(marker.getAltitude());
+//console.log(marker.getTooltip());
+//console.log(marker.getText());
+//console.log(marker.getTitleCaps());
+//console.log(marker.getTextStyle());
+//console.log(marker.getTextZoomBounds());
+//console.log(marker.getTitleAlign());
+//console.log(marker.getTitleWrap());
+//console.log(marker.getTitleVerticalAlign());
+//console.log(marker.getAllowOverflow());
+//console.log(marker.getPriority());
+//console.log(marker.getTitleOffset());
+//console.log(marker.getScreenPosition());
+//console.log(marker.getLayer());
+//console.log(marker.getProperties());
+//console.log(marker.getPopupAnchor());
+//console.log(marker.getZoomInterpolations());
+//console.log(marker.getUserData());
+//console.log(marker.getLonLat());
+//console.log(marker.getPosition());
+//console.log(marker.getCRS());
+//console.log(marker.getCenter());
+//console.log(marker.getNodeHeight());
+//console.log(marker.getIconSize());
+//console.log(marker.getAnchor());
+//console.log(marker.getRotation());
+//console.log(marker.getTitleStyle());
+//console.log(marker.getIconPriority());
+//console.log(marker.getAltitudeMode());
+//console.log(marker.getClusterable());

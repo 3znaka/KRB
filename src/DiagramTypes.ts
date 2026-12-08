@@ -355,8 +355,7 @@ export const pieDiagram: DiagramTypeDefinition = {
     render(ctx, { data, width, height, unitPx, padding = 4,
                   strokeColor = '#333', strokeWidth = 1,
                   showTotal = false, totalFont = 'bold 12px sans-serif',
-                  totalFormat, totalBg = 'rgba(255,255,255,0.95)',
-                  totalColor = '#222', totalBorder = '#333' }) {
+                  totalFormat, totalBg, totalColor = '#222', totalBorder }) {
         const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
         if (total <= 0) return;
         const cx = width / 2, cy = height / 2;
@@ -378,15 +377,20 @@ export const pieDiagram: DiagramTypeDefinition = {
             start = end;
         }
 
-        // Сумма величин — плашка в центре круга (поверх секторов).
+        // Сумма величин в центре круга. По умолчанию — только текст; подложка
+        // и обводка рисуются лишь если заданы явно (totalBg / totalBorder).
         if (showTotal) {
             const text = totalFormat ? totalFormat(total) : String(total);
-            const m = measureText(text, totalFont);
-            const badgeR = Math.max(m.width / 2 + 6, 14) + 2;
-            ctx.beginPath();
-            ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
-            ctx.fillStyle = totalBg; ctx.fill();
-            ctx.strokeStyle = totalBorder; ctx.lineWidth = Math.max(1, strokeWidth); ctx.stroke();
+            if (totalBg || totalBorder) {
+                const m = measureText(text, totalFont);
+                const badgeR = Math.max(m.width / 2 + 6, 14) + 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
+                if (totalBg) { ctx.fillStyle = totalBg; ctx.fill(); }
+                if (totalBorder) {
+                    ctx.strokeStyle = totalBorder; ctx.lineWidth = Math.max(1, strokeWidth); ctx.stroke();
+                }
+            }
             ctx.font = totalFont;
             ctx.fillStyle = totalColor;
             ctx.textAlign = 'center';

@@ -97,6 +97,21 @@
         .inherited { color: #9aa0a6; font-size: 0.85em; font-style: italic; }
         .error-box { background: #ffebee; color: #c62828; padding: 18px; border-radius: 8px; border: 1px solid #ef9a9a; }
 
+        /* Текстовая статья (<Content>): авторская HTML-вёрстка. */
+        .text-content { max-width: 900px; line-height: 1.6; padding-bottom: 40px; }
+        .text-content h2 { color: var(--accent); border-bottom: 2px solid var(--border);
+                           padding-bottom: 8px; margin-top: 32px; font-size: 1.25em; }
+        .text-content h3 { color: var(--accent); margin-top: 24px; font-size: 1.08em; }
+        .text-content pre { background: #272822; color: #f8f8f2; padding: 14px 16px;
+                            border-radius: 6px; overflow-x: auto; font-size: 0.9em; line-height: 1.5; }
+        .text-content pre code { background: none; color: inherit; padding: 0; }
+        .text-content code { background: #f1f3f5; padding: 1px 5px; border-radius: 4px; }
+        .text-content table { width: auto; min-width: 60%; }
+        .text-content ul, .text-content ol { padding-left: 22px; }
+        .text-content li { margin: 4px 0; }
+        .text-content .note { border-left: 4px solid #ffc107; background: #fff8e1;
+                              padding: 10px 14px; border-radius: 4px; margin: 16px 0; }
+
         @media (max-width: 1000px) {
             .layout { grid-template-columns: 1fr; }
             nav { position: static; height: auto; }
@@ -176,9 +191,15 @@ function parseArticle(xmlText) {
         })),
     }));
 
+    // <Content> — произвольная HTML-вёрстка для текстовых статей (крайний случай).
+    // Берётся «сырым» текстом, а не textContent, чтобы сохранить разметку.
+    const contentEl = doc.querySelector('Article > Content');
+    const content = contentEl ? contentEl.innerHTML.trim() : '';
+
     return {
         title: text('Article > Title'),
         summary: text('Article > Summary'),
+        content,
         html: text('Example > Html'),
         // Код примера = Script + сгенерированные вызовы из @example.
         // Вызовы лежат в отдельном теге ExampleCalls, чтобы служебные маркеры
@@ -316,6 +337,18 @@ function renderArticle(article) {
         }).join('');
         return `<table><thead><tr>${head.join('')}</tr></thead><tbody>${rows}</tbody></table>`;
     };
+
+    // Текстовая статья: есть <Content>, нет примера. Песочница и таблицы
+    // не рисуются — иначе читатель увидит «Нет опций» / пустой iframe.
+    const isTextArticle = article.content && !article.script;
+    if (isTextArticle) {
+        document.getElementById('main').innerHTML = `
+            <h1>${esc(article.title)}</h1>
+            <p class="task">${esc(article.summary)}</p>
+            <div class="text-content">${article.content}</div>
+        `;
+        return;
+    }
 
     document.getElementById('main').innerHTML = `
         <h1>${esc(article.title)}</h1>

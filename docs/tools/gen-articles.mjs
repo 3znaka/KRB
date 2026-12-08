@@ -67,7 +67,13 @@ function buildTargetFromManifest(article) {
     };
 }
 
-const TARGETS = manifest.articles.map(buildTargetFromManifest);
+// Текстовые статьи (article.text) собираются из HTML-файла, а не из JSDoc src/.
+// Это крайний случай: у них нет ни примера, ни таблиц, ни разметки API.
+const TEXT_ARTICLES = manifest.articles.filter(a => a.text);
+
+const TARGETS = manifest.articles
+    .filter(a => !a.text)
+    .map(buildTargetFromManifest);
 
 const errors = [];
 
@@ -636,6 +642,42 @@ function replaceBlock(xml, name, content, articleId) {
 }
 
 const sources = readSources();
+
+/**
+ * Текстовая статья: XML из Title, Summary и произвольной HTML-вёрстки.
+ * Ни `<Example>`, ни таблиц: ридер отрисует только Content.
+ */
+function buildTextArticleXml(article) {
+    const htmlPath = join(docsDir, article.text);
+    if (!existsSync(htmlPath)) {
+        errors.push(`${article.id}: файл текста не найден: ${article.text}`);
+        return null;
+    }
+    const body = readFileSync(htmlPath, 'utf8')
+        .replace(/\r\n/g, '\n')
+        .replace(/<!DOCTYPE[^>]*>/i, '')
+        .trim();
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        `<Article id="${article.id}">`,
+        `    <Title>${esc(article.title)}</Title>`,
+        `    <Summary>${esc(article.summary ?? '')}</Summary>`,
+        '',
+        '    <Content><![CDATA[',
+        body,
+        '    ]]></Content>',
+        '</Article>',
+    ].join('\n') + '\n';
+}
+
+for (const article of TEXT_ARTICLES) {
+    const xmlPath = join(docsDir, 'articles', `${article.id}.xml`);
+    const xml = buildTextArticleXml(article);
+    if (!xml) continue;
+    writeFileSync(xmlPath, xml, 'utf8');
+    console.log(`${article.id}: текстовая статья -> articles/${article.id}.xml`);
+}
 
 for (const t of TARGETS) {
     const api = buildTarget(sources, t);

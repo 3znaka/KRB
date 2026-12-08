@@ -128,6 +128,7 @@ function sourceOf(file) {
 }
 
 function exampleScript(article) {
+    if (!article.example) return null;
     const path = join(docsDir, article.example);
     if (!existsSync(path)) return null;
     const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
@@ -177,6 +178,15 @@ for (const meta of articlesList) {
         continue;
     }
     const xml = readFileSync(path, 'utf8');
+    // Текстовая статья (article.text): вёрстка без разметки API. Проверяем только,
+    // что <Content> на месте и не пуст, — остальные секции к ней неприменимы.
+    const metaArticle = manifest.articles.find(a => a.id === meta.id);
+    if (metaArticle?.text) {
+        if (!/<Content>[\s\S]*\S[\s\S]*<\/Content>/.test(xml)) {
+            errors.push(`[${meta.id}] текстовая статья: пустой <Content>`);
+        }
+        continue;
+    }
     const parsed = parseArticleXml(xml);
     const tag = `[${meta.id}]`;
 

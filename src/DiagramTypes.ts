@@ -340,6 +340,30 @@ export const barDiagram: DiagramTypeDefinition = {
 
 // ── Круговая (секторная) ──────────────────────────────────────
 
+/**
+ * Цвет сегмента по умолчанию: фиксирован по имени сегмента. Один и тот же
+ * сегмент («Люди») имеет один цвет во всех диаграммах и в легенде, независимо
+ * от порядка и от того, в каких объектах он встречается.
+ */
+export function segmentColorByName(name: string): string {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return DEFAULT_PALETTE[h % DEFAULT_PALETTE.length];
+}
+
+/**
+ * Единый порядок секторов пая: по убыванию величины, при равенстве — по имени.
+ * Используется и рендером, и легендой, чтобы порядок совпадал везде.
+ * Возвращает копию: исходный массив не меняется.
+ */
+export function pieSortedSegments<T extends { value: number; label?: string; name?: string }>(data: T[]): T[] {
+    return data.slice().sort((a, b) => {
+        const d = Math.max(0, b.value) - Math.max(0, a.value);
+        if (d !== 0) return d;
+        return String(a.label ?? a.name ?? '').localeCompare(String(b.label ?? b.name ?? ''), 'ru');
+    });
+}
+
 export const pieDiagram: DiagramTypeDefinition = {
     name: 'pie',
     scaleKind: 'area',
@@ -360,16 +384,21 @@ export const pieDiagram: DiagramTypeDefinition = {
         if (total <= 0) return;
         const cx = width / 2, cy = height / 2;
         const radius = Math.sqrt(total) * unitPx;
-        let start = -Math.PI / 2;
-        for (let i = 0; i < data.length; i++) {
-            const d = data[i];
+        // Сектора по убыванию величины; первый сектор начинается с «трёх часов»
+        // (угол 0 в canvas), идёт по часовой стрелке.
+        // Цвет по имени сегмента (как в легенде), если не задан явно.
+        const colored = data.map(d => ({ ...d, color: d.color ?? segmentColorByName(String(d.label ?? '')) }));
+        const sorted = pieSortedSegments(colored);
+        let start = 0;
+        for (let i = 0; i < sorted.length; i++) {
+            const d = sorted[i];
             const angle = (Math.max(0, d.value) / total) * Math.PI * 2;
             const end = start + angle;
             ctx.beginPath();
             ctx.moveTo(cx, cy);
             ctx.arc(cx, cy, radius, start, end);
             ctx.closePath();
-            ctx.fillStyle = d.color ?? DEFAULT_PALETTE[i % DEFAULT_PALETTE.length];
+            ctx.fillStyle = d.color;
             ctx.fill();
             if (strokeWidth > 0) {
                 ctx.strokeStyle = strokeColor; ctx.lineWidth = strokeWidth; ctx.stroke();

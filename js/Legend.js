@@ -2,7 +2,7 @@
 // GeoJSON-адаптер легенды. Ядро (MapLegend, шаблоны, классы, градиент) — в LegendCore.ts;
 // здесь только построители, которые читают конфиг GeoJSONLayer (diagram, choropleth, …).
 // Публичное ядро реэкспортируется, чтобы существующие импорты не менялись.
-import { getDiagramType, resolveDiagramUnitPx, } from './DiagramTypes.js';
+import { getDiagramType, resolveDiagramUnitPx, segmentColorByName, } from './DiagramTypes.js';
 import { MapLegend, renderDiagramCanvas, buildClassLegend, } from './LegendCore.js';
 import { expandDiagramFields } from './GeojsonUtils.js';
 export * from './LegendCore.js';
@@ -76,17 +76,26 @@ export function buildDiagramLegend(layer, geojson, cfg, opts) {
     // Список полей легенды — сегменты, а не сырые имена полей: для массива
     // 'Имя: число' (nation) это строки 'Гномы', 'Люди' … Цвет берётся тем же правилом,
     // что и в диаграмме (см. expandDiagramFields).
+    // Сегменты слоя: цвет (colorMap или по имени) и суммарная величина по всем объектам.
+    // Порядок легенды — по убыванию суммарной величины, при равенстве — по имени,
+    // то есть тем же правилом, что сектора пая (см. pieSortedSegments).
     const segmentColors = new Map();
+    const segmentTotals = new Map();
     for (const f of features) {
         for (const s of expandDiagramFields(cfg.fields ?? [], f.properties ?? {}, cfg.colorMap)) {
             if (!segmentColors.has(s.label))
                 segmentColors.set(s.label, s.color);
+            segmentTotals.set(s.label, (segmentTotals.get(s.label) ?? 0) + Math.max(0, s.value));
         }
     }
-    const fields = [...segmentColors.entries()].map(([label, color]) => ({
+    const ordered = [...segmentColors.keys()].sort((a, b) => {
+        const d = (segmentTotals.get(b) ?? 0) - (segmentTotals.get(a) ?? 0);
+        return d !== 0 ? d : a.localeCompare(b, 'ru');
+    });
+    const fields = ordered.map(label => ({
         key: label,
         label,
-        color: fallbackColor(color),
+        color: segmentColors.get(label) ?? segmentColorByName(label),
     }));
     const typeName = cfg.type ?? 'bar';
     const legend = new MapLegend({
@@ -206,16 +215,59 @@ export function buildChoroplethLegend(layer, _geojson, cfg, opts) {
 // ─────────────────────────────────────────────────────────────────
 // buildDiagram3DLegend
 // ─────────────────────────────────────────────────────────────────
+/** Целевой размер примера легенды 3D-диаграммы (большая сторона, CSS px). */
+const EXAMPLE_PX = 64;
+/**
+ * Подбирает unitPx так, чтобы большая сторона канваса примера была ≈ targetPx.
+ * Размер канваса задаёт computeSize, зависящий от unitPx; два прохода дают
+ * точность, достаточную для примера (padding не масштабируется, поэтому
+ * одного линейного шага мало).
+ */
+function exampleUnitPx(typeName, data, targetPx) {
+    const def = getDiagramType(typeName);
+    const sizeAt = (u) => {
+        const s = def.computeSize({ data, width: 0, height: 0, dpr: 1, unitPx: u });
+        return Math.max(s.width, s.height);
+    };
+    const base = sizeAt(1);
+    if (!(base > 0))
+        return 1;
+    // Первый шаг: линейная оценка; второй: поправка на padding (фиксированную часть).
+    let u = (targetPx) / base;
+    const got = sizeAt(u);
+    if (got > 0)
+        u = u * (targetPx / got);
+    return u;
+}
 const _3D_TO_2D = {
     bar3d: 'bar',
     vienna3d: 'vienna',
     viennacubes: 'vienna',
+    pie3d: 'pie',
+    circle3d: 'circle',
+    cube3d: 'cube',
 };
-export function buildDiagram3DLegend(layer, _geojson, cfg, opts) {
-    const fields = (cfg.fields ?? []).map((key) => ({
-        key,
-        label: key,
-        color: fallbackColor(cfg.colorMap?.[key]),
+export function buildDiagram3DLegend(layer, geojson, cfg, opts) {
+    // Сегменты слоя, а не сырые имена полей: для "Народ: число" — 'Люди', 'Гномы', …
+    // Цвет — тот же, что у диаграммы (colorMap или по имени); порядок — по убыванию
+    // суммарной величины по слою, как у 2D-легенды пая.
+    const segmentColors = new Map();
+    const segmentTotals = new Map();
+    for (const f of featuresOf(geojson).filter(f => !layer.featureFilter || layer.featureFilter(f))) {
+        for (const s of expandDiagramFields(cfg.fields ?? [], f.properties ?? {}, cfg.colorMap)) {
+            if (!segmentColors.has(s.label))
+                segmentColors.set(s.label, s.color);
+            segmentTotals.set(s.label, (segmentTotals.get(s.label) ?? 0) + Math.max(0, s.value));
+        }
+    }
+    const ordered = [...segmentColors.keys()].sort((a, b) => {
+        const d = (segmentTotals.get(b) ?? 0) - (segmentTotals.get(a) ?? 0);
+        return d !== 0 ? d : a.localeCompare(b, 'ru');
+    });
+    const fields = ordered.map(label => ({
+        key: label,
+        label,
+        color: segmentColors.get(label) ?? segmentColorByName(label),
     }));
     const diagType = cfg.type ?? 'bar3d';
     const legend = new MapLegend({
@@ -227,16 +279,37 @@ export function buildDiagram3DLegend(layer, _geojson, cfg, opts) {
         fields,
     });
     legend.unitValue = cfg.unitValue;
+    // Пример — реальный объект слоя, выбранный тем же правилом, что и для 2D
+    // (pickAverageFeature / ручной выбор через opts.example). Не синтетические равные сегменты.
     const twoD = _3D_TO_2D[String(diagType).toLowerCase()];
     if (twoD && opts.showExample !== false && fields.length) {
-        const syntheticData = fields.map(f => ({
-            label: f.label, value: 1, color: f.color,
-        }));
-        legend.example = renderDiagramCanvas(twoD, syntheticData, {
-            unitPx: 6,
-            strokeColor: cfg.stroke ?? cfg.strokeColor,
-            strokeWidth: cfg.widthM ?? cfg.strokeWidthM ?? 1,
-        }, opts.dpr ?? 1);
+        const pick = opts.example ?? 'auto';
+        const features = featuresOf(geojson).filter(f => !layer.featureFilter || layer.featureFilter(f));
+        let exampleFeature = null;
+        if (pick === 'auto')
+            exampleFeature = pickAverageFeature(features, cfg.fields ?? []);
+        else if (typeof pick === 'number')
+            exampleFeature = features[pick] ?? null;
+        else if (typeof pick === 'function')
+            exampleFeature = pick(features);
+        else if (pick && typeof pick === 'object') {
+            exampleFeature = features.find(f => Object.entries(pick).every(([k, v]) => f.properties?.[k] === v)) ?? null;
+        }
+        if (exampleFeature) {
+            // Реальные значения сегментов выбранного объекта, цвет — как у слоя.
+            const data = expandDiagramFields(cfg.fields ?? [], exampleFeature.properties ?? {}, cfg.colorMap).map(s => ({ label: s.label, value: Math.max(0, s.value), color: s.color ?? segmentColorByName(s.label) }));
+            if (data.length) {
+                // Пример — пай ограниченного размера, а не в масштабе карты: масштаб
+                // подбирается так, чтобы большая сторона канваса была EXAMPLE_PX.
+                // Иначе unitPx от реальных величин (сотни тысяч) даёт канвас в тысячи px.
+                const pxScale = exampleUnitPx(twoD, data, EXAMPLE_PX);
+                legend.example = renderDiagramCanvas(twoD, data, {
+                    unitPx: pxScale,
+                    strokeColor: cfg.stroke ?? cfg.strokeColor,
+                    strokeWidth: cfg.widthM ?? cfg.strokeWidthM ?? 1,
+                }, opts.dpr ?? 1);
+            }
+        }
     }
     legend.classes = fields.map((f, i) => ({
         key: f.key, label: f.label, color: f.color, index: i,

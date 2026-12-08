@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Diagram — 3D круговые диаграммы (pie3d)</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; }
+    #legend { position: absolute; top: 12px; right: 12px; z-index: 9999; background: #fff; padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.25); font: 12px sans-serif; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legend"></div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+await KRB.addCrs(['ADPKP:0072']);
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'ADPKP:0072',
+    graticule: { crs: 'EPSG:4326', step: 15, color: '#888', width: 1 },
+    view: new KRB.View({
+        centerLonLat: [30, 25],
+        zoom: 3, minZoom: 0, maxZoom: 12,
+    }),
+});
+
+// Данные — полигоны с полем nation ("Народ: число"), те же, что в статье про пай.
+new KRB.GeoJSONLayer({
+    url: 'https://cdn.mapengine.ru/KRB/data/polygon.geojson',
+    crs: 'EPSG:4326',
+    tooltipOnHover: true,
+    tooltip: '<b>{fullName}</b><br>Население: {population}',
+    diagram: {
+        type: 'pie',
+        fields: ['nation'],
+        colorMap: {
+            'nation.Гномы': '#8e44ad',
+            'nation.Гнявы': '#16a085',
+            'nation.Джедаи': '#2980b9',
+            'nation.Дрылы': '#d35400',
+            'nation.Люди': '#27ae60',
+            'nation.Хоббиты': '#c0392b',
+            'nation.Эльфы': '#f1c40f',
+        },
+        unitPx: 1,
+        minZoom: 2,
+        strokeColor: '#ffffff',
+        legend: { title: 'Состав населения', target: 'legend' },
+    },
+}).addTo(map);
+
+</script>
+</body>
+</html>

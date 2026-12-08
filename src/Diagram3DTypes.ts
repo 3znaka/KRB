@@ -1,6 +1,7 @@
 // Diagram3DTypes.ts
 import { THREE } from './js_TP/tpb.js';
 import type { PrimitiveType } from './Marker3D.js';
+import { pieSortedSegments, segmentColorByName } from './DiagramTypes.js';
 
 const PALETTE_3D = [
     '#3498db', '#e74c3c', '#2ecc71', '#f39c12',
@@ -137,20 +138,30 @@ export const pie3D: Diagram3DTypeDefinition = {
     
     const radius = Math.sqrt(total) * unitM;
     const depth = radius * 0.5;
-    let startAngle = 0;
+    // Сектора по убыванию величины; первый начинается с «трёх часов» (startAngle = 0),
+    // идёт против часовой стрелки в системе CylinderGeometry, как и раньше.
+    // Цвет по имени сегмента — тот же, что у 2D-пая и в легенде.
+    const colored = data.map(d => ({ ...d, color: d.color ?? segmentColorByName(String(d.label ?? '')) }));
+    const sorted = pieSortedSegments(colored);
+    // CylinderGeometry отсчитывает theta от +Z: при thetaStart = 0 первый сектор
+    // у зрителя («низ»). Для «трёх часов» (+X) нужен thetaStart = π/2 — проверено
+    // по вершинам геометрии. Поворот группы не используем: он сбивает anchorPoint.
+    // Обход по часовой стрелке на экране: сектор занимает [startAngle − angle, startAngle].
+    // Так первый сектор начинается в три часа и идёт по часовой (см. скриншот).
+    let startAngle = Math.PI / 2;
     
-    for (let i = 0; i < data.length; i++) {
-        const d = data[i];
+    for (let i = 0; i < sorted.length; i++) {
+        const d = sorted[i];
         const angle = (Math.max(0, d.value) / total) * Math.PI * 2;
         if (angle <= 0) continue;
         
         const geom = new THREE.CylinderGeometry(
-            radius, radius, depth, 32, 1, false, startAngle, angle
+            radius, radius, depth, 32, 1, false, startAngle - angle, angle
         );
         geom.translate(0, depth / 2, 0);
         
         const mat = new THREE.MeshStandardMaterial({ 
-            color: d.color ?? PALETTE_3D[i % PALETTE_3D.length],  // ← ИСПРАВЛЕНО
+            color: d.color,
             roughness: 0.5,
             transparent: true,
             opacity: 1,
@@ -176,7 +187,7 @@ export const pie3D: Diagram3DTypeDefinition = {
         }
         
         group.add(mesh);
-        startAngle += angle;
+        startAngle -= angle;
     }
     return group;
 }

@@ -137,14 +137,14 @@ function collectTransferables(obj, list) {
 // ════════════════════════════════════════════════════════════════════════
 
 /**
- * Текст подписи: name:en (как coalesce(name:en, name) в MapLibre-стилях), иначе name.
- * Пустые строки пропускаются.
+ * Текст подписи: оригинальное name (приоритет), name:en — только как запасной вариант,
+ * если оригинального name нет. Пустые строки пропускаются.
  */
 function labelText(props) {
-    const en = props['name:en'];
-    if (en !== undefined && en !== null && String(en) !== '') return String(en);
     const name = props.name;
-    if (name !== undefined && name !== null) return String(name);
+    if (name !== undefined && name !== null && String(name) !== '') return String(name);
+    const en = props['name:en'];
+    if (en !== undefined && en !== null) return String(en);
     return '';
 }
 

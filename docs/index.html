@@ -192,9 +192,9 @@ function parseArticle(xmlText) {
     }));
 
     // <Content> — произвольная HTML-вёрстка для текстовых статей (крайний случай).
-    // Берётся «сырым» текстом, а не textContent, чтобы сохранить разметку.
-    const contentEl = doc.querySelector('Article > Content');
-    const content = contentEl ? contentEl.innerHTML.trim() : '';
+    // textContent, а не innerHTML: вёрстка лежит в CDATA, и textContent возвращает
+    // её ровно как написано в файле, без ре-сериализации XML-узлов.
+    const content = doc.querySelector('Article > Content')?.textContent?.trim() ?? '';
 
     return {
         title: text('Article > Title'),

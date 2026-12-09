@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Article id="formula-projection">
+    <Title>Своя формульная проекция</Title>
+    <Summary>Спецификация JS-файла формульной проекции, чтобы подключить собственную систему координат.</Summary>
+
+    <Content><![CDATA[
+<h2>Назначение</h2>
+<p>Формульная проекция — это проекция, заданная математическими формулами прямого и обратного преобразования. Она позволяет подключить к карте систему координат, которой нет в каталоге EPSG: собственное произведение, редкий картографический строй, локальную систему.</p>
+<p>Проекция оформляется как JS-файл с единственным обязательным экспортом — объектом спецификации (<code>export default</code>).</p>
+
+<h2>Структура файла</h2>
+<pre><code>export default {
+    code: 'MY:PROJ',
+
+    formula: [
+        (lat, lon) =&gt; x,
+        (lat, lon) =&gt; y,
+        (x, y)     =&gt; lat,
+        (x, y)     =&gt; lon,
+    ],
+
+    lobes: null,
+
+    options: {
+        semiMajor: 6378137,
+        halfExtentX: 20037508.34,
+        halfExtentY: 20037508.34,
+        maxAbsCoord: 30000000,
+        wrapsLongitude: true,
+    },
+};</code></pre>
+
+<h2>Поля спецификации</h2>
+<table>
+    <thead><tr><th>Поле</th><th>Обязательно</th><th>Смысл</th></tr></thead>
+    <tbody>
+        <tr><td><code>code</code></td><td>нет</td><td>Код системы координат. Без него генерируется <code>FORMULA:&lt;n&gt;</code>.</td></tr>
+        <tr><td><code>formula</code></td><td><b>да</b></td><td>Массив ровно из 4 функций в строгом порядке (см. ниже).</td></tr>
+        <tr><td><code>lobes</code></td><td>нет</td><td>Доли для проекций с разрывами. Обычно <code>null</code>.</td></tr>
+        <tr><td><code>options</code></td><td>нет</td><td>Параметры домена и эллипсоида (см. таблицу ниже).</td></tr>
+    </tbody>
+</table>
+
+<h3>Порядок функций в formula</h3>
+<p>Порядок фиксирован и не может быть изменён:</p>
+<ol>
+    <li><code>(lat, lon) =&gt; x</code> — прямая проекция, координата X;</li>
+    <li><code>(lat, lon) =&gt; y</code> — прямая проекция, координата Y;</li>
+    <li><code>(x, y) =&gt; lat</code> — обратная проекция, широта;</li>
+    <li><code>(x, y) =&gt; lon</code> — обратная проекция, долгота.</li>
+</ol>
+<p>Углы — <b>в градусах</b>, координаты x/y — в метрах (или в ваших единицах, если задали их через <code>semiMajor</code>).</p>
+
+<h3>Опции домена</h3>
+<table>
+    <thead><tr><th>Поле</th><th>По умолчанию</th><th>Смысл</th></tr></thead>
+    <tbody>
+        <tr><td><code>semiMajor</code></td><td>6378137</td><td>Радиус сферы-основы в метрах. Проекция считается на сфере этого радиуса.</td></tr>
+        <tr><td><code>ellipsoid</code></td><td>WGS-84</td><td>Полный эллипсоид вместо сферы; приоритетнее <code>semiMajor</code>.</td></tr>
+        <tr><td><code>halfExtentX</code></td><td>вычисляется</td><td>Полуширина домена: максимальный |X| проекции.</td></tr>
+        <tr><td><code>halfExtentY</code></td><td>вычисляется</td><td>Полувысота домена: максимальный |Y| проекции.</td></tr>
+        <tr><td><code>maxAbsCoord</code></td><td>2.5e7</td><td>Порог «мусорных» координат: всё, что за ним, считается невалидным.</td></tr>
+        <tr><td><code>maxLatDeg</code></td><td>—</td><td>Предельная широта; по умолчанию ограничения нет.</td></tr>
+        <tr><td><code>wrapsLongitude</code></td><td><code>false</code></td><td>Долгота замкнута: −180° и 180° — одна и та же линия.</td></tr>
+        <tr><td><code>isGeographic</code></td><td><code>false</code></td><td>Проекция географическая (координаты — градусы).</td></tr>
+    </tbody>
+</table>
+<div class="note">Если <code>halfExtentX</code> / <code>halfExtentY</code> не заданы, библиотека вычисляет их, проецируя сетку точек. Для проекций с бесконечностями на границах это может дать неверный домен — задавайте явно.</div>
+
+<h2>Пример: собственная проекция «линейная»</h2>
+<p>Простейший случай — равнопромежуточная по меридиану проекция: X = R·λ, Y = R·φ. Обратная формула точная, без итераций.</p>
+<pre><code>const D2R = Math.PI / 180;
+const R2D = 180 / Math.PI;
+const R = 6378137;
+
+export default {
+    code: 'MY:PLATE',
+    formula: [
+        (lat, lon) =&gt; R * lon * D2R,
+        (lat, lon) =&gt; R * lat * D2R,
+        (x, y)     =&gt; (y / R) * R2D,
+        (x, y)     =&gt; (x / R) * R2D,
+    ],
+    lobes: null,
+    options: {
+        semiMajor: R,
+        halfExtentX: Math.PI * R,
+        halfExtentY: (Math.PI / 2) * R,
+        maxAbsCoord: Math.PI * R * 1.5,
+        wrapsLongitude: true,
+    },
+};</code></pre>
+
+<h2>Как подключить файл к карте</h2>
+<p>Файл загружается одним из способов, после чего код доступен как обычный код системы координат.</p>
+<h3>С сервера по URL</h3>
+<pre><code>await KRB.crs.addUrl('https://example.org/crs/MY_PLATE.js', 'MY:PLATE');
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'MY:PLATE',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 3 })
+});</code></pre>
+<h3>Из файла, выбранного пользователем</h3>
+<pre><code>const file = document.getElementById('crs-file').files[0];
+await KRB.crs.addFile(file, 'MY:PLATE');</code></pre>
+<h3>Если файл лежит в каталоге <code>customCRS/</code></h3>
+<p>Имя файла даёт код: <code>MY_PLATE.js</code> → <code>MY:PLATE</code>.</p>
+<pre><code>await KRB.crs.add('MY:PLATE');</code></pre>
+
+<h2>Проверка перед публикацией</h2>
+<p>Убедитесь, что проекция прямая и обратная согласованы — для любой точки набор широты и долготы должен вернуться тем же:</p>
+<pre><code>const proj = KRB.crs.get('MY:PLATE');
+const xy = proj.fromLonLat([37.6178, 55.7558]);
+console.log(proj.toLonLat(xy));   // [37.6178, 55.7558]</code></pre>
+<div class="note">Расхождение в обратном преобразовании — самая частая причина «поехавшей» карты: объекты рисуются, но не там, где ожидается.</div>
+
+<h2>Чего не нужно делать</h2>
+<ul>
+    <li>Не импортировать внутренние модули библиотеки — файл должен быть самодостаточным.</li>
+    <li>Не задавать домен «на глаз» — от него зависит клампинг камеры и проверка координат.</li>
+    <li>Не возвращать <code>NaN</code> на допустимых точках: такие точки будут отброшены при отрисовке.</li>
+</ul>
+    ]]></Content>
+</Article>

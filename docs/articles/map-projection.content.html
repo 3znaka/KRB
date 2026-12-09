@@ -1,0 +1,74 @@
+<h2>Задать проекцию в конструкторе</h2>
+<p>Проекция карты задаётся опцией <code>crs</code> — кодом системы координат. По умолчанию используется <code>EPSG:3857</code>. Все координаты, которые вы передаёте объектам и получаете обратно, будут в этой системе.</p>
+<pre><code>const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:3857',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10 })
+});</code></pre>
+
+<p>Есть три системы координат, доступные сразу, без загрузки:</p>
+<table>
+    <thead><tr><th>Код</th><th>Что это</th></tr></thead>
+    <tbody>
+        <tr><td><code>EPSG:4326</code></td><td>Географическая, градусы (WGS-84)</td></tr>
+        <tr><td><code>EPSG:3857</code></td><td>Меркатор на сфере, метры — используется по умолчанию</td></tr>
+        <tr><td><code>EPSG:3395</code></td><td>Мировая проекция Меркатора, метры</td></tr>
+    </tbody>
+</table>
+
+<h2>Проверить, что карта вернула координаты в нужной системе</h2>
+<p>После создания карты убедитесь, что проекция встала та, которую вы указали:</p>
+<pre><code>console.log(map.getCrs());          // 'EPSG:3857'</code></pre>
+<p>Спроецируйте контрольную точку и сравните с ожидаемым значением — так видно, что карта считает именно в вашей системе:</p>
+<pre><code>const point = KRB.crs.get('EPSG:3857');
+console.log(point.fromLonLat([37.6178, 55.7558]));   // [4187594.34, 7509955.14]
+console.log(point.toLonLat([4187594.34, 7509955.14])); // [37.6178, 55.7558]</code></pre>
+
+<h2>Подключить систему координат по коду EPSG</h2>
+<p>Системы координат, которых нет в списке выше, нужно загрузить <b>до</b> создания карты. Метод <code>KRB.crs.add</code> принимает код или массив кодов:</p>
+<pre><code>await KRB.crs.add('EPSG:32637');                 // одна система
+await KRB.crs.add(['EPSG:32637', 'ESRI:54052']); // несколько сразу</code></pre>
+<p>После загрузки код можно передать в <code>crs</code> карты и в <code>crs</code> объектов.</p>
+<div class="note">Именно этот шаг забывают чаще всего. Карта с незагруженным кодом не создастся — <code>KRB.crs.add</code> нужно вызвать раньше конструктора.</div>
+
+<h2>Сменить проекцию у уже созданной карты</h2>
+<p><code>map.setCrs(code)</code> перестраивает карту в другой системе. Видимые объекты пересчитываются автоматически, камера сохраняет положение.</p>
+<pre><code>await KRB.crs.add('EPSG:32637');
+map.setCrs('EPSG:32637');
+console.log(map.getCrs());   // 'EPSG:32637'</code></pre>
+<p>Второй параметр — настройки переключения: <code>preserveZoom</code> (сохранять зум, по умолчанию <code>true</code>) и <code>silent</code> (не отправлять событие <code>crs-changed</code>).</p>
+
+<h2>Подключить систему координат из файла</h2>
+<p>Если у вас есть файл с определением системы координат, его можно загрузить как есть — из выбора файла, с сервера или из строки.</p>
+<h3>Из файла на диске</h3>
+<pre><code>const file = document.getElementById('crs-file').files[0];
+await KRB.crs.addFile(file);         // имя файла даёт код: ESRI_54052.js → 'ESRI:54052'</code></pre>
+<h3>С сервера по URL</h3>
+<pre><code>await KRB.crs.addUrl('https://example.org/crs/MY_PROJ.js', 'MY:001');
+await KRB.crs.addUrl('https://example.org/crs/4326.prj');   // .prj / .wkt — определение проекции</code></pre>
+<h3>Строкой определения (PROJ или WKT)</h3>
+<pre><code>await KRB.crs.addDef('MY:ROBIN', '+proj=robin +datum=WGS84 +units=m +no_defs');
+await KRB.crs.add('+proj=robin +datum=WGS84 +units=m');   // код сгенерируется автоматически</code></pre>
+
+<p>Поддерживаемые форматы файла:</p>
+<table>
+    <thead><tr><th>Расширение</th><th>Что внутри</th></tr></thead>
+    <tbody>
+        <tr><td><code>.js</code></td><td>JS-модуль с формульной проекцией — см. статью «Своя формульная проекция»</td></tr>
+        <tr><td><code>.json</code></td><td>Спек <code>{ code, def }</code> или <code>{ code, formula, options }</code></td></tr>
+        <tr><td><code>.prj</code>, <code>.wkt</code></td><td>Определение проекции строкой WKT</td></tr>
+    </tbody>
+</table>
+
+<h2>Итог: минимальный сценарий</h2>
+<pre><code>await KRB.crs.add('EPSG:32637');
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:32637',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 10 })
+});
+
+console.log(map.getCrs());   // 'EPSG:32637'</code></pre>

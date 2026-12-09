@@ -104,9 +104,28 @@
         "getters": { "from": "geojson", "scope": "layer" },
         "callbacks": { "from": "layerCallbacks", "only": ["diagramToOptions", "diagramLegendToOptions"] }
       }
+    },
+    {
+      "id": "map-projection",
+      "title": "Проекция карты",
+      "summary": "Как задать проекцию в конструкторе, сменить её и подключить систему координат по коду EPSG или из файла.",
+      "category": "basics",
+      "task": "Задать проекцию карты и убедиться, что координаты возвращаются в ней",
+      "order": 1,
+      "text": "articles/map-projection.content.html"
+    },
+    {
+      "id": "formula-projection",
+      "title": "Своя формульная проекция",
+      "summary": "Спецификация JS-файла формульной проекции, чтобы подключить собственную систему координат.",
+      "category": "basics",
+      "task": "Написать и подключить собственную проекцию по формулам",
+      "order": 2,
+      "text": "articles/formula-projection.content.html"
     }
   ],
   "categories": [
+    { "id": "basics", "title": "Карта и система координат" },
     { "id": "objects", "title": "Одиночные пространственные объекты" },
     { "id": "diagrams", "title": "Картодиаграммы" },
     { "id": "rasters", "title": "Пространственные слои" }

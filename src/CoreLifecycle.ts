@@ -111,8 +111,12 @@ export const CoreLifecycleMixin: CoreLifecycleMethods & ThisType<KrbMap> = {
         }
         const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
         const fit = Math.min(1, maxSize / Math.max(1, w * dpr0), maxSize / Math.max(1, h * dpr0));
-        r.setPixelRatio(Math.max(0.5, dpr0 * fit));
-        r.setSize(w, h, false);
+        const pr = Math.max(0.5, dpr0 * fit);
+        // setPixelRatio пересоздаёт буфер WebGL — вызываем только при реальном изменении.
+        if (r.getPixelRatio() !== pr) r.setPixelRatio(pr);
+        // updateStyle=true: three пишет CSS-размер канваса (style.width/height) в CSS-пикселях.
+        // С false канвас оставался с размерами из инициализации, а буфер растягивался.
+        r.setSize(w, h, true);
     },
 
     _bindContextRecovery() {

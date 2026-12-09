@@ -254,6 +254,7 @@ export class KrbMap {
         if (!el)
             throw new Error('Target element not found');
         this.targetElement = el;
+        el.classList.add('krb-map');
         this.debug = options.debug ?? false;
         this.sprite = options.sprite ?? null;
         this.layers = options.layers || [];

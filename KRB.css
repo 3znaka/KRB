@@ -1,4 +1,15 @@
   canvas { display: block; }
+  /* Канвас карты занимает контейнер и не влияет на его размер (нет петли растяжения).
+     Контейнер сам изолирован: канвас выведен из потока (absolute) и обрезается по границам,
+     поэтому его буфер (setSize) не может раздувать или сжимать родителя. */
+  .krb-map { position: relative; overflow: hidden; }
+  /* Размер канваса задаёт three.js (setSize с updateStyle=true, inline style в CSS-пикселях). */
+  .krb-map canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+  }
   
   
 

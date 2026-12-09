@@ -1079,9 +1079,19 @@ export const CoreInputMixin = {
         const h = this.targetElement.clientHeight;
         if (w <= 0 || h <= 0)
             return;
+        // Канвас растягивается CSS-ом (width/height: 100% контейнера, см. KRB.css), поэтому
+        // его CSS-размер не задаём из clientWidth: иначе возникает петля обратной связи
+        // «канвас меняет контейнер → контейнер меняет канвас».
+        // Пропускаем дорогие операции (пересоздание буфера WebGL), если размер и DPR не менялись.
+        // Клавиатура и адресная строка на мобильных шлют серию resize с теми же размерами.
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const prev = this._lastDrawingSize;
+        if (prev && prev.w === w && prev.h === h && prev.dpr === dpr)
+            return;
+        this._lastDrawingSize = { w, h, dpr };
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        // Пиксельное соотношение пересчитываем при каждом изменении размера: зум страницы
+        // Пиксельное соотношение пересчитываем при изменении размера: зум страницы
         // и «просмотр как на ПК» меняют devicePixelRatio, а буфер должен соответствовать ему.
         // Размер буфера ограничиваем лимитом GPU, иначе контекст WebGL может быть потерян.
         this._applyDrawingBuffer(w, h);
@@ -1102,7 +1112,32 @@ export const CoreInputMixin = {
         window.addEventListener('mousemove', (e) => this.onMouseMove(e), { signal });
         window.addEventListener('mouseup', () => this.onMouseUp(), { signal });
         el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false, signal });
-        window.addEventListener('resize', () => this.onResize(), { signal });
+        // Несколько источников (window, ResizeObserver, visualViewport) могут сработать на один
+        // и тот же layout-проход. Схлопываем их в один вызов на кадр, чтобы не пересоздавать
+        // буфер WebGL многократно и не роняя three при частых пересчётах.
+        let resizeRaf = null;
+        const scheduleResize = () => {
+            if (resizeRaf !== null)
+                return;
+            resizeRaf = requestAnimationFrame(() => {
+                resizeRaf = null;
+                this.onResize();
+            });
+        };
+        signal.addEventListener('abort', () => {
+            if (resizeRaf !== null)
+                cancelAnimationFrame(resizeRaf);
+            resizeRaf = null;
+        });
+        window.addEventListener('resize', scheduleResize, { signal });
+        // Размер контейнера может меняться без resize окна (flex/grid, панели): следим за ним напрямую.
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(scheduleResize);
+            ro.observe(this.targetElement);
+            signal.addEventListener('abort', () => ro.disconnect());
+        }
+        // Экранная клавиатура на мобильных меняет visualViewport, не всегда трогая window.resize.
+        window.visualViewport?.addEventListener('resize', scheduleResize, { signal });
         // Canvas rect may shift when the page scrolls (without a resize).
         // Invalidate the cache so the next gesture reads fresh values.
         window.addEventListener('scroll', () => this._invalidateCanvasRect(), { passive: true, signal });

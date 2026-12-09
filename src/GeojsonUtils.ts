@@ -465,7 +465,18 @@ export interface StyleRule {
     [key: string]: any;
 }
 
-export interface StyleTypeConfig { cases?: Record<string, StyleRule>; default?: StyleRule; }
+/**
+ * Диапазонное правило стиля: применяется, если числовое значение поля `by` попадает в [min, max).
+ * Границы необязательны; min включается, max — нет (как в colorMap).
+ */
+export interface StyleRangeRule extends StyleRule { min?: number; max?: number; }
+
+export interface StyleTypeConfig {
+    cases?: Record<string, StyleRule>;
+    /** Диапазоны по числовому полю `by`; проверяются, если точного совпадения в cases нет. */
+    ranges?: StyleRangeRule[];
+    default?: StyleRule;
+}
 export type StyleTypeKey = 'polygon' | 'line' | 'point' | 'area3D' | 'marker3D' | 'vector';
 export interface StyleConfig extends StyleTypeConfig {
     by?: string;
@@ -530,6 +541,9 @@ const expandOrChains = (expr: string): string => {
     });
 };
 
+export { compileFilterExpression, FilterSyntaxError } from './FilterExpression.js';
+
+/** @deprecated Заменён compileFilterExpression (безопасный парсер без new Function/with). */
 export const compileExpressionFilter = (expr: string): (f: GeoJSONFeature) => boolean => {
     const processed = expandOrChains(replaceEqOutsideStrings(expr));
     const src = `
@@ -538,9 +552,10 @@ export const compileExpressionFilter = (expr: string): (f: GeoJSONFeature) => bo
         const __scope = new Proxy(
             Object.assign(Object.create(null), { feature, props, geometry, geometryType: geometry }),
             {
-                has: (t, k) => typeof k === 'string' && (
-                    Object.prototype.hasOwnProperty.call(t, k) ||
-                    Object.prototype.hasOwnProperty.call(props, k)),
+                // Любой идентификатор разрешается в scope: отсутствующее поле даёт undefined,
+                // а не ReferenceError (иначе проверка на отсутствие поля ломалась для фич без него).
+                // Глобалы JS (Boolean, Math, undefined...) оставляем вне scope, поля перехватываем.
+                has: (t, k) => typeof k === 'string' && !(k in globalThis),
                 get: (t, k) => {
                     if (typeof k !== 'string') return undefined;
                     if (Object.prototype.hasOwnProperty.call(t, k)) return t[k];
@@ -1100,9 +1115,23 @@ export function pickStyleLevel(cfg: StyleTypeConfig | undefined, value: any): St
     if (!cfg) return null;
     if (value != null && cfg.cases) {
         const c = cfg.cases[value];
-        if (c) return c;
+        if (c) return c as StyleRule;
     }
     return cfg.default ?? null;
+}
+
+/**
+ * Диапазонный выбор правила по числовому значению: первый диапазон, в который попало
+ * значение [min, max). Нечисловое значение диапазонам не соответствует.
+ */
+export function pickStyleRange(ranges: StyleRangeRule[] | undefined, value: unknown): StyleRule | null {
+    if (!ranges || !ranges.length) return null;
+    const num = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+    if (!isFinite(num)) return null;
+    for (const r of ranges) {
+        if ((r.min == null || num >= r.min) && (r.max == null || num < r.max)) return r;
+    }
+    return null;
 }
 
 /**
@@ -1122,11 +1151,20 @@ export function assertStyleHasBy(style: StyleConfig | null | undefined): void {
     }
 }
 
+/** Сначала точное значение в cases, затем диапазон в ranges, иначе default. */
+const pickStyleLevelWithRanges = (cfg: StyleTypeConfig | undefined, value: unknown): StyleRule | null => {
+    if (!cfg) return null;
+    if (value != null && cfg.cases && cfg.cases[value as string]) return cfg.cases[value as string];
+    const ranged = pickStyleRange(cfg.ranges, value);
+    if (ranged) return ranged;
+    return cfg.default ?? null;
+};
+
 export function resolveStyle(style: StyleConfig | null, props: Props, type: StyleTypeKey): StyleRule | null {
     if (!style) return null;
     const value = props[style.by ?? 'category'];
-    const shared = pickStyleLevel(style, value);
-    const perType = pickStyleLevel(style[type], value);
+    const shared = pickStyleLevelWithRanges(style, value);
+    const perType = pickStyleLevelWithRanges(style[type], value);
     if (!shared && !perType) return null;
     if (!shared) return perType;
     if (!perType) return shared;

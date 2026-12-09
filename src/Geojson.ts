@@ -29,7 +29,8 @@ import {
     type GeoJSONLayerOptions, type PointOptionsCallback, type Point3DOptionsCallback,
     type LineOptionsCallback, type PolygonOptionsCallback, type Polygon3DOptionsCallback,
     type VectorOptionsCallback, type OnEachFeatureCallback,
-    compileExpressionFilter, compileObjectFilter, mapboxToJsExpr,
+    compileObjectFilter, mapboxToJsExpr,
+    compileFilterExpression, FilterSyntaxError,
     resolveColorMapValue, resolveStyle, normalizeStyle, expandDiagramFields, assertStyleHasBy,
     interpolateStyle, evaluateValueExpression, getTitle, getTooltip,
     parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber,
@@ -1194,7 +1195,15 @@ reload(): void {
         if (typeof input === 'string') {
             const trimmed = input.trim();
             if (!trimmed) { this.featureFilter = this.filterSpec = this.filterExpression = null; return; }
-            this.featureFilter = compileExpressionFilter(trimmed);
+            try {
+                this.featureFilter = compileFilterExpression(trimmed);
+            } catch (err) {
+                // Ошибка синтаксиса не должна молча показывать все фичи: сбрасываем фильтр явно.
+                const detail = err instanceof FilterSyntaxError ? err.message : String(err);
+                console.error('GeoJSONLayer: invalid filter expression — ' + detail);
+                this.featureFilter = this.filterSpec = this.filterExpression = null;
+                return;
+            }
             this.filterSpec = null;
             this.filterExpression = trimmed;
             return;

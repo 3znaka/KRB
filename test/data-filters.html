@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Фильтры на тестовых данных</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+        position: absolute; top: 12px; left: 12px;
+        background: #fff; padding: 12px; border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.15);
+        font: 13px/1.4 system-ui, sans-serif;
+        width: 520px; max-height: calc(100dvh - 24px); overflow: auto;
+    }
+    #panel h3 { margin: 0 0 8px; font-size: 14px; }
+    #panel .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    #panel .row button {
+        padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+        background: #fff; cursor: pointer; font: 12px system-ui, sans-serif;
+    }
+    #panel .row button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    #filters button {
+        display: block; width: 100%; margin: 4px 0; padding: 7px; text-align: left;
+        border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer;
+        font: 12px/1.3 ui-monospace, monospace;
+    }
+    #filters button:hover { background: #f1f5f9; }
+    #filters button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    #filters button .note { display: block; font: 11px system-ui, sans-serif; opacity: .7; margin-top: 2px; }
+    .result {
+        margin-top: 10px; padding: 8px; background: #f1f5f9; border-radius: 6px;
+        font: 12px/1.4 ui-monospace, monospace; color: #334155; word-break: break-all;
+    }
+    .result .label { font-size: 10px; text-transform: uppercase; color: #64748b; margin-bottom: 2px; }
+    .result .count { font: 600 14px system-ui; color: #0f172a; }
+    .bad { color: #b91c1c; }
+    .ok  { color: #15803d; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Фильтры на тестовых данных из data/</h3>
+
+    <div class="row" id="datasets"></div>
+    <div id="filters"></div>
+
+    <div class="result">
+        <div class="label">Фильтр (строка)</div>
+        <div id="expr">—</div>
+        <div class="label" style="margin-top:8px">Фич на карте</div>
+        <div id="count" class="count">—</div>
+        <div class="label" style="margin-top:8px">Ошибки / предупреждения</div>
+        <div id="status">—</div>
+    </div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+// ─────────────────────────────────────────────────────────────────
+// Наборы данных из data/. Для каждого — свои фильтры, потому что
+// у файлов разные поля (point: nation/prom — массивы строк).
+// ─────────────────────────────────────────────────────────────────
+const DATASETS = {
+    point: {
+        url: '../data/point.geojson',
+        title: 'point — 132 города',
+        center: [70, 60], zoom: 3,
+        style: { point: { default: { fill: '#2563eb', radius: 5 } } },
+        filters: [
+            { label: '(нет фильтра)', expr: null },
+            { label: "population > 500000", expr: 'population > 500000',
+              note: 'population — строка в файле; проверяем, как сравнивается' },
+            { label: "type === 'город'", expr: "type === 'город'" },
+            { label: "adm_group in ('Города', 'Деревни')", expr: "adm_group in ('Города', 'Деревни')" },
+            { label: "name !== undefined", expr: 'name !== undefined', note: 'все имеют name' },
+            { label: "has(prom)", expr: 'has(prom)', note: 'поле-массив существует' },
+            { label: 'nation."Эльфы" > 50000', expr: 'nation."Эльфы" > 50000',
+              note: 'города, где эльфов больше 50 000' },
+            { label: 'nation.Эльфы > 50000  (без кавычек)', expr: 'nation.Эльфы > 50000',
+              note: 'то же, что с кавычками — Unicode-ключ без кавычек' },
+            { label: 'nation."Люди" > 200000 && nation."Эльфы" > 30000', expr: 'nation."Люди" > 200000 && nation."Эльфы" > 30000',
+              note: 'комбинация двух ключей' },
+            { label: 'prom."Машиностроение" > 10', expr: 'prom."Машиностроение" > 10',
+              note: 'промышленность по ключу' },
+            { label: "несуществующее поле === undefined", expr: 'zzz === undefined', note: 'все фичи' },
+            { label: "синтаксическая ошибка", expr: 'population >', note: 'ожидаем сброс фильтра с ошибкой в консоли' },
+        ],
+    },
+    polygon: {
+        url: '../data/polygon.geojson',
+        title: 'polygon — 26 областей',
+        center: [70, 60], zoom: 3,
+        style: { polygon: { default: { fill: '#16a34a', stroke: '#14532d', fillOpacity: 0.4 } } },
+        filters: [
+            { label: '(нет фильтра)', expr: null },
+            { label: "type === 'область'", expr: "type === 'область'" },
+            { label: "population > 300000", expr: 'population > 300000', note: 'population — число здесь' },
+            { label: "name === 'Салищевская'", expr: "name === 'Салищевская'" },
+            { label: "has(fullName)", expr: 'has(fullName)' },
+            { label: "nation === 'Люди'", expr: "nation === 'Люди'", note: '⚠ массив ≠ строке' },
+        ],
+    },
+    line: {
+        url: '../data/line.geojson',
+        title: 'line — 113 линий',
+        center: [70, 60], zoom: 3,
+        style: { line: { default: { stroke: '#dc2626', 'stroke-width': 2 } } },
+        filters: [
+            { label: '(нет фильтра)', expr: null },
+            { label: "class === 'Автомагистрали'", expr: "class === 'Автомагистрали'", note: 'поле class — кириллица' },
+            { label: "geometryType === 'MultiLineString'", expr: "geometryType === 'MultiLineString'" },
+            { label: "has(class)", expr: 'has(class)' },
+        ],
+    },
+    continent: {
+        url: '../data/continent.geojson',
+        title: 'continent — 10 полигонов',
+        center: [70, 60], zoom: 2,
+        style: { polygon: { default: { fill: '#a855f7', stroke: '#6b21a8', fillOpacity: 0.35 } } },
+        filters: [
+            { label: '(нет фильтра)', expr: null },
+            { label: "population > 10000000", expr: 'population > 10000000', note: 'число' },
+            { label: "name === 'Сказочная страна'", expr: "name === 'Сказочная страна'" },
+            { label: "geometryType === 'MultiPolygon'", expr: "geometryType === 'MultiPolygon'" },
+        ],
+    },
+};
+
+// ─────────────────────────────────────────────────────────────────
+// Карта и слой. Пересоздаём слой при смене датасета.
+// ─────────────────────────────────────────────────────────────────
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:3857',
+    layers: [],
+    view: new KRB.View({ centerLonLat: [70, 60], zoom: 3, minZoom: 0, maxZoom: 18 }),
+});
+
+const datasetsEl = document.getElementById('datasets');
+const filtersEl  = document.getElementById('filters');
+const exprEl     = document.getElementById('expr');
+const countEl    = document.getElementById('count');
+const statusEl   = document.getElementById('status');
+
+let layer = null;
+let currentDataset = null;
+const filterBtns = [];
+
+// Ловим console.warn/error, которые пишет слой, чтобы показать их на странице.
+const messages = [];
+const origWarn = console.warn.bind(console);
+const origError = console.error.bind(console);
+console.warn = (...a) => { messages.push('warn: ' + a.map(String).join(' ')); origWarn(...a); };
+console.error = (...a) => { messages.push('error: ' + a.map(String).join(' ')); origError(...a); };
+
+function setStatus() {
+    if (!messages.length) { statusEl.innerHTML = '<span class="ok">нет</span>'; return; }
+    statusEl.innerHTML = messages.slice(-3).map(m => `<span class="bad">${escapeHtml(m)}</span>`).join('<br>');
+}
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Слой не публикует счётчик отрисованных фич, поэтому считаем тем же
+// компилятором и теми же данными, что использует слой. Это проверяет
+// корректность фильтра на реальных полях, а не отрисовку.
+async function countVisible(expr) {
+    if (expr === null) return rawFeatures.length;
+    try {
+        const pred = KRB.compileFilterExpression(expr);
+        return rawFeatures.filter(f => pred(f)).length;
+    } catch (e) {
+        return 'ошибка: ' + e.message;
+    }
+}
+
+let rawFeatures = [];
+
+async function loadDataset(key) {
+    if (layer) { map.removeObjectLayer(layer); layer = null; }
+    messages.length = 0;
+    const ds = DATASETS[key];
+    currentDataset = key;
+
+    rawFeatures = (await (await fetch(ds.url)).json()).features;
+
+    layer = new KRB.GeoJSONLayer({
+        url: ds.url,
+        titleField: 'name',
+        style: ds.style,
+    });
+    map.addObjectLayer(layer);
+
+    datasetsEl.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.key === key));
+    renderFilters(ds);
+    apply(null);
+}
+
+function renderFilters(ds) {
+    filtersEl.innerHTML = '';
+    filterBtns.length = 0;
+    for (const f of ds.filters) {
+        const btn = document.createElement('button');
+        btn.innerHTML = escapeHtml(f.label) + (f.note ? `<span class="note">${escapeHtml(f.note)}</span>` : '');
+        btn._expr = f.expr;
+        btn.addEventListener('click', () => apply(f.expr));
+        filtersEl.appendChild(btn);
+        filterBtns.push(btn);
+    }
+}
+
+async function apply(expr) {
+    messages.length = 0;
+    layer.setFilter(expr);
+    exprEl.textContent = expr === null ? 'null' : expr;
+    filterBtns.forEach(b => b.classList.toggle('active', b._expr === expr));
+    countEl.textContent = await countVisible(expr);
+    setStatus();
+}
+
+for (const key of Object.keys(DATASETS)) {
+    const btn = document.createElement('button');
+    btn.textContent = DATASETS[key].title;
+    btn.dataset.key = key;
+    btn.addEventListener('click', () => loadDataset(key));
+    datasetsEl.appendChild(btn);
+}
+
+loadDataset('point');
+</script>
+</body>
+</html>

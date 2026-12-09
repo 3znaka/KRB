@@ -86,6 +86,8 @@ const expandOrChains = (expr) => {
         return lits && lits.length >= 2 ? lits.map(l => `${field} === ${l}`).join(' || ') : _m;
     });
 };
+export { compileFilterExpression, FilterSyntaxError } from './FilterExpression.js';
+/** @deprecated Заменён compileFilterExpression (безопасный парсер без new Function/with). */
 export const compileExpressionFilter = (expr) => {
     const processed = expandOrChains(replaceEqOutsideStrings(expr));
     const src = `
@@ -94,9 +96,10 @@ export const compileExpressionFilter = (expr) => {
         const __scope = new Proxy(
             Object.assign(Object.create(null), { feature, props, geometry, geometryType: geometry }),
             {
-                has: (t, k) => typeof k === 'string' && (
-                    Object.prototype.hasOwnProperty.call(t, k) ||
-                    Object.prototype.hasOwnProperty.call(props, k)),
+                // Любой идентификатор разрешается в scope: отсутствующее поле даёт undefined,
+                // а не ReferenceError (иначе проверка на отсутствие поля ломалась для фич без него).
+                // Глобалы JS (Boolean, Math, undefined...) оставляем вне scope, поля перехватываем.
+                has: (t, k) => typeof k === 'string' && !(k in globalThis),
                 get: (t, k) => {
                     if (typeof k !== 'string') return undefined;
                     if (Object.prototype.hasOwnProperty.call(t, k)) return t[k];
@@ -315,6 +318,22 @@ export function pickStyleLevel(cfg, value) {
     return cfg.default ?? null;
 }
 /**
+ * Диапазонный выбор правила по числовому значению: первый диапазон, в который попало
+ * значение [min, max). Нечисловое значение диапазонам не соответствует.
+ */
+export function pickStyleRange(ranges, value) {
+    if (!ranges || !ranges.length)
+        return null;
+    const num = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+    if (!isFinite(num))
+        return null;
+    for (const r of ranges) {
+        if ((r.min == null || num >= r.min) && (r.max == null || num < r.max))
+            return r;
+    }
+    return null;
+}
+/**
  * Проверка стиля: при наличии `cases` поле `by` обязательно — по нему выбирается
  * правило. Без `by` правило молча не применялось бы (искался бы `props.category`).
  */
@@ -329,12 +348,23 @@ export function assertStyleHasBy(style) {
             + 'Пример: style: { by: "kind", polygon: { cases: { hot: {...} } } }');
     }
 }
+/** Сначала точное значение в cases, затем диапазон в ranges, иначе default. */
+const pickStyleLevelWithRanges = (cfg, value) => {
+    if (!cfg)
+        return null;
+    if (value != null && cfg.cases && cfg.cases[value])
+        return cfg.cases[value];
+    const ranged = pickStyleRange(cfg.ranges, value);
+    if (ranged)
+        return ranged;
+    return cfg.default ?? null;
+};
 export function resolveStyle(style, props, type) {
     if (!style)
         return null;
     const value = props[style.by ?? 'category'];
-    const shared = pickStyleLevel(style, value);
-    const perType = pickStyleLevel(style[type], value);
+    const shared = pickStyleLevelWithRanges(style, value);
+    const perType = pickStyleLevelWithRanges(style[type], value);
     if (!shared && !perType)
         return null;
     if (!shared)

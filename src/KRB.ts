@@ -6,6 +6,7 @@ export { initUI } from './Ui.js';
 export { Marker } from './Marker.js';
 export { Layer, ClusterLayer } from './Layers.js';
 export { GeoJSONLayer } from './Geojson.js';
+export { compileFilterExpression, FilterSyntaxError } from './FilterExpression.js';
 export { Polyline } from './Polyline.js';
 export { Polygon } from './Polygon.js';
 export { VectorTile } from './VectorTile.js';

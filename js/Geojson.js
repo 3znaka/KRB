@@ -7,7 +7,7 @@ import { buildDiagramLegend, buildChoroplethLegend, buildDiagram3DLegend, } from
 import { Projections } from './Projections.js';
 import { SpatialObject } from './SpatialObject.js';
 import { geometryMetrics } from './Geodesy.js';
-import { compileExpressionFilter, compileObjectFilter, mapboxToJsExpr, resolveStyle, normalizeStyle, expandDiagramFields, assertStyleHasBy, interpolateStyle, evaluateValueExpression, getTitle, getTooltip, parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber, } from './GeojsonUtils.js';
+import { compileObjectFilter, mapboxToJsExpr, compileFilterExpression, FilterSyntaxError, resolveStyle, normalizeStyle, expandDiagramFields, assertStyleHasBy, interpolateStyle, evaluateValueExpression, getTitle, getTooltip, parseIconSize, parseSizeSpec, parsePair, parseTriple, asNumber, } from './GeojsonUtils.js';
 import { PointsMixin } from './GeojsonPoints.js';
 import { ShapesMixin } from './GeojsonShapes.js';
 import { VectorsMixin } from './GeojsonVectors.js';
@@ -1085,7 +1085,16 @@ export class GeoJSONLayer extends Layer {
                 this.featureFilter = this.filterSpec = this.filterExpression = null;
                 return;
             }
-            this.featureFilter = compileExpressionFilter(trimmed);
+            try {
+                this.featureFilter = compileFilterExpression(trimmed);
+            }
+            catch (err) {
+                // Ошибка синтаксиса не должна молча показывать все фичи: сбрасываем фильтр явно.
+                const detail = err instanceof FilterSyntaxError ? err.message : String(err);
+                console.error('GeoJSONLayer: invalid filter expression — ' + detail);
+                this.featureFilter = this.filterSpec = this.filterExpression = null;
+                return;
+            }
             this.filterSpec = null;
             this.filterExpression = trimmed;
             return;

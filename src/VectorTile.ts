@@ -26,7 +26,7 @@ import { VectorTileWorkerMixin, getDefaultWorkerScripts } from './VectorTileWork
 import { VectorTileCoverageMixin } from './VectorTileCoverage.js';
 import { VectorTileLoadingMixin } from './VectorTileLoading.js';
 import { VectorTileLifecycleMixin } from './VectorTileLifecycle.js';
-import { assetUrl } from './assets.js';
+import { assetUrl, getBundledWorkerSources } from './assets.js';
 import { IS_BUNDLE_BUILD } from './build-flag.js';
 import { isTileJsonUrl, getTileJson } from './TileJSON.js';
 
@@ -271,6 +271,9 @@ this._styles = this._mergeStyles(baseStyles, options.styles || {});
 
         this._workerScriptUrls = rawScripts.map((s) => {
             if (/^https?:\/\//i.test(s) || s.startsWith('/')) return s;
+            // В бандле исходники воркеров уже вшиты (getBundledWorkerSources), URL не нужен:
+            // ключ передаём как есть, без assetUrl (иначе — предупреждения «не вшит в бандл»).
+            if (IS_BUNDLE_BUILD && getBundledWorkerSources()) return s;
             if (!_MODULE_DIR) return assetUrl(s);
             try { return new URL(s, _MODULE_DIR).href; }
             catch (e) { console.error('Invalid worker script URL:', s, e); return s; }

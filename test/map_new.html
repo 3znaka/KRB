@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>План МИИГАиК</title>
+
+    <link href="../KRB.css" rel="stylesheet">
+
+    <script src="layers.js"></script>
+
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+        #map { position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100dvh; overflow:hidden;}
+    
+    #search-box {margin-top: 10px;}
+
+        /* Попап */
+        .krb-popup-tooltip { max-width: 400px; font: 12px/20px 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; }
+        .krb-popup-tooltip h3 { margin: 6px 0; font-size: 16px; }
+        .krb-popup-tooltip p  { margin: 8px 0; }
+        .krb-popup-tooltip .cnn { margin: 2px 0; }
+        .krb-popup-tooltip .inv { margin-left: 2px; margin-right: 8px; vertical-align: middle; }
+        .krb-popup-tooltip .up  { vertical-align: 4px; }
+        .krb-popup-tooltip .cont { font-size: 18px; }
+
+        /* Оверлей с контролами */
+        .map-overlay .map-overlay-inner {
+            position: absolute;
+            top: 10px; left: 10px;
+            padding: 10px 16px;
+            background-color: #fff;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            border-radius: 12px;
+            z-index: 10000;
+            width: 300px;
+        }
+
+
+        #search-box { position: relative; }
+        #search {
+            width: 100%; padding: 8px 28px 8px 12px;
+            border: 1px solid #ccc; border-radius: 4px;
+            font-size: 16px; box-sizing: border-box; outline: none;
+        }
+        #search:focus { border-color: #007bff; }
+        #closebtn {
+            position: absolute;
+            right: 8px; top: 50%;
+            transform: translateY(-50%);
+            color: #000;
+            font-size: 20px;
+            display: none;
+            cursor: pointer;
+            user-select: none;
+            line-height: 1;
+        }
+        #closebtn:hover { color: red; }
+        #search-results {
+            position: absolute;
+            top: 100%; left: 0; right: 0;
+            background: white;
+            border: 1px solid #ccc;
+            border-top: none;
+            border-radius: 0 0 4px 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            z-index: 1001;
+            display: none;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        #search-results li {     padding: 12px 12px; cursor: pointer; font-size: 16px; }
+        #search-results li:hover { background: #f0f0f0; }
+        #search-results li.category {
+            font-weight: bold;
+            background: #f5f5f5;
+            cursor: default;
+            color: #666;
+            padding: 8px 12px;
+            font-size: 14px;
+            text-transform: uppercase;
+        }
+        #search-results li.category:hover { background: #f5f5f5; }
+        #search-results li.empty { color: #999; cursor: default; }
+        #search-results li.empty:hover { background: white; }
+        
+        #search-results li .exact-match {
+    font-weight: 600;
+    color: #001a72;
+
+}
+
+        /* Этажи */
+        #floor-control { display: flex;
+    justify-content: space-evenly; }
+        #floor-control input[type="radio"] { display: none; }
+        #floor-control label {
+           display: inline-block;
+    padding: 10px 0;
+    margin-inline: 4px;
+    background: #f0f0f0;
+    border-radius: 6px;
+    width: 100%;
+    text-align: center;
+    cursor: pointer;
+    font-size: 16px;
+        }
+        #floor-control label.active { background: #001a72; color: white; }
+        #floor-control label:hover { background: #CED7FF; }
+        #floor-control label.active:hover { background: #001A4A; }
+
+        [data-tooltip] { position: relative; cursor: help; }
+        [data-tooltip]::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            width: 300px;
+            left: -150px; top: 100%;
+            background: #3989c9; color: #fff;
+            padding: 0.5em;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+            pointer-events: none;
+            opacity: 0;
+            transition: 0.3s;
+            z-index: 3000;
+            font-size: 12px;
+        }
+        [data-tooltip]:hover::after { opacity: 1; top: 2em; }
+
+        #location-title { font-size: 16px; margin: 8px 0 4px; }
+        #location-description { font-size: 12px; margin: 4px 0; }
+
+        /* Верхняя панель: корпус и этаж под центром карты */
+        #center-info {
+            margin-top: 10px;
+            padding: 8px 10px;
+            background: #f0f0f0;
+            border-radius: 6px;
+            font-size: 14px;
+            line-height: 1.3;
+            color: #001a72;
+            text-align: center;
+        }
+        #center-info .ci-corp { font-weight: 600; }
+        #center-info .ci-floor { color: #333; }
+        #center-info.hidden { display: none; }
+
+        #pause { display: none; }
+        #pause::after { content: 'Остановить'; }
+        #pause.pause::after { content: 'Продолжить'; }
+        
+        @media (max-width: 600px) {
+        .map-overlay .map-overlay-inner {
+    position: absolute;
+   top: 0;
+   left: 0;
+    margin: 10px;
+    width: calc(100% - 20px);
+    box-sizing: border-box;
+        }
+        }
+        
+        .krb-popup-tooltip {
+                line-height: 1;
+        }
+        
+        /* Контейнер кнопок в попапе */
+.krb-popup-tooltip .popup-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 4px;
+    justify-content: center;
+}
+
+/* Кнопка-ссылка */
+.krb-popup-tooltip a.popup-btn {
+    display: inline-flex;
+    align-items: center;
+justify-content: center;
+    width: 100%;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #fff !important;             
+    background: #001a72;
+    border-radius: 6px;
+    text-decoration: none;
+    box-shadow: 0 1px 2px rgba(0,0,0,.15);
+    transition: background .2s, transform .1s, box-shadow .2s;
+    user-select: none;
+}
+.krb-popup-tooltip a.popup-btn:hover {
+    background: #0030b0;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(0,0,0,.2);
+}
+.krb-popup-tooltip a.popup-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 2px rgba(0,0,0,.15);
+}
+.krb-popup-tooltip a.popup-btn:visited {
+    color: #fff !important;           
+}
+
+        
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="map-overlay top">
+        <div class="map-overlay-inner">
+            <div id="search-box">
+                <input id="search" autocomplete="off" placeholder="Найти аудиторию...">
+                <span id="closebtn" onclick="clear_search()" title="Очистить поиск">×</span>
+                <ul id="search-results"></ul>
+            </div>
+            <p>
+                <label>
+                    Выбрать уровень:
+                    <span data-tooltip="Уровни соответствуют этажам во всех корпусах, кроме Исторического и Шестого корпусов (уровни смещены на один этаж: 2-ой уровень соответствует 1-му этажу)">⚠</span>
+                </label>
+            </p>
+            <div id="floor-control">
+                <input type="radio" id="floor1" name="floor" value="1"><label for="floor1">1</label>
+                <input type="radio" id="floor2" name="floor" value="2" checked><label for="floor2">2</label>
+                <input type="radio" id="floor3" name="floor" value="3"><label for="floor3">3</label>
+                <input type="radio" id="floor4" name="floor" value="4"><label for="floor4">4</label>
+                <input type="radio" id="floor5" name="floor" value="5"><label for="floor5">5</label>
+                <input type="radio" id="floor6" name="floor" value="6"><label for="floor6">6</label>
+                <input type="radio" id="floor7" name="floor" value="7"><label for="floor7">7</label>
+            </div>
+            <div id="center-info"></div>
+            <h2 id="location-title"></h2>
+            <p id="location-description"></p>
+            <button id="pause"></button>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as KRB from '../dist/KRB.bundle.min.js';
+        import Fuse from './fuse.js';
+
+        // =============================================================
+        // 0. Проверка данных из layers.js
+        // =============================================================
+        const REQUIRED = ['corpus_layer', 'room_layer', 'dop_layer', 'poi_layer', 'wall_layer', 'floor_layer', 'search_data'];
+        const missing = REQUIRED.filter(k => typeof window[k] === 'undefined');
+        if (missing.length) {
+            console.error('layers.js: не найдены глобалы: ' + missing.join(', '));
+        }
+
+        // Если паттерн штриховки лежит рядом — true. Иначе красная заливка.
+        const USE_REPAIR_PATTERN = true;
+
+        // =============================================================
+        // 1. Карта
+        // =============================================================
+          const map = new KRB.Map({
+            target: 'map',
+            layers: [],
+            view: new KRB.View({
+                centerLonLat: [37.66197, 55.763893],
+                zoom: 17.5,
+                pitch: 48,
+                bearing: 122,
+                maxZoom: 22,
+                minZoom: 15,
+                maxBounds: [
+            [37.644358, 55.753074],   // [minLon, minLat]
+            [37.684699, 55.774887],   // [maxLon, maxLat]
+        ],
+            }),
+            antialias: true
+        });
+
+        // Кликабельные ссылки в попапе
+        if (typeof KRB.PopupManager === 'function') {
+            map.popupManager.destroy();
+            map.popupManager = new KRB.PopupManager(map, { pointerEvents: 'auto', zIndex: 1300 });
+        } else if (map.popupManager && map.popupManager._tooltipElement) {
+            map.popupManager._tooltipElement.style.pointerEvents = 'auto';
+        }
+
+        // =============================================================
+        // 2. Подложка (OSM PBF)
+        // =============================================================
+        const vectorLayer = new KRB.VectorTile({
+            url: 'pbf/{z}/{x}/{y}.pbf',
+            maxNativeZoom: 14,
+            minZoom: 2,
+            maxZoom: 22,
+            invisibleLayers: ['poi'],
+     attributionTitle: 'Картографический факультет МИИГАиК, 2026',
+        attributionUrl: 'https://kartfak.ru/',
+        
+               }).addTo(map);
+
+        fetch('exclude.geojson')
+            .then(r => r.json())
+            .then(col => vectorLayer.addExclusionArea(col, ['building']))
+            .catch(e => console.warn('exclude.geojson: ', e));
+            
+            
+               const kate = new KRB.Marker3D({
+    position: [37.661972, 55.764483],
+    modelUrl: 'kate2.glb',
+    size: 5,    
+    tooltip: '<i>Кто не обучился в юности,<br>того старость бывает скучна</i>',
+    rotation: [0, Math.PI / 2, 0],
+    altitude: 0,
+    altitudeMode: 'clampToGround',
+    anchor: [0.5, 0, 0.5],
+
+});
+kate.addTo(map);
+
+ map.setSunLight(0xffffff, 3, { x: 4, y: 2, z: -3 });
+
+let scheduleMap = {};
+
+async function loadScheduleMap() {
+    try {
+        const resp = await fetch('aud.json');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        scheduleMap = await resp.json();
+        console.info(`aud.json: загружено ${Object.keys(scheduleMap).length} аудиторий`);
+    } catch (e) {
+        console.warn('aud.json не загружен — кнопка «Расписание» скрыта:', e);
+    }
+}
+
+function lookupScheduleId(props) {
+    if (!props || !props.number) return null;
+    const corp   = (props.corp != null) ? String(props.corp).trim() : '';
+    const number = String(props.number).trim();
+    return scheduleMap[`${corp}|${number}`] || null;
+}
+            
+
+        // =============================================================
+        // 3. Константы
+        // =============================================================
+        const data_inv = [
+            { room: '304к2', chairs: 30, tables: 15, hanger: true,  projector: true,  desk: true, pc: 15 },
+            { room: '101к2', chairs: 29, tables: 16, hanger: false, projector: false, desk: true, pc: 23 }
+        ];
+
+        const roomColors = {
+            'canteen': '#e5ffd5',
+            'public':  '#eadbff',
+            'office':  '#ffffe7',
+            'study':   '#ffd9a8',
+            'wc':      '#a6cee3',
+            'sport':   '#3CB371'
+        };
+
+        const poiImageMap = {
+            'w':     'img/wc.png',
+            'm':     'img/wc.png',
+            'food':  'img/food.png',
+            'main':  'img/main.png',
+            'up':    'img/up.png',
+            'down':  'img/down.png',
+            'start': 'img/Znachok1.png',
+            'finish':'img/finish.png',
+            'snn':   'img/snn.png',
+            'VGiKD': 'img/VGiKD.png',
+            'dod':   'img/kvest.png'
+        };
+        function poiIconUrl(type) { return poiImageMap[type] || `img/${type}.png`; }
+
+        const ZOOM_THRESHOLD = 18;
+
+        // =============================================================
+        // 4. Хелперы
+        // =============================================================
+        function eachRing(feature, cb) {
+            const g = feature.geometry;
+            const polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
+            polys.forEach(rings => cb(rings));
+        }
+
+        function getCorpProps(corp) {
+            if (!window.corpus_layer) return null;
+            const f = window.corpus_layer.features.find(x => x.properties.corp === corp);
+            return f ? f.properties : null;
+        }
+
+        function buildRoomPopup(props) {
+            let str = '<h3>';
+            let strtype = 'Помещение';
+            switch (props.type) {
+                case 'hall':   strtype = 'Коридор';   break;
+                case 'office': strtype = 'Кабинет';   break;
+                case 'step':   strtype = 'Лестница';  break;
+                case 'study':  strtype = 'Аудитория'; break;
+                case 'wc':     strtype = 'Туалет';    break;
+            }
+            str += (!props.name) ? `${strtype} ${props.number || ''}` : props.name;
+            str += '</h3><p>';
+
+            const f_corp = getCorpProps(props.corp);
+            if (f_corp) {
+                str += f_corp.name + ', ';
+                str += (props.corp === 1) ? (props.floor - 1) : props.floor;
+                str += ' этаж';
+                if (props.number) str += ', ' + props.number;
+                str += '</p>';
+            }
+
+            if (props.status == 1) str += '<p>🛠 Закрыто на время ремонта</p>';
+
+            const inv = data_inv.find(item => item.room === props.number);
+            if (inv) {
+                str += '<p>' +
+                    `<span class="up">${inv.chairs}</span><img class="inv" src="img/chairs.png" alt="стулья" title="Стулья">` +
+                    `<span class="up">${inv.tables}</span><img class="inv" src="img/table.png" alt="столы" title="Столы">` +
+                    `<span class="up">${inv.pc || 0}</span><img class="inv" src="img/pc.png" alt="ПК" title="ПК">`;
+                if (inv.desk)      str += '<img class="inv" src="img/desk.png" alt="доска" title="Доска">';
+                if (inv.projector) str += '<img class="inv" src="img/projector.png" alt="проектор" title="Проектор">';
+                if (inv.hanger)    str += '<img class="inv" src="img/hanger.png" alt="вешалка" title="Вешалка">';
+                str += '</p>';
+            }
+            if (props.description) str += `<div class="cnn">${props.description}</div>`;
+              const scheduleId = lookupScheduleId(props);
+    if (props.web || scheduleId) {
+        str += '<div class="popup-buttons">';
+        if (props.web) {
+            str += `<a class="popup-btn web" href="${props.web}"
+                       target="_blank" rel="noopener noreferrer">➥ Перейти на сайт</a>`;
+        }
+        if (scheduleId) {
+            str += `<a class="popup-btn schedule"
+                       href="https://study.miigaik.ru/classroom/?classroomId=${scheduleId}"
+                       target="_blank" rel="noopener noreferrer">📅 Расписание</a>`;
+        }
+        str += '</div>';
+    }
+    return str;
+return str;
+        }
+
+        function buildBuildingPopup(props) {
+            const f_corp = getCorpProps(props.corp);
+            if (!f_corp) return '';
+            let str = `<h3>${f_corp.name}</h3>`;
+            if (f_corp.alt)     str += `<p><i>${f_corp.alt}</i></p>`;
+            if (f_corp.address) str += `<p>${f_corp.address}</p>`;
+            return str;
+        }
+
+        // =============================================================
+        // 5. Построение объектов по этажам
+        // =============================================================
+        const floorGroups = {};   // floor -> { walls, rooms, dop, poi } (KRB.Layer)
+        let currentFloor = 2;
+
+        function makeWallsForFloor(floor) {
+            const layer = new KRB.Layer().addTo(map);
+            if (!window.wall_layer) return layer;
+            wall_layer.features
+                .filter(f => f.properties.floor === floor)
+                .forEach(f => eachRing(f, rings => {
+                    layer.add(new KRB.Polygon({
+                        rings,
+                        fillColor: '#e8e8e8',
+                        fillOpacity: 1,
+                        strokeColor: '#000000',
+                        strokeWidth: 0,
+                        extruded: true,
+                        height: 1,
+                        minHeight: 0,
+                        altitude: 0,
+                        altitudeMode: 'absolute',
+                        minZoom: ZOOM_THRESHOLD,
+                        depthTest: true,
+                        depthWrite: true,
+                        properties: f.properties
+                    }));
+                }));
+            return layer;
+        }
+
+        function makeRoomsForFloor(floor) {
+            const layer = new KRB.Layer().addTo(map);
+            if (!window.room_layer) return layer;
+            room_layer.features
+                .filter(f => f.properties.floor === floor)
+                .forEach(f => {
+                    const props = f.properties;
+                    const isRepair = props.status == 1;
+                    const usePattern = isRepair && USE_REPAIR_PATTERN;
+                    const fillColor = isRepair
+                        ? (usePattern ? '#ffffff' : '#ff0000')
+                        : (roomColors[props.type] || '#fafafa');
+
+                    eachRing(f, rings => {
+                        layer.add(new KRB.Polygon({
+                            rings,
+                            fillColor,
+                            fillOpacity: (isRepair && !usePattern) ? 0.15 : 0.9,
+                            fillPattern: usePattern ? 'img/diag-red-104.png' : undefined,
+                            fillPatternScale: 15,
+                            strokeColor: '#000000',
+                            strokeWidth: 0,
+                            minZoom: ZOOM_THRESHOLD,
+                            altitude: 0,
+                            altitudeMode: 'absolute',
+                            depthTest: true,
+                            depthWrite: true,
+                            title: props.number || '',
+                            titleMinZoom: 19,
+                            titleStyle: { fontSize: '10px', color: '#333', fontWeight: 'bold' },
+                            titlePriority: 5,
+                            properties: props,
+                          onClick: (e) => {
+    const html = buildRoomPopup(props);
+    if (html) map.popupManager.showAtEvent(e, html);
+},
+                            onHover: (h) => { map.renderer.domElement.style.cursor = h ? 'pointer' : ''; }
+                        }));
+                    });
+                });
+            return layer;
+        }
+
+        function makeDopForFloor(floor) {
+            const layer = new KRB.Layer().addTo(map);
+            if (!window.dop_layer) return layer;
+            dop_layer.features
+                .filter(f => f.properties.floor === floor)
+                .forEach(f => {
+                    const props = f.properties;
+                    const h = Math.max(0.05, (props.step_num || 1) / 10);
+                    eachRing(f, rings => {
+                        layer.add(new KRB.Polygon({
+                            rings,
+                            fillColor: props.status == 1 ? '#cf554b' : '#e8e8e8',
+                            fillOpacity:1,
+                            strokeColor: '#000000',
+                            strokeWidth: 0,
+                            extruded: true,
+                            height: h,
+                            minHeight: 0,
+                            altitude: 0,
+                            altitudeMode: 'absolute',
+                            minZoom: ZOOM_THRESHOLD,
+                            depthTest: true,
+                            depthWrite: true,
+                            properties: props
+                        }));
+                    });
+                });
+            return layer;
+        }
+
+        function makePoiForFloor(floor) {
+            const layer = new KRB.Layer().addTo(map);
+            if (!window.poi_layer) return layer;
+            poi_layer.features
+                .filter(f => f.properties.floor === floor)
+                .forEach(f => {
+                    const props = f.properties;
+                    const [lon, lat] = f.geometry.coordinates;
+                    layer.add(new KRB.Marker({
+                        position: [lon, lat],
+                        iconUrl: poiIconUrl(props.type),
+                        iconSize: [32, 32],
+                        anchor: [0.5, 0.5],
+                        minZoom: 19,
+                        clusterable: false,
+                        properties: props
+                    }));
+                });
+            return layer;
+        }
+
+        function buildAllFloors() {
+            const floors = new Set();
+            ['room_layer', 'wall_layer', 'dop_layer', 'poi_layer'].forEach(name => {
+                if (window[name]) window[name].features.forEach(f => floors.add(f.properties.floor));
+            });
+
+            [...floors].sort().forEach(floor => {
+                const g = {
+                    walls: makeWallsForFloor(floor),
+                    rooms: makeRoomsForFloor(floor),
+                    dop:   makeDopForFloor(floor),
+                    poi:   makePoiForFloor(floor)
+                };
+                g.walls.setVisible(false);
+                g.rooms.setVisible(false);
+                g.dop.setVisible(false);
+                g.poi.setVisible(false);
+                floorGroups[floor] = g;
+            });
+        }
+
+        // =============================================================
+        // 6. 3D-корпуса (build-extrusion)
+        // =============================================================
+        const buildingsLayer = new KRB.Layer().addTo(map);
+
+function buildBuildingLayer() {
+    if (!window.floor_layer) return;
+    floor_layer.features.forEach(f => {
+        const props = f.properties;
+        const floor = props.floor;
+        const minH  = 3 * (floor - 1);
+        const height = 3;
+
+        eachRing(f, rings => {
+            buildingsLayer.add(new KRB.Polygon({
+                rings,
+                fillColor: props.color || '#cccccc',
+                fillOpacity: 1,                              // стартовое, до ZOOM_THRESHOLD
+                zoomInterpolate: {
+                    // от 1 на 17.5 до 0 на 18.0 — как в оригинале
+                    fillOpacity: [[ZOOM_THRESHOLD, 1], [ZOOM_THRESHOLD + 1, 0]]
+                },
+                strokeColor: '#000000',
+                strokeWidth: 0,
+                extruded: true,
+                height,
+                minHeight: minH,
+                altitude: 0,
+                altitudeMode: 'absolute',
+                maxZoom: ZOOM_THRESHOLD + 1,   // жёсткое отсечение после полного затухания
+                depthTest: true,
+                depthWrite: true,
+                properties: props,
+                properties: props,
+onClick: (e) => map.popupManager.showAtEvent(e, buildBuildingPopup(props)),
+            
+                 onHover: (h) => { map.renderer.domElement.style.cursor = h ? 'pointer' : ''; }
+  
+            }));
+        });
+    });
+}
+
+        // =============================================================
+        // 7. Подсветка поиска (Layer + filter)
+        // =============================================================
+        let searchHighlight = [];   // массив Polygon, чтобы не плодить индексы в properties
+        function clearSearchHighlight() {
+            searchHighlight.forEach(p => { try { p.remove(); } catch (_) {} });
+            searchHighlight = [];
+        }
+
+        function addHighlight(rings, style) {
+            const p = new KRB.Polygon({
+                rings,
+                fillColor: style.fillColor,
+                fillOpacity: style.fillOpacity ?? 0.25,
+                strokeColor: style.strokeColor,
+                strokeWidth: style.strokeWidth ?? 2,
+                strokeOpacity: 1,
+                minZoom: style.minZoom ?? ZOOM_THRESHOLD,
+                altitude: 0.05,
+                altitudeMode: 'absolute',
+                depthTest: false
+            });
+            p.addTo(map);
+            searchHighlight.push(p);
+        }
+
+        // THREE.Color не понимает rgba(): цвет задаём hex, прозрачность — fillOpacity.
+        function highlightRoomById(id) {
+            clearSearchHighlight();
+            if (!window.room_layer) return;
+            const f = room_layer.features.find(x => x.properties.id === id);
+            if (!f) return;
+            eachRing(f, rings => addHighlight(rings, {
+                fillColor: '#00ff00',
+                fillOpacity: 0.25,
+                strokeColor: '#00ff00',
+                strokeWidth: 2
+            }));
+        }
+
+        function highlightBuilding(corpId) {
+            clearSearchHighlight();
+            if (!window.corpus_layer) return;
+            const f = corpus_layer.features.find(x => x.properties.corp === corpId);
+            if (!f) return;
+            eachRing(f, rings => addHighlight(rings, {
+                fillColor: '#ff0000',
+                fillOpacity: 0.1,
+                strokeColor: '#ff0000',
+                strokeWidth: 5,
+                minZoom: 0
+            }));
+        }
+
+        // =============================================================
+        // 8. Хэш URL
+        // =============================================================
+        function parseHash() {
+            return window.location.hash.replace('#', '').split('&').filter(Boolean).reduce((acc, part) => {
+                const [k, v] = part.split('=');
+                acc[k] = v;
+                return acc;
+            }, {});
+        }
+        function getLevelHash() {
+            const h = parseHash();
+            if (h.l !== undefined) {
+                const v = parseInt(h.l, 10);
+                if (!isNaN(v)) return Math.max(1, Math.min(7, v));
+            }
+            return 2;
+        }
+        const getRoomHash   = () => parseHash().room ?? null;
+        const getIDroomHash = () => parseHash().id ?? null;
+        const getMarkerHash = () => parseHash().marker ?? null;
+        const getRouteHash  = () => parseHash().route ?? null;
+
+        function writeHash(changes) {
+            const h = parseHash();
+            Object.keys(changes).forEach(k => {
+                if (changes[k] === null) delete h[k];
+                else h[k] = changes[k];
+            });
+            const out = Object.keys(h).map(k => `${k}=${h[k]}`).join('&');
+            if (window.location.hash !== (out ? '#' + out : '')) {
+                window.location.hash = out;
+            }
+        }
+        const setLevelHash = (f) => writeHash({ l: f });
+        const setRoomHash  = (f) => writeHash({ room: f });
+        const delRoomHash  = () => writeHash({ room: null });
+        const delIDroomHash = () => writeHash({ id: null });
+
+        // =============================================================
+        // 9. Переключение этажа
+        // =============================================================
+        function setFloor(floor) {
+            floor = parseInt(floor, 10);
+            if (!floorGroups[floor]) floor = Object.keys(floorGroups)[0] || 2;
+
+            Object.keys(floorGroups).forEach(f => {
+                const isActive = (parseInt(f, 10) === floor);
+                const g = floorGroups[f];
+                if (g.walls.visible !== isActive) g.walls.setVisible(isActive);
+                if (g.rooms.visible !== isActive) g.rooms.setVisible(isActive);
+                if (g.dop.visible   !== isActive) g.dop.setVisible(isActive);
+                if (g.poi.visible   !== isActive) g.poi.setVisible(isActive);
+            });
+
+            currentFloor = floor;
+            setLevelHash(floor);
+            updateFloorUI(floor);
+            if (window.__updateCenterInfo) window.__updateCenterInfo();
+        }
+
+        function updateFloorUI(floor) {
+            document.querySelectorAll('#floor-control input').forEach(inp => {
+                inp.checked = (parseInt(inp.value, 10) === floor);
+            });
+            document.querySelectorAll('#floor-control label').forEach(l => {
+                const inp = l.previousElementSibling;
+                if (inp && inp.tagName === 'INPUT') {
+                    l.classList.toggle('active', parseInt(inp.value, 10) === floor);
+                }
+            });
+        }
+
+// === Fuse.js: нечёткий поиск по search_data ===
+let fuseIndex = null;
+
+function getFuse() {
+    if (fuseIndex) return fuseIndex;
+    if (typeof Fuse === 'undefined') return null;   // CDN не загрузился
+    if (!window.search_data) return null;            // данные ещё не готовы
+
+    fuseIndex = new Fuse(window.search_data, {
+        keys: [
+            { name: 'label',    weight: 2 },   // название аудитории важнее
+            { name: 'category', weight: 1 }    // категория — второстепенно
+        ],
+        threshold: 0.4,          // 0 — точное совпадение, 1 — «совпадает всё»
+        ignoreLocation: true,    // искать совпадение в любой части строки,
+                                 //   а не только в начале (важно для «304» → «304к2»)
+        minMatchCharLength: 1,   // разрешить односимвольные запросы
+        includeScore: true       // результаты уже приходят отсортированными по релевантности
+    });
+    return fuseIndex;
+}
+
+// Экранирование HTML (чтобы метки с символами <, >, & не ломали разметку)
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
+// Возвращает HTML-метку, в которой точное вхождение запроса обёрнуто в <span class="exact-match">
+function renderLabelWithHighlight(label, query) {
+    const q = (query || '').trim();
+    if (!q) return escapeHtml(label);
+
+    const idx = label.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return escapeHtml(label);  // фаззи-совпадение — без подсветки
+
+    const before = escapeHtml(label.slice(0, idx));
+    const match  = escapeHtml(label.slice(idx, idx + q.length));
+    const after  = escapeHtml(label.slice(idx + q.length));
+    return `${before}<span class="exact-match">${match}</span>${after}`;
+}
+
+        // =============================================================
+        // 10. Поиск: findRoom / findIDroom / clear
+        // =============================================================
+        const searchInput = document.getElementById('search');
+        const searchResults = document.getElementById('search-results');
+        const closeBtn = document.getElementById('closebtn');
+
+       function selectSearchResult(item) {
+    closeBtn.style.display = 'block';
+    setFloor(item.floor);
+    searchInput.value = item.label || '';
+    setRoomHash(item.label);
+
+    const isRoom = window.room_layer &&
+        room_layer.features.some(x => x.properties.id === item.id);
+
+    if (!isRoom) {
+        highlightBuilding(item.id);
+        map.easeTo({ center: [item.x, item.y], zoom: ZOOM_THRESHOLD, duration: 0.8 });
+    } else {
+        highlightRoomById(item.id);
+        map.easeTo({ center: [item.x, item.y], zoom: 21, duration: 0.8 });
+    }
+}
+
+        function findRoom(label) {
+            if (!window.search_data) return;
+            const decoded = decodeURI(label);
+            const item = search_data.find(e => e.label === decoded);
+            if (item) selectSearchResult(item);
+        }
+
+        function findIDroom(idRoom) {
+            if (!window.search_data) return;
+            const item = search_data.find(e => e.id_room == idRoom);
+            if (!item) return;
+            selectSearchResult(item);
+            delIDroomHash();
+        }
+
+        function clearSearch() {
+            clearSearchHighlight();
+            closeBtn.style.display = 'none';
+            searchInput.value = '';
+            searchResults.style.display = 'none';
+            delRoomHash();
+        }
+        window.clear_search = clearSearch;
+
+        let searchDebounceTimer = null;
+
+     function renderSearchResults(query) {
+    if (!window.search_data) return;
+    const q = query.trim();
+    if (!q) {
+        searchResults.style.display = 'none';
+        return;
+    }
+
+    // --- Нечёткий поиск через Fuse (с фолбэком) ---
+    const fuse = getFuse();
+    let matches;
+    if (fuse) {
+        matches = fuse.search(q).slice(0, 40).map(r => r.item);
+    } else {
+        // Если Fuse не загрузился — старая логика .includes()
+        const ql = q.toLowerCase();
+        matches = window.search_data.filter(e => {
+            const label = (e.label    || '').toLowerCase();
+            const cat   = (e.category || '').toLowerCase();
+            return label.includes(ql) || cat.includes(ql);
+        }).slice(0, 40);
+    }
+
+    if (matches.length === 0) {
+        searchResults.innerHTML = '<li class="empty">Ничего не найдено</li>';
+        searchResults.style.display = 'block';
+        return;
+    }
+
+    // --- Группировка по категории (без изменений) ---
+    const byCategory = new Map();
+    matches.forEach(m => {
+        const cat = m.category || '';
+        if (!byCategory.has(cat)) byCategory.set(cat, []);
+        byCategory.get(cat).push(m);
+    });
+
+    let html = '';
+    for (const [cat, items] of byCategory) {
+        if (cat) html += `<li class="category">${cat}</li>`;
+        items.forEach(m => {
+    const label   = m.label || `id ${m.id}`;
+    const display = renderLabelWithHighlight(label, q);   // ← новое
+    const meta = JSON.stringify({
+        id: m.id, id_room: m.id_room, floor: m.floor,
+        x: m.x, y: m.y, label: m.label
+    }).replace(/"/g, '&quot;');
+    html += `<li data-item="${meta}">${display}</li>`;    // ← display вместо label
+});
+    }
+    searchResults.innerHTML = html;
+    searchResults.style.display = 'block';
+}
+
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = setTimeout(() => renderSearchResults(searchInput.value), 80);
+        });
+
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                searchResults.style.display = 'none';
+            }
+        });
+
+        searchResults.addEventListener('click', (e) => {
+            const li = e.target.closest('li[data-item]');
+            if (!li) return;
+            try {
+                const item = JSON.parse(li.dataset.item.replace(/&quot;/g, '"'));
+                selectSearchResult(item);
+            } catch (err) {
+                console.warn('search-results parse failed', err);
+            }
+            searchResults.style.display = 'none';
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#search-box')) {
+                searchResults.style.display = 'none';
+            }
+        });
+
+        // =============================================================
+        // 12. Radio этажей
+        // =============================================================
+        document.querySelectorAll('#floor-control input').forEach(inp => {
+            inp.addEventListener('change', (e) => {
+                clearSearch();
+                map.popupManager.hide();
+                setFloor(parseInt(e.target.value, 10));
+            });
+        });
+
+        // =============================================================
+        // 13. User marker (marker=lon,lat)
+        // =============================================================
+        let userMarker = null;
+
+        function updateUserMarker(markerStr) {
+            if (!markerStr) {
+                if (userMarker) { userMarker.remove(); userMarker = null; }
+                return;
+            }
+            const [lon, lat] = String(markerStr).split(',').map(Number);
+            if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+
+            if (userMarker) {
+                userMarker.setLngLat([lon, lat]);
+            } else {
+                userMarker = new KRB.Marker({
+                    position: [lon, lat],
+                    iconUrl: 'img/Znachok1.png',
+                    iconSize: [47, 76],
+                    anchor: [0.5, 1.0],
+                    minZoom: 19,
+                    clusterable: false
+                });
+                userMarker.addTo(map);
+            }
+        }
+
+        // =============================================================
+        // 14. Маршрут: playback через once('moveend')
+        // =============================================================
+        const routeLocations = [
+            { id: '0', title: 'Вход в главное здание',            description: 'Начало маршрута',                camera: { center: [37.661877, 55.763536], zoom: 21 }, floor: 2 },
+            { id: '1', title: 'Двигайтесь к лестнице',             description: '51 метр',                        camera: { center: [37.662257, 55.763508], zoom: 19 }, floor: 2 },
+            { id: '2', title: 'Поднимитесь на один этаж',          description: 'три пролёта, 30 ступеней',       camera: { center: [37.662509, 55.763501], zoom: 21 }, floor: 2 },
+            { id: '3', title: 'Пройдите по переходу в Старый корпус', description: '111 метров, 8 ступеней',      camera: { center: [37.662692, 55.763844], zoom: 19 }, floor: 3 },
+            { id: '4', title: 'Розовый зал',                       description: 'Вы на месте!',                    camera: { center: [37.662818, 55.764194], zoom: 21 }, floor: 3 }
+        ];
+
+        const titleEl = document.getElementById('location-title');
+        const descEl = document.getElementById('location-description');
+        const pauseBtn = document.getElementById('pause');
+
+        let routeActive = false;
+        let pendingRouteIndex = null;
+        let routeLayersByFloor = {};   // floor -> { lines: Layer, pois: Layer }
+
+        pauseBtn.addEventListener('click', () => {
+            pauseBtn.classList.toggle('pause');
+            if (!pauseBtn.classList.contains('pause') && pendingRouteIndex !== null) {
+                const next = pendingRouteIndex;
+                pendingRouteIndex = null;
+                routePlayback(next);
+            }
+        });
+
+        function buildRouteLayers(numRoute) {
+            if (!window.route_layer || !window.route_poi_layer) return;
+            const byFloor = {};
+
+            route_layer.features
+                .filter(f => f.properties.route === numRoute)
+                .forEach(f => {
+                    const floor = f.properties.floor;
+                    if (!byFloor[floor]) {
+                        byFloor[floor] = {
+                            lines: new KRB.Layer().addTo(map),
+                            pois: new KRB.Layer().addTo(map)
+                        };
+                    }
+                    const coords = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
+                    coords.forEach(cs => {
+                        byFloor[floor].lines.add(new KRB.Polyline({
+                            positions: cs,
+                            color: '#f00',
+                            width: 3,
+                            opacity: 0.7,
+                            altitude: 0.5,
+                            altitudeMode: 'absolute',
+                            depthTest: true,
+                            minZoom: 0
+                        }));
+                    });
+                });
+
+            route_poi_layer.features
+                .filter(f => f.properties.route === numRoute)
+                .forEach(f => {
+                    const props = f.properties;
+                    const floor = props.floor;
+                    if (!byFloor[floor]) {
+                        byFloor[floor] = {
+                            lines: new KRB.Layer().addTo(map),
+                            pois: new KRB.Layer().addTo(map)
+                        };
+                    }
+                    const [lon, lat] = f.geometry.coordinates;
+                    const onFloorLabel = Number.isFinite(props.onFloor) && props.onFloor >= 0
+                        ? String(props.onFloor) : '';
+                    byFloor[floor].pois.add(new KRB.Marker({
+                        position: [lon, lat],
+                        iconUrl: poiIconUrl(props.type),
+                        iconSize: [32, 32],
+                        anchor: [0.5, 1.0],
+                        minZoom: 19,
+                        clusterable: false,
+                        title: onFloorLabel,
+                        titleMinZoom: 19,
+                        titleStyle: {
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                            color: '#000',
+                            background: 'rgba(255,255,255,0.85)',
+                            padding: '1px 4px',
+                            borderRadius: '3px'
+                        },
+                        titleOffset: [0, 20]
+                    }));
+                });
+
+            routeLayersByFloor = byFloor;
+
+            Object.values(byFloor).forEach(g => {
+                g.lines.setVisible(false);
+                g.pois.setVisible(false);
+            });
+        }
+
+        function setRouteFloorVisible(floor) {
+            Object.keys(routeLayersByFloor).forEach(f => {
+                const isActive = (parseInt(f, 10) === floor);
+                const g = routeLayersByFloor[f];
+                if (g.lines.visible !== isActive) g.lines.setVisible(isActive);
+                if (g.pois.visible  !== isActive) g.pois.setVisible(isActive);
+            });
+        }
+
+        function routePlayback(index) {
+            if (!routeActive) return;
+            const loc = routeLocations[index];
+            titleEl.textContent = loc.title;
+            descEl.textContent = loc.description;
+            setFloor(loc.floor);
+
+            // Продолжим когда камера остановится. once('moveend') срабатывает через
+            // 100 мс после остановки. Fallback на случай, если события недоступны.
+            let fired = false;
+            const advance = () => {
+                if (fired) return;
+                fired = true;
+                if (!routeActive) return;
+                if (pauseBtn.classList.contains('pause')) {
+                    pendingRouteIndex = (index + 1) % routeLocations.length;
+                    return;
+                }
+                setTimeout(() => routePlayback((index + 1) % routeLocations.length), 2500);
+            };
+
+            if (typeof map.once === 'function') {
+                map.once('moveend', advance);
+                setTimeout(advance, 5000);       // страховка
+            } else {
+                setTimeout(advance, 3500);       // fallback для старых сборок
+            }
+
+            map.easeTo({
+                center: loc.camera.center,
+                zoom: loc.camera.zoom,
+                duration: 1.0
+            });
+        }
+
+        function startRoute(numRoute) {
+            routeActive = true;
+            pauseBtn.style.display = 'block';
+            buildRouteLayers(numRoute);
+            routePlayback(0);
+        }
+
+        // =============================================================
+        // 15. Обработка hashchange
+        // =============================================================
+        function processHash() {
+            const room   = getRoomHash();
+            const idRoom = getIDroomHash();
+            const lvl    = getLevelHash();
+            const marker = getMarkerHash();
+
+            if (room) findRoom(room);
+            else if (idRoom) findIDroom(idRoom);
+            else setFloor(lvl);
+
+            updateUserMarker(marker);
+        }
+
+        window.addEventListener('hashchange', () => {
+            clearTimeout(window.__hashTimer);
+            window.__hashTimer = setTimeout(processHash, 100);
+        });
+
+        // =============================================================
+        // 15a. Информация о корпусе и этаже под центром карты
+        // =============================================================
+        const centerInfoEl = document.getElementById('center-info');
+
+        // Корпуса, где уровни смещены на один этаж (2-й уровень = 1-й этаж)
+        const FLOOR_OFFSET_CORPS = new Set([1, 6]);   // 1 — Старый (историч.), 6 — Шестой
+
+        // Точка внутри одного кольца (ray casting). ring: [[lon, lat], ...]
+        function pointInRing(lon, lat, ring) {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [xi, yi] = ring[i];
+                const [xj, yj] = ring[j];
+                const intersect = ((yi > lat) !== (yj > lat)) &&
+                    (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        // Точка внутри полигона (с учётом дыр: первое кольцо — внешнее, остальные — дыры)
+        function pointInPolygonRings(lon, lat, rings) {
+            if (!rings.length || !pointInRing(lon, lat, rings[0])) return false;
+            for (let k = 1; k < rings.length; k++) {
+                if (pointInRing(lon, lat, rings[k])) return false;
+            }
+            return true;
+        }
+
+        // Расстояние от точки до отрезка (в условных единицах с поправкой на широту)
+        function distToSegment(px, py, ax, ay, bx, by) {
+            const dx = bx - ax, dy = by - ay;
+            const len2 = dx * dx + dy * dy;
+            let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+            t = Math.max(0, Math.min(1, t));
+            const cx = ax + t * dx - px, cy = ay + t * dy - py;
+            return Math.sqrt(cx * cx + cy * cy);
+        }
+
+        // Расстояние от точки до полигона: 0, если внутри; иначе до ближайшего ребра колец
+        function distToPolygonRings(lon, lat, rings, kx) {
+            if (pointInPolygonRings(lon, lat, rings)) return 0;
+            let best = Infinity;
+            for (const ring of rings) {
+                for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                    const [ax, ay] = ring[j];
+                    const [bx, by] = ring[i];
+                    const d = distToSegment(lon * kx, lat, ax * kx, ay, bx * kx, by);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        // Корпус, под которым находится точка; если её нет ни в одном полигоне —
+        // ближайший по расстоянию до центра камеры. Возвращает свойства или null.
+        // Полигон самого университета (corp 20) — общая территория, а не корпус:
+        // он охватывает все здания и не должен выигрывать у них по расстоянию.
+        const UNIVERSITY_CORP = 20;
+
+        function findCorpAt(lon, lat) {
+            if (!window.corpus_layer) return null;
+            const kx = Math.cos(lat * Math.PI / 180);   // поправка долготы по широте
+            let bestProps = null;
+            let bestDist = Infinity;
+            for (const f of corpus_layer.features) {
+                if (f.properties.corp === UNIVERSITY_CORP) continue;
+                let minD = Infinity;
+                eachRing(f, rings => {
+                    const d = distToPolygonRings(lon, lat, rings, kx);
+                    if (d < minD) minD = d;
+                });
+                if (minD < bestDist) {
+                    bestDist = minD;
+                    bestProps = f.properties;
+                    if (bestDist === 0) break;   // попали внутрь — дальше искать нет смысла
+                }
+            }
+            return bestProps;
+        }
+
+        // Номер этажа для отображения: для Старого и Шестого корпусов уровень − 1
+        function displayFloor(corp, level) {
+            return FLOOR_OFFSET_CORPS.has(corp) ? level - 1 : level;
+        }
+
+        const CENTER_INFO_MIN_ZOOM = 20;   // показывать только при зуме выше 17
+
+        let lastCenterInfoKey = null;
+        function updateCenterInfo() {
+            if (map.getZoom() <= CENTER_INFO_MIN_ZOOM) {
+                centerInfoEl.classList.add('hidden');
+                lastCenterInfoKey = null;
+                return;
+            }
+            centerInfoEl.classList.remove('hidden');
+
+            const [lon, lat] = map.getCenter();
+            const corp = findCorpAt(lon, lat);
+
+            if (!corp) {               // корпуса ещё не загружены
+                if (lastCenterInfoKey !== '') {
+                    centerInfoEl.innerHTML = '';
+                    lastCenterInfoKey = '';
+                }
+                return;
+            }
+
+            const floor = displayFloor(corp.corp, currentFloor);
+            const key = corp.corp + '|' + floor;
+            if (key === lastCenterInfoKey) return;
+            lastCenterInfoKey = key;
+
+            centerInfoEl.innerHTML =
+                `<span class="ci-corp">${escapeHtml(corp.name)}</span>` +
+                ` <span class="ci-floor"> ${floor} этаж</span>`;
+        }
+
+        // Обновляем при движении камеры и при смене этажа
+        map.on('move', updateCenterInfo);
+        map.on('moveend', updateCenterInfo);
+        window.__updateCenterInfo = updateCenterInfo;
+
+        // =============================================================
+        // 16. Старт
+        // =============================================================
+        try {
+            await loadScheduleMap();
+            
+            buildAllFloors();
+            buildBuildingLayer();
+
+
+            const routeHash = getRouteHash();
+            if (routeHash) startRoute(parseInt(routeHash, 10) || 1);
+
+            processHash();
+        } catch (e) {
+            console.error('Инициализация карты упала:', e);
+        }
+
+
+
+
+        window.__map = map;
+    </script>
+
+</body>
+</html>

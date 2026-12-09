@@ -5,10 +5,17 @@ import { VECTOR_TILE_RENDER_ORDER } from './VectorTileTypes.js';
 import { assetUrl, getBundledWorkerSources } from './assets.js';
 import { fetchVectorTileBytes } from './PMTiles.js';
 // Функция, а не константа: ресурсы бандла регистрируются после загрузки модуля.
-export const getDefaultWorkerScripts = () => [
-    assetUrl('js_TP/tpb.js'),
-    assetUrl('js_TP/earcut.js'),
-];
+// В бандле исходники воркеров вшиты целиком (registerBundledWorkerSources) и читаются
+// из памяти, поэтому URL-ы здесь — только ключи; assetUrl не вызывается,
+// чтобы не было предупреждений «не вшит в бандл».
+export const getDefaultWorkerScripts = () => {
+    if (getBundledWorkerSources())
+        return ['js_TP/tpb.js', 'js_TP/earcut.js'];
+    return [
+        assetUrl('js_TP/tpb.js'),
+        assetUrl('js_TP/earcut.js'),
+    ];
+};
 const _workerBlobUrlCache = new Map();
 // Временные объекты для ориентации точек на глобусе (без аллокаций на тайл).
 const _UP = new THREE.Vector3(0, 1, 0);

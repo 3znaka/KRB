@@ -7,10 +7,16 @@ import { assetUrl, getBundledWorkerSources } from './assets.js';
 import { fetchVectorTileBytes } from './PMTiles.js';
 
 // Функция, а не константа: ресурсы бандла регистрируются после загрузки модуля.
-export const getDefaultWorkerScripts = (): string[] => [
-    assetUrl('js_TP/tpb.js'),
-    assetUrl('js_TP/earcut.js'),
-];
+// В бандле исходники воркеров вшиты целиком (registerBundledWorkerSources) и читаются
+// из памяти, поэтому URL-ы здесь — только ключи; assetUrl не вызывается,
+// чтобы не было предупреждений «не вшит в бандл».
+export const getDefaultWorkerScripts = (): string[] => {
+    if (getBundledWorkerSources()) return ['js_TP/tpb.js', 'js_TP/earcut.js'];
+    return [
+        assetUrl('js_TP/tpb.js'),
+        assetUrl('js_TP/earcut.js'),
+    ];
+};
 
 const _workerBlobUrlCache = new Map<string, Promise<string>>();
 

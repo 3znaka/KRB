@@ -10,7 +10,7 @@ import { VectorTileWorkerMixin, getDefaultWorkerScripts } from './VectorTileWork
 import { VectorTileCoverageMixin } from './VectorTileCoverage.js';
 import { VectorTileLoadingMixin } from './VectorTileLoading.js';
 import { VectorTileLifecycleMixin } from './VectorTileLifecycle.js';
-import { assetUrl } from './assets.js';
+import { assetUrl, getBundledWorkerSources } from './assets.js';
 import { IS_BUNDLE_BUILD } from './build-flag.js';
 import { isTileJsonUrl } from './TileJSON.js';
 let _nextVectorLabelLayerId = 1;
@@ -220,6 +220,10 @@ export class VectorTile {
         this.buildings3dEdgeOpacity = options.buildings3dEdgeOpacity ?? this.buildings3dOpacity;
         this._workerScriptUrls = rawScripts.map((s) => {
             if (/^https?:\/\//i.test(s) || s.startsWith('/'))
+                return s;
+            // В бандле исходники воркеров уже вшиты (getBundledWorkerSources), URL не нужен:
+            // ключ передаём как есть, без assetUrl (иначе — предупреждения «не вшит в бандл»).
+            if (IS_BUNDLE_BUILD && getBundledWorkerSources())
                 return s;
             if (!_MODULE_DIR)
                 return assetUrl(s);

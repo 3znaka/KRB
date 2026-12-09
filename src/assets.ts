@@ -38,19 +38,48 @@ export function assetUrl(relPath: string): string {
     return new URL(relPath, _MODULE_DIR).href;
 }
 
-/** Вшитое содержимое Draco (текст wrapper'а и wasm); в обычном режиме null. */
-export interface BundledDraco {
-    wrapperJs: string;
-    wasm: ArrayBuffer;
+/** Вшитое содержимое Draco: wrapper и wasm сжаты gzip и закодированы base64. */
+export interface BundledDracoGz {
+    wrapperGzB64: string;
+    wasmGzB64: string;
 }
-let _bundledDraco: BundledDraco | null = null;
+let _bundledDracoGz: BundledDracoGz | null = null;
+const _dracoCache: { wrapper?: Promise<string>; wasm?: Promise<ArrayBuffer> } = {};
 
-export function registerBundledDraco(d: BundledDraco): void {
-    _bundledDraco = d;
+export function registerBundledDracoGz(d: BundledDracoGz): void {
+    _bundledDracoGz = d;
 }
 
-export function getBundledDraco(): BundledDraco | null {
-    return _IS_BUNDLED ? _bundledDraco : null;
+/** Декодирует base64 → байты → gunzip. Ошибка пробрасывается наружу (не глотается). */
+async function gunzipB64(b64: string): Promise<Uint8Array> {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (typeof DecompressionStream === 'undefined') {
+        throw new Error('KRB: DecompressionStream недоступен — нужен современный браузер для распаковки Draco');
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Текст wrapper'а Draco (распаковывается один раз, кешируется). null — вне бандла. */
+export function getBundledDracoWrapper(): Promise<string> | null {
+    if (!_IS_BUNDLED || !_bundledDracoGz) return null;
+    if (!_dracoCache.wrapper) {
+        _dracoCache.wrapper = gunzipB64(_bundledDracoGz.wrapperGzB64)
+            .then((b) => new TextDecoder('utf-8').decode(b));
+    }
+    return _dracoCache.wrapper;
+}
+
+/** Байты wasm-декодера Draco (распаковываются один раз, кешируются). null — вне бандла. */
+export function getBundledDracoWasm(): Promise<ArrayBuffer> | null {
+    if (!_IS_BUNDLED || !_bundledDracoGz) return null;
+    if (!_dracoCache.wasm) {
+        _dracoCache.wasm = gunzipB64(_bundledDracoGz.wasmGzB64)
+            .then((b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+    }
+    return _dracoCache.wasm;
 }
 
 /** Вшитые исходники воркеров (tpb.js и earcut.js как текст), без fetch к файлам. */

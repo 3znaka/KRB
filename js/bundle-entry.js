@@ -1,5 +1,5 @@
 /** Entry самодостаточного бандла KRB.bundle.min.js: регистрирует вшитые ресурсы и реэкспортирует API. */
-import { registerBundledAsset, registerBundledDraco, registerBundledWorkerSources, registerBundledCustomCrs, registerBundledEpsgDefsGz, } from './assets.js';
+import { registerBundledAsset, registerBundledDracoGz, registerBundledWorkerSources, registerBundledCustomCrs, registerBundledEpsgDefsGz, } from './assets.js';
 // ── sprite (VectorTile иконки) ────────────────────────────────────────────
 import spriteJsonText from './sprite/sprite.json?text';
 import spritePng from './sprite/sprite.png';
@@ -38,8 +38,9 @@ import demo22 from './demotiles/22.webp';
 import demo23 from './demotiles/23.webp';
 import demo24 from './demotiles/24.webp';
 // ── Draco ────────────────────────────────────────────────────────────────
-import dracoWrapperText from './js_TP/draco/draco_wasm_wrapper.js?text';
-import dracoWasm from './js_TP/draco/draco_decoder.wasm';
+// Оба файла сжаты gzip и вшиты base64 (плагин ?gzb64); распаковка лениво, см. assets.ts.
+import dracoWrapperGzB64 from './js_TP/draco/draco_wasm_wrapper.js?gzb64';
+import dracoWasmGzB64 from './js_TP/draco/draco_decoder.wasm?gzb64';
 // ── Воркеры (исходники как строки, ?text) ───────────────────────────────
 // Срез для воркера (VectorTile + Protobuf, ~17 КБ) вместо полного tpb (~695 КБ).
 // Собирается из src_for_tpb/vendor-entry-worker.js — см. build.bundle.mjs.
@@ -75,9 +76,9 @@ const demoTiles = [
 ];
 demoTiles.forEach((url, i) => registerBundledAsset(`demotiles/${i + 1}.webp`, url));
 registerBundledWorkerSources({ tpb: tpbText, earcut: earcutText });
-registerBundledDraco({
-    wrapperJs: dracoWrapperText,
-    wasm: dracoWasm,
+registerBundledDracoGz({
+    wrapperGzB64: dracoWrapperGzB64,
+    wasmGzB64: dracoWasmGzB64,
 });
 // Файлы экспортируют спек через `export default {...}`. Регистрируем в форме модуля
 // { default: spec } — так же, как его получает динамический import() в обычном режиме.

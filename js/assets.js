@@ -37,12 +37,42 @@ export function assetUrl(relPath) {
     }
     return new URL(relPath, _MODULE_DIR).href;
 }
-let _bundledDraco = null;
-export function registerBundledDraco(d) {
-    _bundledDraco = d;
+let _bundledDracoGz = null;
+const _dracoCache = {};
+export function registerBundledDracoGz(d) {
+    _bundledDracoGz = d;
 }
-export function getBundledDraco() {
-    return _IS_BUNDLED ? _bundledDraco : null;
+/** Декодирует base64 → байты → gunzip. Ошибка пробрасывается наружу (не глотается). */
+async function gunzipB64(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++)
+        bytes[i] = bin.charCodeAt(i);
+    if (typeof DecompressionStream === 'undefined') {
+        throw new Error('KRB: DecompressionStream недоступен — нужен современный браузер для распаковки Draco');
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+/** Текст wrapper'а Draco (распаковывается один раз, кешируется). null — вне бандла. */
+export function getBundledDracoWrapper() {
+    if (!_IS_BUNDLED || !_bundledDracoGz)
+        return null;
+    if (!_dracoCache.wrapper) {
+        _dracoCache.wrapper = gunzipB64(_bundledDracoGz.wrapperGzB64)
+            .then((b) => new TextDecoder('utf-8').decode(b));
+    }
+    return _dracoCache.wrapper;
+}
+/** Байты wasm-декодера Draco (распаковываются один раз, кешируются). null — вне бандла. */
+export function getBundledDracoWasm() {
+    if (!_IS_BUNDLED || !_bundledDracoGz)
+        return null;
+    if (!_dracoCache.wasm) {
+        _dracoCache.wasm = gunzipB64(_bundledDracoGz.wasmGzB64)
+            .then((b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    }
+    return _dracoCache.wasm;
 }
 let _bundledWorkerSources = null;
 export function registerBundledWorkerSources(s) {

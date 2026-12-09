@@ -15,3 +15,5 @@ declare module '*.js?text'     { const src: string; export default src; }
 declare module '*.json?text'   { const src: string; export default src; }
 declare module '*.svg?text'    { const src: string; export default src; }
 declare module '*.json?gzb64'  { const b64: string; export default b64; }
+declare module '*.wasm?gzb64'  { const b64: string; export default b64; }
+declare module '*.js?gzb64'    { const b64: string; export default b64; }

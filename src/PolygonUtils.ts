@@ -512,7 +512,7 @@ export function sphericalCentroidLonLat(lonLats: Array<[number, number]>): [numb
 
 /** CDT: сначала контуры (внешнее кольцо и дыры), затем Steiner-точки без ограничений. */
 export function triangulatePolygonCDT(
-    coords: number[], holeIndices: number[], contourCount: number,
+    coords: number[], holeIndices: number[], contourCount: number, debugName?: string,
 ): number[] {
     const n = coords.length / 2;
     if (n < 3) return [];
@@ -536,6 +536,43 @@ export function triangulatePolygonCDT(
     // (interior) отбрасывает всё, когда контур разорван антимеридианом или
     // полюсом. Критерий — центроид треугольника внутри полигона (even-odd).
     const tris: number[][] = cdt2d(points, edges, { delaunay: true, interior: true, exterior: true });
+
+    // ДИАГНОСТИКА (временная): дубликаты точек, вырожденные и отброшенные треугольники.
+    // Включается только при window.__triDebug = true.
+    if (typeof window !== 'undefined' && (window as any).__triDebug) {
+        const seen = new Map<string, number>();
+        let dup = 0;
+        const dupInfo: string[] = [];
+        for (let i = 0; i < n; i++) {
+            const k = points[i][0].toFixed(9) + ',' + points[i][1].toFixed(9);
+            if (seen.has(k)) {
+                dup++;
+                if (dupInfo.length < 4) {
+                    const j = seen.get(k)!;
+                    // Тип вершины: контурная (i < contourCount) или Steiner/дуга (>= contourCount).
+                    dupInfo.push(
+                        `idx ${j}${j < contourCount ? '(контур)' : '(steiner)'} и ${i}${i < contourCount ? '(контур)' : '(steiner)'} ` +
+                        `в (${points[i][0].toFixed(6)}, ${points[i][1].toFixed(6)}) ` +
+                        `разность=${Math.abs(points[i][0] - points[j][0]).toExponential(1)}, ` +
+                        `${Math.abs(points[i][1] - points[j][1]).toExponential(1)}`,
+                    );
+                }
+            } else seen.set(k, i);
+        }
+        let degen = 0;
+        for (const t of tris) {
+            const a = points[t[0]], b = points[t[1]], c = points[t[2]];
+            const area2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+            if (area2 < 1e-12) degen++;
+        }
+        (window as any).__triDebugLog = (window as any).__triDebugLog || [];
+        (window as any).__triDebugLog.push({
+            name: debugName ?? '?',
+            points: n, contour: contourCount, rings: starts.length,
+            edges: edges.length, duplicatePoints: dup, cdtTris: tris.length, degenerateTris: degen,
+            dupInfo,
+        });
+    }
 
     // Bounding box каждого кольца: точка вне bbox заведомо не даёт пересечений
     // с его рёбрами, и кольцо можно пропустить. Без этого проверка

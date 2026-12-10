@@ -40,6 +40,15 @@
         <label><input type="radio" name="tri" value="cdt2d"> cdt2d (CDT)</label>
     </fieldset>
 
+    <fieldset>
+        <legend>Диагностика</legend>
+        <label><input type="checkbox" id="dbgCdt"> лог CDT (дубликаты точек, вырожденные)</label>
+        <label>фильтр по имени: <input type="text" id="dbgName" value="Morocco" style="width:120px"></label>
+        <div id="diag" style="font: 12px/1.45 monospace; white-space: pre;">—</div>
+        <div id="cdtLog" style="font: 11px/1.4 monospace; white-space: pre; max-height: 220px; overflow: auto; margin-top: 6px; border-top: 1px solid #ddd; padding-top: 4px;"></div>
+        <button id="copyLog" type="button" style="margin-top:4px;">Скопировать лог</button>
+    </fieldset>
+
     <div id="status">загрузка…</div>
 </div>
 
@@ -63,6 +72,7 @@ const map = new KRB.Map({
     target: 'map',
     crs: 'EPSG:3395',
     layers: [],
+
     graticule,
     view: new KRB.View({ centerLonLat: [10, 20], zoom: 1, minZoom: 0, maxZoom: 12 }),
 });
@@ -76,6 +86,134 @@ function currentTriangulator() {
     return document.querySelector('input[name="tri"]:checked').value;
 }
 
+// ---------------------------------------------------------------------
+// Диагностика
+// ---------------------------------------------------------------------
+const diagEl = document.getElementById('diag');
+const diag = { buildMs: 0, fps: 0, tris: 0, flipped: 0, degenerate: 0, polys: 0, flippedPct: 0 };
+
+// FPS: считаем кадры rAF за последнюю секунду.
+let frames = 0, lastFpsT = performance.now();
+(function fpsLoop(now) {
+    frames++;
+    if (now - lastFpsT >= 1000) {
+        diag.fps = Math.round(frames * 1000 / (now - lastFpsT));
+        frames = 0;
+        lastFpsT = now;
+        renderDiag();
+    }
+    requestAnimationFrame(fpsLoop);
+})(performance.now());
+
+// ---- Лог CDT (из triangulatePolygonCDT через window.__triDebug) ----
+const dbgCdtEl = document.getElementById('dbgCdt');
+const cdtLogEl = document.getElementById('cdtLog');
+function syncDebugFlag() {
+    window.__triDebug = dbgCdtEl.checked;
+    window.__triDebugLog = [];
+}
+dbgCdtEl.addEventListener('change', () => { syncDebugFlag(); buildLayer(); });
+document.getElementById('copyLog').addEventListener('click', async () => {
+    const txt = cdtLogEl.textContent || '';
+    try { await navigator.clipboard.writeText(txt); statusEl.textContent += '\nлог скопирован'; }
+    catch { statusEl.textContent += '\nне удалось скопировать — выделите текст вручную'; }
+});
+
+/** Показывает записи лога CDT: сначала подозрительные (дубликаты/вырожденные). */
+function renderCdtLog() {
+    if (!dbgCdtEl.checked) { cdtLogEl.textContent = ''; return; }
+    const log = window.__triDebugLog || [];
+    if (!log.length) { cdtLogEl.textContent = 'лога нет (включите cdt2d и режим глобуса)'; return; }
+    const filter = (document.getElementById('dbgName').value || '').trim().toLowerCase();
+    const rows = filter ? log.filter(r => (r.name || '').toLowerCase().includes(filter)) : log;
+    const bad = log.filter(r => r.duplicatePoints > 0 || r.degenerateTris > 0);
+    const lines = [
+        `всего вызовов CDT: ${log.length}, с дубликатами/вырожденными: ${bad.length}`,
+        filter ? `по фильтру «${filter}»: ${rows.length}` : '',
+        '',
+    ];
+    if (!rows.length) {
+        lines.push(`«${filter}» не найден среди вызовов CDT`);
+        lines.push('имена вызовов CDT:');
+        lines.push([...new Set(log.map(r => r.name))].join(', '));
+    }
+    for (const r of rows.slice(0, 80)) {
+        const flag = (r.duplicatePoints > 0 || r.degenerateTris > 0) ? ' !!' : '';
+        lines.push(
+            `${r.name} | pts=${r.points} contour=${r.contour} rings=${r.rings} ` +
+            `dup=${r.duplicatePoints} degen=${r.degenerateTris} tris=${r.cdtTris}${flag}`
+        );
+        for (const d of (r.dupInfo || [])) lines.push(`    дубликат: ${d}`);
+    }
+    cdtLogEl.textContent = lines.join('\n');
+}
+document.getElementById('dbgName').addEventListener('input', renderCdtLog);
+
+// Таймер: раз в секунду перерисовываем лог, пока очередь LOD строит полигоны.
+// Очередь пуста, когда число вызовов CDT не растёт 3 секунды подряд.
+let lastCount = -1, stableTicks = 0;
+const queueStatusEl = document.createElement('div');
+queueStatusEl.style.cssText = 'font: 11px/1.4 monospace; color:#555; margin-top:4px;';
+cdtLogEl.parentNode.insertBefore(queueStatusEl, cdtLogEl);
+setInterval(() => {
+    if (!dbgCdtEl.checked) { queueStatusEl.textContent = ''; lastCount = -1; stableTicks = 0; return; }
+    const count = (window.__triDebugLog || []).length;
+    if (count === lastCount) stableTicks++; else { stableTicks = 0; lastCount = count; }
+    const state = stableTicks >= 3 ? 'очередь пуста' : 'строится… (обновляется каждую секунду)';
+    queueStatusEl.textContent = `вызовов CDT: ${count} — ${state}`;
+    renderCdtLog();
+}, 1000);
+
+function renderDiag() {
+    diagEl.textContent =
+        `построение слоя: ${diag.buildMs.toFixed(1)} мс\n` +
+        `fps (rAF):       ${diag.fps}\n` +
+        `полигонов:       ${diag.polys}\n` +
+        `треугольников:   ${diag.tris}\n` +
+        `вырожденных:     ${diag.degenerate}\n` +
+        `«перевёрнутых»:  ${diag.flipped} (${diag.flippedPct.toFixed(2)}%)`;
+}
+
+/**
+ * Сканирует заливки слоя в worldGroup и считает треугольники.
+ * «Перевёрнутые» — треугольники с знаком площади, противоположным большинству
+ * в своём полигоне: признак перекрута/ложного уха. Вырожденные — нулевая площадь.
+ * Работает в проецированных (x,z) координатах, т.е. в том, что реально рисуется.
+ */
+function collectTriangleStats() {
+    const stats = { polys: 0, tris: 0, flipped: 0, degenerate: 0 };
+    const pos = (g) => g?.attributes?.position?.array;
+    map.worldGroup?.traverse((obj) => {
+        const geo = obj.geometry;
+        const idx = geo?.index?.array;
+        const p = pos(geo);
+        // Заливка — меш с индексами, не линия/точка; берём только треугольные индексы.
+        if (!idx || !p || !obj.isMesh || idx.length < 3) return;
+        const n = idx.length / 3;
+        let pos_ = 0, neg = 0;
+        const areas = new Float64Array(n);
+        for (let t = 0; t < n; t++) {
+            const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+            // Проекция на плоскость (x, z): верх меша. Знак площади — ориентация.
+            const ax = p[a], az = p[a + 2];
+            const bx = p[b], bz = p[b + 2];
+            const cx = p[c], cz = p[c + 2];
+            const twice = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+            areas[t] = twice;
+            if (Math.abs(twice) < 1e-9) stats.degenerate++;
+            else if (twice > 0) pos_++; else neg++;
+        }
+        const major = pos_ >= neg ? 1 : -1;
+        for (let t = 0; t < n; t++) {
+            if (Math.abs(areas[t]) < 1e-9) continue;
+            if (Math.sign(areas[t]) !== major) stats.flipped++;
+        }
+        stats.polys++;
+        stats.tris += n;
+    });
+    return stats;
+}
+
 function buildLayer() {
     if (layer) { layer.removeFromMap(); layer = null; }
 
@@ -83,9 +221,12 @@ function buildLayer() {
     const isGlobe = document.querySelector('input[name="mode"]:checked').value === 'globe';
 
     // Алгоритм триангуляции задаётся опцией слоя triangulator: 'earcut' | 'cdt2d'.
+    syncDebugFlag();
+    const t0 = performance.now();
     layer = new KRB.GeoJSONLayer({
         data: worldGeo,
         crs: 'EPSG:4326',
+           // extendAntarctica: true,
         fill: '#aa0101',
         stroke: '#000000',
         strokeWidth: 0.3,
@@ -93,11 +234,25 @@ function buildLayer() {
         triangulator: tri,
     });
     layer.addTo(map);
+    diag.buildMs = performance.now() - t0;
+
+    // Статистика после того, как полигоны реально построены (даём кадр).
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        const s = collectTriangleStats();
+        diag.polys = s.polys;
+        diag.tris = s.tris;
+        diag.flipped = s.flipped;
+        diag.degenerate = s.degenerate;
+        diag.flippedPct = s.tris ? (s.flipped / s.tris) * 100 : 0;
+        renderDiag();
+        renderCdtLog();
+    }));
 
     statusEl.textContent =
         `режим: ${isGlobe ? 'глобус' : 'плоская карта'}\n` +
         `триангуляция: ${tri}\n` +
         `полигонов: ${worldGeo.features.length}`;
+    renderDiag();
 }
 
 function applyMode() {

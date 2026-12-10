@@ -925,6 +925,10 @@ _hasAntimeridianWrap(this: Polygon): boolean {
                     planeCoords.push(px, py);
                 }
             }
+            // Плоская карта: триангулируем в ПРОЕЦИРОВАННЫХ координатах (coords),
+            // а не в lon/lat (triCoords) — иначе уши/дыры считаются в другой
+            // геометрии, чем рисуются на экране (перекрут в Антарктиде и т.п.).
+            if (!isGlobe) planeCoords = coords;
             indices = triangulatePolygonEarcut(planeCoords, holeIndices);
             if (indices.length === 0) indices = triangulatePolygonEarcut(coords, holeIndices);
             if (isGlobe) indices = filterNearDegenerateTriangles(planeCoords, indices);
@@ -944,7 +948,28 @@ _hasAntimeridianWrap(this: Polygon): boolean {
                 for (const [x, z] of this._worldCoords) points2D.push(new THREE.Vector2(x, z));
             }
         } else {
-            indices = triangulatePolygonCDT(triCoords, holeIndices, contourCount);
+            // Плоская карта: CDT в проекции (coords), чтобы inside-фильтр и
+            // constraints совпадали с тем, что рисуется.
+            // Глобус: lon/lat-развёртка разрывна, и inside-фильтр теряет законные
+            // треугольники (дыры). Триангулируем в азимутальной равнодистантной
+            // проекции с центром в сферическом центроиде полигона — она непрерывна.
+            let cdtCoords = coords;
+            if (isGlobe) {
+                const cdtCenter = sphericalCentroidLonLat(
+                    this._vertexLonLat.slice(0, contourCount).filter((p): p is [number, number] => !!p),
+                );
+                cdtCoords = [];
+                for (let i = 0; i < triCoords.length; i += 2) {
+                    const [px, py] = azimuthalEquidistant(
+                        triCoords[i], triCoords[i + 1], cdtCenter[0], cdtCenter[1],
+                    );
+                    cdtCoords.push(px, py);
+                }
+            }
+            indices = triangulatePolygonCDT(
+                cdtCoords, holeIndices, contourCount,
+                this._title || (this._properties as any)?.name || '?',
+            );
         }
         if (indices.length === 0) {
             console.warn('Polygon: triangulation returned no triangles');

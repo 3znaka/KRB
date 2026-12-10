@@ -784,6 +784,11 @@ export interface GeoJSONLayerOptions {
 
     extendAntarctica?: boolean;
 
+    /** Алгоритм триангуляции заливки полигонов: 'auto' | 'earcut' | 'cdt2d'. */
+    triangulator?: 'auto' | 'earcut' | 'cdt2d';
+    /** Синоним triangulator (совместимость). */
+    defaultPolygonTriangulator?: 'auto' | 'earcut' | 'cdt2d';
+
     featureFilter?: FeatureFilterInput;
     /** @deprecated Используйте `featureFilter`. */
     filter?: FeatureFilterInput;

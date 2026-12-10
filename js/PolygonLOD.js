@@ -105,6 +105,12 @@ export const PolygonLODMixin = {
                 // ограничена видимой полусферой.
                 const lonLat = nn.lonLat ?? nn.coord;
                 const crsRef = nn.lonLat ? 'EPSG:4326' : this._crs;
+                // Точная копия предыдущего принятого узла (lon/lat совпадают бит-в-бит)
+                // даёт нулевой отрезок: CDT получает дубликат вершины и ломает flood-fill
+                // (полосы на Морокко и т.п.). Пропускаем такой узел до денсификации.
+                if (prevLonLat && lonLat[0] === prevLonLat[0] && lonLat[1] === prevLonLat[1]) {
+                    continue;
+                }
                 // Мировая точка поверхности + «высота» вдоль нормали.
                 const wp = new THREE.Vector3();
                 let ok = true;
@@ -502,6 +508,9 @@ export const PolygonLODMixin = {
                     planeCoords.push(px, py);
                 }
             }
+            // Плоская карта: та же схема, что в _buildFillGeometry — проекция (coords).
+            if (!isGlobeMap)
+                planeCoords = coords;
             indices = triangulatePolygonEarcut(planeCoords, holeIndices);
             if (indices.length === 0)
                 indices = triangulatePolygonEarcut(coords, holeIndices);
@@ -513,7 +522,19 @@ export const PolygonLODMixin = {
             }
         }
         else {
-            indices = triangulatePolygonCDT(triCoords, holeIndices, contourCount);
+            // Плоская карта: CDT в проекции (coords). Глобус: азимутальная
+            // проекция с центром в центроиде — та же схема, что в _buildFillGeometry.
+            const isGlobeLod = lodMap?.globe === true;
+            let cdtCoords = coords;
+            if (isGlobeLod) {
+                const cdtCenter = sphericalCentroidLonLat(this._vertexLonLat.slice(0, contourCount).filter((p) => !!p));
+                cdtCoords = [];
+                for (let i = 0; i < triCoords.length; i += 2) {
+                    const [px, py] = azimuthalEquidistant(triCoords[i], triCoords[i + 1], cdtCenter[0], cdtCenter[1]);
+                    cdtCoords.push(px, py);
+                }
+            }
+            indices = triangulatePolygonCDT(cdtCoords, holeIndices, contourCount, this._title || this._properties?.name || '?');
         }
         if (indices.length === 0) {
             this._cachedTopIndices = null;

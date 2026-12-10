@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Диагностика инерции панорамирования (плоская карта)</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; overflow: hidden; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.96); border: 1px solid #ccc; border-radius: 6px;
+        padding: 10px 12px; font: 12px/1.45 monospace; width: 360px; max-height: 60vh; overflow: auto;
+        box-shadow: 0 2px 10px rgba(0,0,0,.18);
+    }
+    #panel h3 { margin: 0 0 6px; font: 600 13px system-ui, sans-serif; }
+    #panel button { margin: 4px 4px 0 0; padding: 4px 8px; cursor: pointer; }
+    #out { white-space: pre-wrap; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>Диагностика инерции (плоская карта)</h3>
+    <div>Потяните мышью по карте и отпустите. Состояние пишется сюда и в <code>window.KRB_LOG</code>.</div>
+    <div>
+        <button id="btn-rot">Повернуть на 30°</button>
+        <button id="btn-pitch">Наклон 30°</button>
+        <button id="btn-reset">Сброс</button>
+        <button id="btn-copy">Скопировать лог</button>
+    </div>
+    <div id="out">загрузка…</div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const outEl = document.getElementById('out');
+const LOG = [];
+window.KRB_LOG = LOG;
+
+// Плоская карта: сетка и полигоны мира (world.geojson), как на triangulation_switch.html.
+const graticule = new KRB.Graticule({
+    crs: 'EPSG:4326',
+    step: { lat: 10, lon: 10 },
+    color: '#888',
+    width: 1,
+    opacity: 0.6,
+    showLabels: true,
+});
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:3395',
+    layers: [],
+    graticule,
+    view: new KRB.View({ centerLonLat: [10, 20], zoom: 2, minZoom: 0, maxZoom: 12 }),
+});
+
+// Полигоны мира: тот же источник, что и на triangulation_switch.html.
+const worldGeo = await fetch('world.geojson').then(r => r.json());
+new KRB.GeoJSONLayer({
+    data: worldGeo,
+    crs: 'EPSG:4326',
+    fill: '#aa0101',
+    stroke: '#000000',
+    strokeWidth: 0.3,
+    titleField: 'name',
+}).addTo(map);
+window.KRB_DEBUG_MAP = map;
+
+const r = (v, d = 4) => (typeof v === 'number' && Number.isFinite(v)) ? +v.toFixed(d) : v;
+
+/** Снимок состояния камеры/controls/инерции в данный момент. */
+function snapshot(tag) {
+    const cam = map.camera;
+    const c = map.controls;
+    const wg = map.worldGroup;
+    return {
+        t: Math.round(performance.now()),
+        tag,
+        globe: map.globe,
+        crs: map.projection?.code,
+        zoom: r(map.continuousZoom, 3),
+        bearing: r(map.getBearing?.(), 2),
+        pitch: r(map.getPitch?.(), 2),
+        camPos: cam ? [r(cam.position.x, 1), r(cam.position.y, 1), r(cam.position.z, 1)] : null,
+        target: c ? [r(c.target.x, 1), r(c.target.y, 1), r(c.target.z, 1)] : null,
+        wgPos: wg ? [r(wg.position.x, 1), r(wg.position.y, 1), r(wg.position.z, 1)] : null,
+        enableRotate: c?.enableRotate,
+        enablePan: c?.enablePan,
+        enableDamping: c?.enableDamping,
+        dampingFactor: c?.dampingFactor,
+        panInertia: map.panInertia,
+        panVelX: r(map._panVelX, 4),
+        panVelZ: r(map._panVelZ, 4),
+        isDragging: map.isDragging,
+        cameraAnim: !!map._cameraAnimation,
+        minDist: c?.minDistance,
+        maxDist: c?.maxDistance,
+    };
+}
+
+function record(tag) {
+    const s = snapshot(tag);
+    LOG.push(s);
+    return s;
+}
+
+function show(last) {
+    const s = last ?? snapshot('now');
+    outEl.textContent =
+        `кадров в логе: ${LOG.length}\n` +
+        `bearing=${s.bearing}° pitch=${s.pitch}° zoom=${s.zoom}\n` +
+        `enableRotate=${s.enableRotate} enablePan=${s.enablePan} damping=${s.enableDamping}\n` +
+        `panVel=(${s.panVelX}, ${s.panVelZ}) isDragging=${s.isDragging}\n` +
+        `wgPos=${JSON.stringify(s.wgPos)}\n` +
+        `target=${JSON.stringify(s.target)}`;
+}
+
+// Фиксируем состояние на каждом кадре, но только при изменении (иначе лог раздуется).
+let lastKey = '';
+function tick() {
+    const s = snapshot('frame');
+    const key = JSON.stringify([s.wgPos, s.target, s.bearing, s.pitch, s.panVelX, s.panVelZ, s.isDragging]);
+    if (key !== lastKey) {
+        lastKey = key;
+        LOG.push(s);
+        if (LOG.length > 2000) LOG.splice(0, LOG.length - 2000);
+        show(s);
+    }
+    requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// События мыши на уровне canvas: фиксируем момент нажатия и отпускания отдельно.
+const canvas = map.renderer.domElement;
+canvas.addEventListener('mousedown', e => record(`mousedown btn=${e.button} x=${e.clientX} y=${e.clientY}`), true);
+window.addEventListener('mouseup', e => {
+    const s = record(`mouseup btn=${e.button} x=${e.clientX} y=${e.clientY}`);
+    // Ждём кадр, чтобы увидеть, что инерция сделала с панорамой после отпускания.
+    setTimeout(() => record('после 200 мс'), 200);
+    setTimeout(() => record('после 600 мс'), 600);
+    show(s);
+}, true);
+
+// Контрольные кнопки: поворот и наклон без мыши, чтобы проверить инерцию при bearing ≠ 0.
+document.getElementById('btn-rot').onclick = () => {
+    map.jumpTo?.({ bearing: (map.getBearing?.() ?? 0) + 30 });
+    record('кнопка: поворот +30°');
+};
+document.getElementById('btn-pitch').onclick = () => {
+    map.jumpTo?.({ pitch: 30 });
+    record('кнопка: наклон 30°');
+};
+document.getElementById('btn-reset').onclick = () => {
+    map.jumpTo?.({ center: [10, 20], zoom: 2, bearing: 0, pitch: 0 });
+    record('кнопка: сброс');
+};
+document.getElementById('btn-copy').onclick = async () => {
+    const text = JSON.stringify(LOG, null, 2);
+    try { await navigator.clipboard.writeText(text); outEl.textContent += '\n(лог скопирован)'; }
+    catch { outEl.textContent += '\n(не удалось скопировать — возьмите window.KRB_LOG в консоли)'; }
+};
+
+record('старт');
+show(snapshot('старт'));
+console.info('[pan_inertia_diag] готово. Лог: window.KRB_LOG; карта: window.KRB_DEBUG_MAP');
+</script>
+</body>
+</html>

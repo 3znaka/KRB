@@ -60,8 +60,12 @@ export const CoreGlobeMixin = {
         // (В конструкторе worldGroup создаётся раньше — вызов безопасен.)
         this.worldGroup?.position.set(0, 0, 0);
         if (this.controls) {
-            this.controls.enablePan = !this.globe;
-            this.controls.enableRotate = !this.globe;
+            // Как в f643160: и панорама, и вращение делаем сами (см. CoreCamera.initControls).
+            // Нативный OrbitControls на плоской карте перехватывает LEFT=PAN и конфликтует
+            // с EMA-инерцией. Поэтому enablePan/enableRotate всегда false на плоскости.
+            // На глобусе enablePan тоже false (вращение орбиты делает _globeOrbit).
+            this.controls.enablePan = false;
+            this.controls.enableRotate = false;
             this.controls.minDistance = this.globe ? 1 : 0;
             this.controls.maxDistance = this.globe ? 1e9 : Infinity;
         }

@@ -221,6 +221,35 @@ _updateDynamicLineMaterials(this: any, continuousZoom: number, discreteZoom: num
         return mat;
     },
 
+    /**
+     * Материал для зданий с совпадающими гранями (overlap). Сильнее offset,
+     * чем у обычных: фрагменты сдвигаются к камере, поэтому грань этого здания
+     * выигрывает depth-тест у совпадающей грани другого здания (нет z-fighting).
+     * Отрицательные значения = ближе к камере.
+     */
+    _getBuildingOverlapMaterial(this: any, color: number, opacity = 1): THREE.Material {
+        const transparent = opacity < 1;
+        const key = `bldOv:${color}:${opacity}`;
+        const cached = this._fillMaterialCache.get(key);
+        if (cached) return cached;
+
+        const mat = new THREE.MeshLambertMaterial({
+            color,
+            side: THREE.FrontSide,
+            transparent,
+            opacity,
+            depthTest: true,
+            depthWrite: !transparent,
+            polygonOffset: true,
+            // АГРЕССИВНО (диагностика): сильный сдвиг, чтобы эффект был видим.
+            polygonOffsetFactor: -50,
+            polygonOffsetUnits: -50,
+        });
+        this._fillMaterialCache.set(key, mat);
+        this._managedMaterials.add(mat);
+        return mat;
+    },
+
     _getBuildingDepthMaterial(this: any): THREE.Material {
     const key = 'bldDepth';
     const cached = this._fillMaterialCache.get(key);

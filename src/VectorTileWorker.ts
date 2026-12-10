@@ -397,21 +397,37 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
 
         // ── Buildings ─────────────────────────────────────────────────
         if (result.buildings && result.buildings.length > 0) {
-            const byColor = new Map<number, {
-                color: number; stroke?: number;
+            // Группы по цвету И по признаку пересечения: здания с перекрывающимися
+            // гранями идут в отдельный меш с polygonOffset (против z-fighting).
+            const byColor = new Map<string, {
+                color: number; stroke?: number; overlap: boolean;
                 pos: Float32Array[]; nrm: Float32Array[]; edg: Float32Array[];
             }>();
             for (const b of result.buildings) {
-                if (!byColor.has(b.color)) {
-                    byColor.set(b.color, { color: b.color, stroke: b.stroke, pos: [], nrm: [], edg: [] });
+                const gk = b.color + (b.overlap ? ':ov' : '');
+                if (!byColor.has(gk)) {
+                    byColor.set(gk, { color: b.color, stroke: b.stroke, overlap: !!b.overlap, pos: [], nrm: [], edg: [] });
                 }
-                const g = byColor.get(b.color)!;
+                const g = byColor.get(gk)!;
                 g.pos.push(b.positions);
                 g.nrm.push(b.normals);
                 if (b.edgePositions) g.edg.push(b.edgePositions);
             }
             const opacity = this.buildings3dOpacity;
             const isTransparent = opacity < 1;
+            // Диагностика overlap: сколько зданий помечено и сколько групп ушло в overlap-меш.
+            {
+                const total = result.buildings.length;
+                const marked = result.buildings.filter((b: any) => b.overlap).length;
+                const groupsOv = [...byColor.values()].filter(g => g.overlap).length;
+                (this as any)._overlapStats = (this as any)._overlapStats || { total: 0, marked: 0, groupsOv: 0 };
+                (this as any)._overlapStats.total += total;
+                (this as any)._overlapStats.marked += marked;
+                (this as any)._overlapStats.groupsOv += groupsOv;
+                if ((globalThis as any).DEBUG_OVERLAP) {
+                    console.log('[overlap] зданий ' + total + ', помечено ' + marked + ', групп overlap-меша ' + groupsOv);
+                }
+            }
             for (const g of byColor.values()) {
                 const geom = new THREE.BufferGeometry();
                 geom.setAttribute('position', new THREE.BufferAttribute(this._concatF32(g.pos), 3));
@@ -429,7 +445,9 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
                     group.add(depthMesh);
                 }
 
-                const mesh = new THREE.Mesh(geom, this._getBuildingMaterial(g.color, opacity));
+                const mesh = new THREE.Mesh(geom, g.overlap
+                    ? this._getBuildingOverlapMaterial(g.color, opacity)
+                    : this._getBuildingMaterial(g.color, opacity));
                 mesh.renderOrder = VECTOR_TILE_RENDER_ORDER.BUILDING;
                 group.add(mesh);
 

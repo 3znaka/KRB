@@ -90,6 +90,8 @@ export interface WorkerFill {
 export interface WorkerBuilding {
     color: number; stroke?: number;
     positions: Float32Array; normals: Float32Array; edgePositions?: Float32Array;
+    /** Есть грани, совпадающие с гранями другого здания тайла (нужен polygonOffset). */
+    overlap?: boolean;
 }
 export interface WorkerLine {
     layerName: string; color: number;

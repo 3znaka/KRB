@@ -656,6 +656,64 @@ function pushTriangle(positions, normals, ax, ay, az, bx, by, bz, cx, cy, cz, nx
     for (let i = 0; i < 3; i++) normals.push(nx, ny, nz);
 }
 
+/**
+ * Ключи граней здания: по каждому треугольнику — плоскость (нормаль + смещение)
+ * и 3D-габарит. Ключ грубый (округление), поэтому ложные совпадения возможны —
+ * это допустимо для polygonOffset.
+ */
+function buildingFaceKeys(positions) {
+    const keys = new Set();
+    const n = positions.length / 9;
+    for (let t = 0; t < n; t++) {
+        const o = t * 9;
+        const ax = positions[o], ay = positions[o + 1], az = positions[o + 2];
+        const bx = positions[o + 3], by = positions[o + 4], bz = positions[o + 5];
+        const cx = positions[o + 6], cy = positions[o + 7], cz = positions[o + 8];
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const vx = cx - ax, vy = cy - ay, vz = cz - az;
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const len = Math.hypot(nx, ny, nz);
+        if (!(len > 1e-9)) continue;
+        nx /= len; ny /= len; nz /= len;
+        // Знак нормали нормируем, чтобы (n) и (-n) давали один ключ.
+        if (nx < -1e-6 || (Math.abs(nx) <= 1e-6 && (ny < -1e-6 || (Math.abs(ny) <= 1e-6 && nz < 0)))) {
+            nx = -nx; ny = -ny; nz = -nz;
+        }
+        const d = nx * ax + ny * ay + nz * az;
+        // АГРЕССИВНЫЙ режим (диагностика): только плоскость, без 3D-габарита.
+        // Квантование грубое (1 м по смещению, 0.1 по нормали).
+        const q = (v) => Math.round(v);
+        keys.add(
+            Math.round(nx * 10) + ',' + Math.round(ny * 10) + ',' + Math.round(nz * 10) + ',' + q(d)
+        );
+    }
+    return keys;
+}
+
+/**
+ * Помечает здания, у которых хотя бы одна грань совпадает с гранью другого
+ * здания того же тайла. Возвращает массив флагов по индексу здания.
+ */
+function markOverlappingBuildings(buildings) {
+    const flags = new Array(buildings.length).fill(false);
+    if (buildings.length < 2) return flags;
+    const keySets = buildings.map(b => buildingFaceKeys(b.positions));
+    // Индекс: ключ → список зданий, у которых он есть.
+    const owners = new Map();
+    keySets.forEach((set, idx) => {
+        for (const k of set) {
+            let list = owners.get(k);
+            if (!list) { list = []; owners.set(k, list); }
+            if (list[list.length - 1] !== idx) list.push(idx);
+        }
+    });
+    for (const list of owners.values()) {
+        if (list.length < 2) continue;
+        for (const idx of list) flags[idx] = true;
+    }
+    return flags;
+}
+
 /** Точка (px,pz) внутри одного кольца [{x,z}] (even-odd по одному кольцу). */
 function pointInRingXZ(px, pz, ring) {
     let inside = false;
@@ -1803,14 +1861,21 @@ renderOrder: semanticOrder - 0.5,
         });
     }
 
-    result.buildings = buildings.map(b => ({
+    // Пометка пересекающихся зданий для polygonOffset (жёсткий отбор):
+    // здание помечается, если хотя бы одна его грань (вертикальная стена или
+    // горизонтальная крыша) полностью совпадает по плоскости и 3D-габариту с
+    // гранью другого здания этого тайла. Ложные срабатывания допустимы.
+    const overlapFlags = markOverlappingBuildings(buildings);
+
+    result.buildings = buildings.map((b, idx) => ({
         positions: b.positions,
         normals: b.normals,
         edgePositions: b.edgePositions,
         layerName: 'building',
         color: b.color,
         stroke: b.stroke,
-        renderOrder: b.renderOrder
+        renderOrder: b.renderOrder,
+        overlap: overlapFlags[idx] === true,
     }));
 
     result.is3d = is3d;

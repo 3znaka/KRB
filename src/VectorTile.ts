@@ -381,6 +381,7 @@ export interface VectorTile {
     _getPointGeometry(radius: number): THREE.BufferGeometry;
     _concatF32(arrays: Float32Array[]): Float32Array;
     _getBuildingMaterial(color: number, opacity?: number): THREE.Material;
+    _getBuildingOverlapMaterial(color: number, opacity?: number): THREE.Material;
     _getBuildingDepthMaterial(): THREE.Material;
     _getBuildingEdgeMaterial(color: number, opacity?: number): THREE.Material;
 

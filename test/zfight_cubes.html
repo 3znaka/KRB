@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Стенд: два одинаковых куба на пустой сцене</title>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #ffffff; }
+        #panel {
+            position: absolute; top: 8px; left: 8px; z-index: 10;
+            background: rgba(255,255,255,.96); border: 1px solid #bbb; border-radius: 6px;
+            padding: 8px 10px; font: 12px/1.45 system-ui; width: 340px;
+        }
+        #panel fieldset { border: 1px solid #ddd; margin: 6px 0; padding: 6px 8px; }
+        #panel legend { font-weight: 600; }
+        #panel label { display: block; margin: 2px 0; }
+        #status { white-space: pre-wrap; font: 11px/1.4 monospace; color: #333; margin-top: 6px; }
+    </style>
+</head>
+<body>
+<div id="panel">
+    <fieldset>
+        <legend>Смещение (polygonOffset) для кубов</legend>
+        <label><input type="radio" name="off" value="none" checked> нет</label>
+        <label><input type="radio" name="off" value="mild"> умеренный: factor -1, units -1</label>
+        <label><input type="radio" name="off" value="strong"> сильный: factor -50, units -50</label>
+    </fieldset>
+    <fieldset>
+        <legend>Прозрачность</legend>
+        <label><input type="radio" name="op" value="1" checked> непрозрачные (opacity 1)</label>
+        <label><input type="radio" name="op" value="0.6"> прозрачные (opacity 0.6, как здания)</label>
+    </fieldset>
+    <fieldset>
+        <legend>Второй куб</legend>
+        <label><input type="checkbox" id="second" checked> второй куб</label>
+        <label>сдвиг по высоте, м:
+            <select id="shift">
+                <option value="0" selected>0 (точное совпадение)</option>
+                <option value="0.001">0.001</option>
+                <option value="0.01">0.01</option>
+                <option value="0.05">0.05</option>
+                <option value="0.1">0.1</option>
+                <option value="0.5">0.5</option>
+            </select>
+        </label>
+    </fieldset>
+    <div id="status">загрузка…</div>
+</div>
+
+<script type="module">
+import { THREE, OrbitControls } from '../js/js_TP/tpb.js';
+import { VectorTile } from '../js/VectorTile.js';
+
+// ── Пустая сцена: никаких тайлов, никакой карты KRB. ──
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf2f2f2);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 5000);
+camera.position.set(160, 120, 160);
+
+// Освещение — ровно как в KRB (Core.ts): ambient 0.8 + directional 3 в позиции (1, 2, 3).
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.position.set(1, 2, 3);
+scene.add(sun);
+
+// Орбитальное управление: крутить, приближать, панорамировать мышью.
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 20, 0);
+controls.enableDamping = true;
+controls.update();
+
+// Опорная сетка 200×200 м, шаг 10 м: видно, что кубы стоят на земле.
+// GridHelper в бандле tpb.js отсутствует, поэтому строим LineSegments вручную.
+{
+    const pts = [];
+    const half = 100, step = 10;
+    for (let v = -half; v <= half; v += step) {
+        pts.push(-half, 0, v, half, 0, v);
+        pts.push(v, 0, -half, v, 0, half);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+    scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbbbbbb })));
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/** Куб в формате результата воркера: треугольники и нормали, 9 чисел на треугольник. */
+function boxTriangles(half, y0, y1) {
+    const x0 = -half, x1 = half, z0 = -half, z1 = half;
+    const P = [], N = [];
+    // Порядок вершин: нормаль по правилу правой руки (b−a)×(c−a) должна смотреть НАРУЖУ.
+    // Нормаль в N — та же наружная, что и правило руки. Треугольник, у которого
+    // порядок не совпадает с наружной нормалью, виден изнутри куба.
+    const tri = (a, b, c, n) => {
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const facing = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2];
+        // Если порядок смотрит внутрь — меняем местами b и c.
+        const [B, C] = facing >= 0 ? [b, c] : [c, b];
+        P.push(...a, ...B, ...C);
+        N.push(...n, ...n, ...n);
+    };
+    // Крышка (y = y1, наружу вверх)
+    tri([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [0, 1, 0]);
+    tri([x0, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]);
+    // Дно (y = y0, наружу вниз)
+    tri([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [0, -1, 0]);
+    tri([x0, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0]);
+    // Стены: наружная нормаль каждой стены
+    const wall = (p0, p1, n) => {
+        tri([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], n);
+        tri([p0[0], y0, p0[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], n);
+    };
+    wall([x0, z0], [x1, z0], [0, 0, -1]);
+    wall([x1, z0], [x1, z1], [1, 0, 0]);
+    wall([x1, z1], [x0, z1], [0, 0, 1]);
+    wall([x0, z1], [x0, z0], [-1, 0, 0]);
+    return { positions: new Float32Array(P), normals: new Float32Array(N) };
+}
+
+// Слой используется ТОЛЬКО как источник штатного построения мешей зданий.
+// Конструктор VectorTile запускает воркер тайлов (не нужен стенду), поэтому
+// создаём объект с прототипом слоя и нужными полями вручную. Карты, url и воркера нет.
+const builder = Object.create(VectorTile.prototype);
+builder._fillMaterialCache = new Map();
+builder._managedMaterials = new WeakSet();
+builder._managedGeometries = new WeakSet();
+// Непрозрачный путь: opacity = 1 (isTransparent = false). Depth-проход не создаётся,
+// оба куба — непрозрачные меши с depthWrite true, совпадающие грани конкурируют в depth-буфере.
+// Прозрачный путь (opacity < 1) добавляет depth-проход с renderOrder 900 000 и гасит z-fighting.
+builder.buildingEdges = false;
+// Прозрачность задаётся переключателем #opacity (см. rebuild): 1 — непрозрачный путь,
+// 0.6 — прозрачный путь библиотеки (depth-проход renderOrder 900000 + цветовой меш).
+builder.buildings3dOpacity = 1;
+
+function result(includeSecond) {
+    const b = [];
+    const c1 = boxTriangles(20, 0, 40);
+    b.push({ positions: c1.positions, normals: c1.normals, edgePositions: null, color: 0xe05050, stroke: 0x333333, overlap: false });
+    if (includeSecond) {
+        // Второй куб: тот же размер, сдвинут по высоте на EPS (доли метра).
+        // EPS = 0 — точное совпадение (классический z-fighting). Чем меньше сдвиг,
+        // тем сильнее конкуренция в depth-буфере.
+        const eps = Number(document.getElementById('shift').value) || 0;
+        const c2 = boxTriangles(20, eps, 40 + eps);
+        b.push({ positions: c2.positions, normals: c2.normals, edgePositions: null, color: 0x50a0e0, stroke: 0x333333, overlap: false });
+    }
+    return { buildings: b, fills: [], lines: [], strokes: [], points: [], textPoints: [], textLines: [],
+        centerX: 0, centerY: 0, centerZ: 0, globe: false, is3d: true };
+}
+
+const group = new THREE.Group();
+scene.add(group);
+
+// Offset одинаковый на оба меша ничего не разводит: сдвиг глубины у обоих одинаковый,
+// относительный порядок не меняется. Поэтому смещение даём ТОЛЬКО синему кубу
+// (цвет 0x50a0e0). Красный остаётся без смещения — тогда depth-тест выбирает победителя.
+// В прозрачном пути глубину пишет DEPTH-проход (MeshBasicMaterial, colorWrite false,
+// depthWrite true, renderOrder 900000); цветовой меш лишь читает depth-буфер. Поэтому
+// offset имеет смысл только на depth-проходе. Смещаем depth-проход СИНЕГО куба, depth-проход
+// красного оставляем без смещения — тогда depth-буфер однозначно отдаёт победу одному кубу.
+/**
+ * Offset на синий куб. Какой меш — зависит от прозрачности:
+ *  - непрозрачный путь: цветовой меш синего куба (depthWrite true, он пишет глубину сам);
+ *  - прозрачный путь: depth-проход синего куба (цветовой меш глубину не пишет).
+ * Меши помечаются userData.blue: цветовой (color 0x50a0e0) и depth-проход (второй depth-меш).
+ */
+function markAndApplyOffset(mode, transparent) {
+    const colorMeshes = [], depthMeshes = [];
+    group.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const m = obj.material;
+        if (m.colorWrite === false) depthMeshes.push(obj);
+        else colorMeshes.push(obj);
+    });
+    // Синий цветовой меш — тот, у которого цвет 0x50a0e0.
+    const blueColor = colorMeshes.find(o => o.material.color && o.material.color.getHex() === 0x50a0e0);
+    // Синий depth-проход — второй depth-меш (первый — красный куб).
+    const blueDepth = depthMeshes[1];
+
+    // Depth-проходы делят один кэшированный материал библиотеки (_getBuildingDepthMaterial),
+    // поэтому offset на одном меняет оба. Синему depth-проходу даём СОБСТВЕННЫЙ материал,
+    // копию параметров depth-прохода, — тогда offset затрагивает только синий куб.
+    if (blueDepth && transparent) {
+        const own = blueDepth.material.clone();
+        blueDepth.material = own;
+    }
+    const target = transparent ? blueDepth : blueColor;
+    // Сбрасываем offset на всех мешах, затем ставим на цель.
+    [...colorMeshes, ...depthMeshes].forEach(o => {
+        const m = o.material;
+        m.polygonOffset = false;
+        m.needsUpdate = true;
+    });
+    if (!target || mode === 'none') return;
+    const m = target.material;
+    if (mode === 'mild') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    else if (mode === 'strong') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -50, polygonOffsetUnits: -50 });
+    m.needsUpdate = true;
+}
+
+function rebuild() {
+    const second = document.getElementById('second').checked;
+    const mode = document.querySelector('input[name="off"]:checked').value;
+    const opacity = Number(document.querySelector('input[name="op"]:checked').value);
+    // Прозрачность — тот же параметр, что у слоя: переключает путь библиотеки.
+    builder.buildings3dOpacity = opacity;
+    group.clear();
+    builder._populateGroup(group, result(second), null);
+    markAndApplyOffset(mode, opacity < 1);
+    // Диагностика: видимость кубов без depth-прохода (только цветовой меш).
+    // Если кубы видны здесь, а с depth-проходом — нет, проблема в depth-проходе стенда.
+    if (window.__noDepth) {
+        group.traverse((o) => { if (o.isMesh && o.material && o.material.colorWrite === false) o.visible = false; });
+    }
+    // Фактические параметры материалов — видно, что реально применено.
+    const mats = [];
+    group.traverse((o) => {
+        if (o.isMesh && o.material) {
+            const m = o.material;
+            mats.push(`${m.type} c=${m.color ? m.color.getHexString() : '-'} ` +
+                `po=${m.polygonOffset} f=${m.polygonOffsetFactor} u=${m.polygonOffsetUnits} ` +
+                `rO=${o.renderOrder} dW=${m.depthWrite} op=${m.opacity}`);
+        }
+    });
+    document.getElementById('status').textContent =
+        `кубов: ${second ? 2 : 1}, сдвиг: ${document.getElementById('shift').value}\n` +
+        `offset: ${mode}\n` + mats.join('\n');
+}
+
+document.querySelectorAll('input[name="off"], input[name="op"], #second, #shift').forEach(el => el.addEventListener('change', rebuild));
+rebuild();
+
+(function loop() {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+})();
+
+window.__cubeStand = { scene, camera, renderer, group, rebuild };
+</script>
+</body>
+</html>

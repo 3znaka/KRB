@@ -659,6 +659,16 @@ function pushTriangle(positions, normals, ax, ay, az, bx, by, bz, cx, cy, cz, nx
     for (let i = 0; i < 3; i++) normals.push(nx, ny, nz);
 }
 
+/** Точка (px,pz) внутри одного кольца [{x,z}] (even-odd по одному кольцу). */
+function pointInRingXZ(px, pz, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i].x, zi = ring[i].z, xj = ring[j].x, zj = ring[j].z;
+        if (((zi > pz) !== (zj > pz)) && (px < (xj - xi) * (pz - zi) / (zj - zi) + xi)) inside = !inside;
+    }
+    return inside;
+}
+
 function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX, halfTileY) {
     if (!rings || rings.length === 0 || height <= 0) return null;
     const cleaned = rings.map(r => dedupRing(r, eps)).filter(r => r.length >= 3);
@@ -672,17 +682,42 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
         validRings.push({ ring, area });
     }
     if (validRings.length === 0) return null;
-    let posCount = 0, negCount = 0;
-    for (const entry of validRings) {
-        if (entry.area > 0) posCount++; else negCount++;
-    }
-    const outerSign = posCount >= negCount ? 1 : -1;
+    // Дыра определяется ГЕОМЕТРИЕЙ, а не знаком площади: кольцо является дырой,
+    // если лежит внутри какого-либо другого кольца этого же здания. Знак в
+    // данных ненадёжен: у части зданий дыра имеет тот же знак, что контур, и
+    // тогда её ошибочно принимали за отдельное здание со своей крышей.
+    const insideRing = (inner, outer) => {
+        for (const p of inner.ring) {
+            if (!pointInRingXZ(p.x, p.z, outer.ring)) return false;
+        }
+        return true;
+    };
     const polygons = [];
-    for (const entry of validRings) {
-        const isOuter = Math.sign(entry.area) === outerSign;
-        if (isOuter) polygons.push({ outer: entry.ring, holes: [] });
-        else if (polygons.length > 0) polygons[polygons.length - 1].holes.push(entry.ring);
-        else polygons.push({ outer: entry.ring, holes: [] });
+    const holeOf = new Array(validRings.length).fill(-1);
+    for (let i = 0; i < validRings.length; i++) {
+        // Кандидат-контейнер: кольцо, внутри которого лежит i и которое не является дырой.
+        let parent = -1, parentArea = Infinity;
+        for (let j = 0; j < validRings.length; j++) {
+            if (j === i) continue;
+            if (Math.abs(validRings[j].area) <= Math.abs(validRings[i].area)) continue;
+            if (!insideRing(validRings[i], validRings[j])) continue;
+            if (Math.abs(validRings[j].area) < parentArea) { parent = j; parentArea = Math.abs(validRings[j].area); }
+        }
+        holeOf[i] = parent;
+    }
+    // Контур — кольцо без родителя; дыра — кольцо с родителем.
+    // Дыры одного уровня вложенности (родитель сам — дыра) относим к своему внешнему контуру.
+    const outerIdx = [];
+    for (let i = 0; i < validRings.length; i++) if (holeOf[i] === -1) outerIdx.push(i);
+    for (const oi of outerIdx) polygons.push({ outer: validRings[oi].ring, holes: [] });
+    for (let i = 0; i < validRings.length; i++) {
+        if (holeOf[i] === -1) continue;
+        // поднимаем до ближайшего внешнего контура
+        let p = holeOf[i];
+        while (p !== -1 && holeOf[p] !== -1) p = holeOf[p];
+        if (p === -1) continue;
+        const target = polygons[outerIdx.indexOf(p)];
+        if (target) target.holes.push(validRings[i].ring);
     }
     if (polygons.length === 0) return null;
     const positions = [];

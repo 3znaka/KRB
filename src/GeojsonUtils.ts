@@ -786,7 +786,7 @@ export interface GeoJSONLayerOptions {
 
     /** Алгоритм триангуляции заливки полигонов: 'auto' | 'earcut' | 'cdt2d'. */
     triangulator?: 'auto' | 'earcut' | 'cdt2d';
-    /** Разрезка по самопересечениям в проекции (плоская карта). По умолчанию выключено. */
+    /** Разрезка по самопересечениям в проекции (плоская карта). По умолчанию включено. */
     splitSelfIntersections?: boolean;
     /** Синоним triangulator (совместимость). */
     defaultPolygonTriangulator?: 'auto' | 'earcut' | 'cdt2d';

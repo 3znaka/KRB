@@ -491,9 +491,10 @@ export const PolygonLODMixin = {
         // быстрый earcut вместо CDT+Steiner: CDT блокирует главный поток на
         // секунды при первой загрузке/перестроении больших наборов.
         // triangulator: явный выбор пользователя перекрывает авто-режим (кроме лепестковой ветки).
+        // Авто: глобус — CDT, плоская карта — earcut (см. _buildFillGeometry).
         const triModeLod = this._triangulator ?? 'auto';
         const useEarcut = triModeLod === 'auto'
-            ? (lodMap?.globe === true || flatLobedPolar || this._isPolarOrWrapping())
+            ? (lodMap?.globe !== true || flatLobedPolar)
             : (triModeLod === 'earcut' || flatLobedPolar);
         // Steiner нужен только для плоской/особой CDT-ветки.
         const steiner = useEarcut
@@ -535,9 +536,24 @@ export const PolygonLODMixin = {
             // Плоская карта: та же схема, что в _buildFillGeometry — проекция (coords).
             if (!isGlobeMap)
                 planeCoords = coords;
-            indices = triangulatePolygonEarcut(planeCoords, holeIndices);
-            if (indices.length === 0)
-                indices = triangulatePolygonEarcut(coords, holeIndices);
+            if (splitRanges.length) {
+                // Разрезанный контур: earcut по каждому куску отдельно.
+                const merged = [];
+                for (const [start, count] of splitRanges) {
+                    const local = [];
+                    for (let k = 0; k < count; k++)
+                        local.push(this._worldCoords[start + k][0], this._worldCoords[start + k][1]);
+                    const tri = triangulatePolygonEarcut(local, []);
+                    for (const t of tri)
+                        merged.push(start + t);
+                }
+                indices = merged;
+            }
+            else {
+                indices = triangulatePolygonEarcut(planeCoords, holeIndices);
+                if (indices.length === 0)
+                    indices = triangulatePolygonEarcut(coords, holeIndices);
+            }
             if (indices.length && isGlobeMap) {
                 indices = this._subdivideGlobeTriangles(indices, this._vertexLonLat, contourCount, holeIndices, subdivideStepRadFor(this._vertexLonLat), planeCenter);
                 coords.length = 0;

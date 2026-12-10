@@ -234,7 +234,7 @@ export class Polygon extends SpatialObject {
         this._useSimpleStroke = options.useSimpleStroke ?? false;
         this._useWorkerForTriangulation = options.useWorkerForTriangulation ?? false;
         this._triangulator = options.triangulator ?? 'auto';
-        this._splitSelfIntersections = options.splitSelfIntersections ?? false;
+        this._splitSelfIntersections = options.splitSelfIntersections ?? true;
         this._castShadow = options.castShadow ?? true;
         this._receiveShadow = options.receiveShadow ?? true;
         this._roughness = options.roughness ?? 0.8;

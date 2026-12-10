@@ -146,7 +146,10 @@ export interface PolygonOptions {
      *  - 'cdt2d'  — всегда Constrained Delaunay (cdt2d).
      */
     triangulator?: 'auto' | 'earcut' | 'cdt2d';
-    /** Разрезать контур в точках самопересечения в проекции и триангулировать куски отдельно. По умолчанию выключено. */
+    /**
+     * Разрезать контур в точках самопересечения в проекции и триангулировать
+     * куски отдельно (плоская карта). По умолчанию включено; false — отключить.
+     */
     splitSelfIntersections?: boolean;
     properties?: Record<string, any>;
     userData?: Record<string, any>;
@@ -701,32 +704,39 @@ export function triangulatePolygonCDT(
         });
     }
 
-    // Bounding box каждого кольца: точка вне bbox заведомо не даёт пересечений
-    // с его рёбрами, и кольцо можно пропустить. Без этого проверка
-    // «треугольник × все вершины» квадратична и на крупных полигонах
-    // (Саха, Красноярский край) съедает секунды.
-    const ringBox = starts.map((a, s) => {
-        const b = ends[s];
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let i = a; i < b; i++) {
-            const px = points[i][0], py = points[i][1];
-            if (px < minX) minX = px; if (px > maxX) maxX = px;
-            if (py < minY) minY = py; if (py > maxY) maxY = py;
-        }
-        return { minX, minY, maxX, maxY };
-    });
+    // Ускорение even-odd: рёбра раскладываем по горизонтальным полосам, и точка
+    // проверяется только против рёбер своей полосы. Раньше это был полный
+    // перебор всех рёбер на каждый треугольник — на крупных полигонах секунды.
+    let gMinY = Infinity, gMaxY = -Infinity;
+    for (let i = 0; i < n; i++) {
+        const py = points[i][1];
+        if (py < gMinY) gMinY = py;
+        if (py > gMaxY) gMaxY = py;
+    }
+    const BANDS = Math.max(1, Math.min(1024, Math.ceil(Math.sqrt(n))));
+    const bandH = (gMaxY - gMinY) / BANDS || 1;
+    const bands: number[][] = Array.from({ length: BANDS }, () => []);
+    const pushEdge = (i: number, j: number) => {
+        const y1 = points[i][1], y2 = points[j][1];
+        const lo = Math.floor((Math.min(y1, y2) - gMinY) / bandH);
+        const hi = Math.floor((Math.max(y1, y2) - gMinY) / bandH);
+        for (let b = Math.max(0, lo); b <= Math.min(BANDS - 1, hi); b++) bands[b].push(i, j);
+    };
+    for (let s = 0; s < starts.length; s++) {
+        const a = starts[s], b = ends[s];
+        for (let i = a, j = b - 1; i < b; j = i++) pushEdge(j, i);
+    }
 
     const inside = (x: number, y: number): boolean => {
+        if (y < gMinY || y > gMaxY) return false;
+        const bIdx = Math.max(0, Math.min(BANDS - 1, Math.floor((y - gMinY) / bandH)));
+        const list = bands[bIdx];
         let c = false;
-        for (let s = 0; s < starts.length; s++) {
-            const box = ringBox[s];
-            if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) continue;
-            const a = starts[s], b = ends[s];
-            for (let i = a, j = b - 1; i < b; j = i++) {
-                const xi = points[i][0], yi = points[i][1];
-                const xj = points[j][0], yj = points[j][1];
-                if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-            }
+        for (let k = 0; k < list.length; k += 2) {
+            const i = list[k], j = list[k + 1];
+            const xi = points[i][0], yi = points[i][1];
+            const xj = points[j][0], yj = points[j][1];
+            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
         }
         return c;
     };

@@ -702,14 +702,9 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
     const src: Array<[number, number]> = [];
     for (const [x, z] of wc) src.push([x, z]);
     const srcSign = Math.sign(signedArea(src)) || 1;
-    const signs: number[] = [];
-    const out = pieces.map(pc => {
-        const s = Math.sign(signedArea(pc));
-        signs.push(s);
-        return s === srcSign ? pc : pc.slice().reverse();
+    return pieces.map(pc => {
+        return Math.sign(signedArea(pc)) === srcSign ? pc : pc.slice().reverse();
     });
-    (this as any)._splitSigns = { srcSign, signs };
-    return out;
 },
 
     _triangulateFromRings(this: Polygon): number[] {
@@ -723,11 +718,15 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
         const pieceRanges = (this as any)._splitPieceRanges as Array<[number, number]> | null | undefined;
         if (pieceRanges && pieceRanges.length > 1) {
             const merged: number[] = [];
+            // Тот же триангулятор, что выбрал пользователь ('cdt2d' | 'earcut' | auto).
+            const wantEarcut = (this as any)._triangulator === 'earcut';
             for (const [start, count] of pieceRanges) {
                 if (count < 3 || start + count > wc.length) continue;
                 const local: number[] = [];
                 for (let k = 0; k < count; k++) local.push(wc[start + k][0], wc[start + k][1]);
-                const tri = triangulatePolygonCDT(local, [], count);
+                const tri = wantEarcut
+                    ? triangulatePolygonEarcut(local, [])
+                    : triangulatePolygonCDT(local, [], count);
                 for (const t of tri) merged.push(start + t);
             }
             if (merged.length) {
@@ -757,7 +756,8 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
 
         const contourCount = Math.min(this._contourVertexCount || wc.length, wc.length);
         const isGlobeMap = (this as any)._map?.globe === true;
-        const useEarcut = isGlobeMap || this._isPolarOrWrapping();
+        // Авто-дефолт совпадает с _buildFillGeometry: глобус — CDT, плоскость — earcut.
+        const useEarcut = !isGlobeMap;
 
         // Полярные/разорванные кольца — азимутальная проекция (см. _buildFillGeometry).
         let planeCenter: [number, number] | null = null;
@@ -874,7 +874,7 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
 
         // Разрезка внешнего контура по самопересечениям в ПРОЕКЦИИ (плоская карта).
         // Каждый кусок — простой полигон; триангулируем их отдельно (см. ветку CDT).
-        // Включается опцией splitSelfIntersections, по умолчанию выключено.
+        // Включается опцией splitSelfIntersections, по умолчанию включено.
         const splitPieces: Array<Array<[number, number]>> =
             (map.globe !== true && !flatLobedPolar) ? this._splitRenderRing0(rings) : [];
         // Диапазоны вершин каждого куска в общем списке [start, count].
@@ -981,9 +981,12 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
         // В непрерывных проекциях полярные кольца триангулируются как раньше
         // (earcut в lon/lat); рамка-вычитание — только для лепестковых.
         // triangulator: явный выбор пользователя перекрывает авто-режим (кроме лепестковой ветки).
+        // Авто-режим: на глобусе — CDT (даёт оптимизированную сетку, ниже нагрузка
+        // на GPU при том же каркасе), на плоской карте — earcut (в ~100× быстрее
+        // при практически одинаковом результате; замеры — test/bench_triangulation.mjs).
         const triMode = this._triangulator ?? 'auto';
         const useEarcut = triMode === 'auto'
-            ? (isGlobe || flatLobedPolar || this._isPolarOrWrapping())
+            ? (!isGlobe || flatLobedPolar)
             : (triMode === 'earcut' || flatLobedPolar);
 
         const steiner = useEarcut
@@ -1030,8 +1033,20 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
             // а не в lon/lat (triCoords) — иначе уши/дыры считаются в другой
             // геометрии, чем рисуются на экране (перекрут в Антарктиде и т.п.).
             if (!isGlobe) planeCoords = coords;
-            indices = triangulatePolygonEarcut(planeCoords, holeIndices);
-            if (indices.length === 0) indices = triangulatePolygonEarcut(coords, holeIndices);
+            if (splitRanges.length) {
+                // Разрезанный контур: каждый кусок — простой полигон, earcut отдельно.
+                const merged: number[] = [];
+                for (const [start, count] of splitRanges) {
+                    const local: number[] = [];
+                    for (let k = 0; k < count; k++) local.push(this._worldCoords[start + k][0], this._worldCoords[start + k][1]);
+                    const tri = triangulatePolygonEarcut(local, []);
+                    for (const t of tri) merged.push(start + t);
+                }
+                indices = merged;
+            } else {
+                indices = triangulatePolygonEarcut(planeCoords, holeIndices);
+                if (indices.length === 0) indices = triangulatePolygonEarcut(coords, holeIndices);
+            }
             if (isGlobe) indices = filterNearDegenerateTriangles(planeCoords, indices);
             // После earcut разбиваем крупные globe-треугольники по поверхности;
             // 2° — компромисс между кривизной и количеством вершин.
@@ -1067,53 +1082,14 @@ _splitRenderRing0(this: Polygon, rings: any[]): Array<Array<[number, number]>> {
                     cdtCoords.push(px, py);
                 }
             }
-            // Диагностика: самопересечения контура в ПРОЕКЦИИ сцены (координаты coords).
-            const selfPairs = findSelfIntersections(coords, 0, contourCount);
-            // Шаг A (флаг splitSelfIntersections): куски в проекции и обратно в lon/lat
-            // с проверкой round-trip. Сам вывод кусков в отрисовку — шаг B.
-            if (this._splitSelfIntersections && selfPairs.length && typeof (map as any).unprojectToLonLat === 'function') {
-                const pieces = splitRingAtSelfIntersections(coords, 0, contourCount, selfPairs);
-                let worstErr = 0;
-                const llPieces = pieces.map(pc => pc.map(([x, z]) => {
-                    const ll = (map as any).unprojectToLonLat(x, z) as [number, number];
-                    const back = (map as any).project(ll, 'EPSG:4326') as [number, number];
-                    const err = Math.hypot(back[0] - x, back[1] - z);
-                    if (err > worstErr) worstErr = err;
-                    return ll;
-                }));
-                (this as any)._splitDebug = { pieces: pieces.length, llPieces, worstErr };
-            }
-            let selfTag = selfPairs.length
-                ? ` [самопересеч×${selfPairs.length}: ${selfPairs.map(([i, j]) => `${i}-${j}`).join(', ')}]`
-                : '';
-            if (selfPairs.length) {
-                // Проверка разрезки: каждый кусок должен быть без самопересечений.
-                const pieces = splitRingAtSelfIntersections(coords, 0, contourCount, selfPairs);
-                const bad = pieces.map(pc => {
-                    const flat: number[] = [];
-                    for (const [x, y] of pc) flat.push(x, y);
-                    return findSelfIntersections(flat, 0, pc.length).length;
-                });
-                // Площадь со знаком (шнуровка): сумма кусков должна равняться контуру.
-                const signedArea = (pts: Array<[number, number]>) => {
-                    let s = 0;
-                    for (let i = 0; i < pts.length; i++) {
-                        const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
-                        s += x1 * y2 - x2 * y1;
-                    }
-                    return s / 2;
-                };
-                const srcPts: Array<[number, number]> = [];
-                for (let k = 0; k < contourCount; k++) srcPts.push([coords[k * 2], coords[k * 2 + 1]]);
-                const srcA = signedArea(srcPts);
-                const sumA = pieces.reduce((acc, pc) => acc + signedArea(pc), 0);
-                const rel = srcA !== 0 ? Math.abs(sumA - srcA) / Math.abs(srcA) : NaN;
-                selfTag += ` → кусков ${pieces.length}, самопересеч [${bad.join(',')}], ` +
-                    `площадь Δ=${(rel * 100).toExponential(2)}%`;
-                const sd = (this as any)._splitDebug;
-                if (sd) selfTag += `, round-trip err=${sd.worstErr.toExponential(2)}`;
-                const sg = (this as any)._splitSigns;
-                if (sg) selfTag += `, ориентации src=${sg.srcSign} кусков=[${sg.signs.join(',')}]`;
+            // Метка для отладочного лога CDT (включается window.__triDebug).
+            let selfTag = '';
+            if (typeof window !== 'undefined' && (window as any).__triDebug) {
+                const pn = findSelfIntersections(coords, 0, contourCount);
+                if (pn.length) {
+                    selfTag = ` [самопересеч×${pn.length}]`;
+                    if (splitRanges.length) selfTag += ` → РАЗРЕЗАНО на ${splitRanges.length}`;
+                }
             }
             const dbgName = `${this._title || (this._properties as any)?.name || '?'}${selfTag}`;
             if (splitRanges.length) {

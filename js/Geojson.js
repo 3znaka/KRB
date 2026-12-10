@@ -108,6 +108,8 @@ export class GeoJSONLayer extends Layer {
     /** Режим подписи полигонов по умолчанию: 'point' | 'inside' (см. PolygonOptions.labelMode). */
     defaultPolygonLabelMode = 'point';
     defaultPolygonLabelOptions = null;
+    /** Алгоритм триангуляции заливки полигонов слоя: 'auto' | 'earcut' | 'cdt2d' (см. PolygonOptions.triangulator). */
+    defaultPolygonTriangulator = 'auto';
     // ── Простые имена опций полигонов (без префикса default). ──
     // Геттеры/сеттеры поверх внутренних полей default*: значения те же,
     // старые имена продолжают работать.
@@ -332,6 +334,7 @@ export class GeoJSONLayer extends Layer {
         this.defaultPolygonExtruded = o.polygonExtruded ?? o.defaultPolygonExtruded ?? false;
         this.defaultPolygonLabelMode = o.labelMode ?? o.defaultPolygonLabelMode ?? 'point';
         this.defaultPolygonLabelOptions = o.labelOptions ?? o.defaultPolygonLabelOptions ?? null;
+        this.defaultPolygonTriangulator = o.triangulator ?? o.defaultPolygonTriangulator ?? 'auto';
         this.defaultTitleCaps = o.titleCaps ?? o.defaultTitleCaps ?? null;
         this.defaultPolygonHeight = o.polygonHeight ?? o.defaultPolygonHeight ?? 0;
         this.defaultPolygonMinHeight = o.polygonMinHeight ?? o.defaultPolygonMinHeight ?? 0;

@@ -874,7 +874,11 @@ export const PolygonGeometryMixin = {
         const isGlobe = map.globe === true && !!map.surface;
         // В непрерывных проекциях полярные кольца триангулируются как раньше
         // (earcut в lon/lat); рамка-вычитание — только для лепестковых.
-        const useEarcut = isGlobe || flatLobedPolar || this._isPolarOrWrapping();
+        // triangulator: явный выбор пользователя перекрывает авто-режим (кроме лепестковой ветки).
+        const triMode = this._triangulator ?? 'auto';
+        const useEarcut = triMode === 'auto'
+            ? (isGlobe || flatLobedPolar || this._isPolarOrWrapping())
+            : (triMode === 'earcut' || flatLobedPolar);
         const steiner = useEarcut
             ? { world: [], lonLat: [] }
             : this._globeSteinerPoints();

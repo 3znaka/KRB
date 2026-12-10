@@ -306,6 +306,8 @@ private _maskEnabled: boolean;
     _maxZoom: number;
     _visible: boolean = true;
     _renderOrder: number;
+    /** Порядок из опций (для плоской карты); на глобусе _applyRenderOrder временно поднимает выше объектов. */
+    _defaultRenderOrder: number;
 
     _showLabels: boolean;
     _labelStyle: Record<string, string | number>;
@@ -380,6 +382,7 @@ private _maskEnabled: boolean;
         this._minZoom = options.minZoom ?? -Infinity;
         this._maxZoom = options.maxZoom ?? Infinity;
         this._renderOrder = options.renderOrder ?? 100000;
+        this._defaultRenderOrder = this._renderOrder;
 
         this._showLabels = options.showLabels ?? true;
         this._labelStyle = options.labelStyle ?? {
@@ -510,7 +513,8 @@ private _maskEnabled: boolean;
         this._opacity = v;
         if (this._material) {
             this._material.opacity = v;
-            const tr = v < 1;
+            // На глобусе сетка всегда в прозрачной очереди (поверх полигонов).
+            const tr = this._isGlobe() || v < 1;
             if (this._material.transparent !== tr) {
                 this._material.transparent = tr;
                 this._material.needsUpdate = true;
@@ -586,6 +590,9 @@ private _maskEnabled: boolean;
 
     setRenderOrder(order: number): this {
         this._renderOrder = order;
+        // Пользовательский порядок — базовый для плоской карты; на глобусе он
+        // не переопределяется стековым порядком, см. _applyRenderOrder.
+        if (!this._isGlobe()) this._defaultRenderOrder = order;
         for (const info of this._lineInfos) {
             if (!info.line2) continue;
             if (typeof info.line2.traverse === 'function') {
@@ -869,7 +876,34 @@ private _maskEnabled: boolean;
 
     _dispose(): void { this.removeFromMap(); }
 
-    _applyRenderOrder(_base: number): void {}
+    /**
+     * Публичная полная пересборка под текущий режим карты (плоскость/глобус) и
+     * текущую проекцию: маска, материал, линии и подписи. Вызывается, когда карта
+     * сменила поверхность и граттикула должна перестроиться без повторного addTo.
+     */
+    rebuild(): void {
+        if (!this._map) return;
+        this._destroyStencilMask();
+        this._createStencilMask();
+        this._clearAllLines();
+        this._lastActiveLabelIds = null;
+        this._lastCamMatrix.fill(0);
+        this._lastProjMatrix.fill(0);
+        this._lastWgMatrix.fill(0);
+        this._needsRebuild = true;
+    }
+
+    /**
+     * Вызывается стеком слоёв карты (CoreLayers._rebuildLayerStack). На глобусе
+     * граттикула обязана рисоваться ПОСЛЕ полигонов (900…903) и полилиний (950),
+     * иначе depth-тест не отсекает её дальнюю сторону и сетка «проходит» сквозь сферу.
+     * Поэтому порядок не выводится из стека тайлов, а фиксируется выше объектов.
+     */
+    _applyRenderOrder(_base: number): void {
+        const GLOBE_GRATICULE_ORDER = 1000;   // > POLYGON_RENDER_ORDER (≤ 903) и Polyline (950)
+        const order = this._isGlobe() ? GLOBE_GRATICULE_ORDER : this._defaultRenderOrder;
+        if (order !== this._renderOrder) this.setRenderOrder(order);
+    }
 
     getBounds(_crs?: string): null { return null; }
 
@@ -1019,16 +1053,19 @@ private _getEligibleLobesForLon(lon: number, lobes: any[]): any[] {
 
 private _createMaterial(): void {
     const canvas = this._map.renderer.domElement;
-    // Глобус: включаем depthTest, чтобы эллипсоидный окклюдер (WorldSurface.createOccluder)
-    // закрывал обратную сторону сетки — так же, как у полилиний и полигонов.
-    // depthWrite оставляем выключенным: сетка не должна портить глубину других объектов.
+    // Глобус: сетка должна быть ПОВЕРХ полигонов и полилиний. Для этого материал
+    // переводится в прозрачную очередь (transparent: true) — она рисуется после
+    // непрозрачных объектов, а depthTest отключён, чтобы полигоны, записавшие
+    // глубину, не отсекали сетку. Видимость дальней стороны обеспечивают
+    // геометрические проверки горизонта (_isPointOccluded / _silhouetteVisible).
+    // depthWrite выключен: сетка не портит глубину других объектов.
     const globe = this._isGlobe();
     const mat = new LineMaterial({
         color: this._color as any,
         linewidth: this._width,
         opacity: this._opacity,
-        transparent: this._opacity < 1,
-        depthTest: globe,
+        transparent: globe ? true : this._opacity < 1,
+        depthTest: false,
         depthWrite: false,
         resolution: new THREE.Vector2(canvas.width, canvas.height),
         worldUnits: false,

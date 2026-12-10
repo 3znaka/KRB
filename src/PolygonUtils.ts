@@ -139,6 +139,13 @@ export interface PolygonOptions {
     tooltip?: string;
     useSimpleStroke?: boolean;
     useWorkerForTriangulation?: boolean;
+    /**
+     * Алгоритм триангуляции заливки:
+     *  - 'auto'   — по умолчанию: earcut на глобусе/полярных кольцах, CDT на плоской карте;
+     *  - 'earcut' — всегда earcut (быстро; на плоских полигонах с дырами корректен);
+     *  - 'cdt2d'  — всегда Constrained Delaunay (cdt2d).
+     */
+    triangulator?: 'auto' | 'earcut' | 'cdt2d';
     properties?: Record<string, any>;
     userData?: Record<string, any>;
     zoomInterpolate?: ZoomInterpolation | null;

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Триангуляция: earcut vs cdt2d, плоская карта vs глобус</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; overflow: hidden; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+        position: absolute; top: 12px; left: 12px; z-index: 1000;
+        background: rgba(255,255,255,.95); border: 1px solid #ccc; border-radius: 6px;
+        padding: 10px 12px; font-size: 13px; line-height: 1.5; min-width: 260px;
+    }
+    #panel label { display: block; margin: 4px 0; }
+    #panel fieldset { border: 1px solid #ddd; margin: 6px 0; padding: 6px 8px; }
+    #panel legend { font-weight: 600; }
+    #status { margin-top: 8px; font: 12px/1.4 monospace; white-space: pre-wrap; color: #333; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <fieldset>
+        <legend>Режим карты</legend>
+        <label><input type="radio" name="mode" value="flat" checked> Плоская карта</label>
+        <label><input type="radio" name="mode" value="globe"> Глобус</label>
+    </fieldset>
+
+    <fieldset id="projFs">
+        <legend>Проекция (плоская карта)</legend>
+        <label><input type="radio" name="proj" value="EPSG:3395" checked> Меркатор (EPSG:3395)</label>
+        <label><input type="radio" name="proj" value="ADPKP:0072"> ADPKP:0072</label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Триангуляция</legend>
+        <label><input type="radio" name="tri" value="earcut" checked> earcut</label>
+        <label><input type="radio" name="tri" value="cdt2d"> cdt2d (CDT)</label>
+    </fieldset>
+
+    <div id="status">загрузка…</div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+await KRB.addCrs(['ADPKP:0072']);
+
+const statusEl = document.getElementById('status');
+
+const graticule = new KRB.Graticule({
+    crs: 'EPSG:4326',
+    step: { lat: 10, lon: 10 },
+    color: '#888',
+    width: 1,
+    opacity: 0.6,
+    showLabels: true,
+});
+
+const map = new KRB.Map({
+    target: 'map',
+    crs: 'EPSG:3395',
+    layers: [],
+    graticule,
+    view: new KRB.View({ centerLonLat: [10, 20], zoom: 1, minZoom: 0, maxZoom: 12 }),
+});
+
+// Все полигоны world.geojson — переиспользуются при каждом перестроении слоя.
+const worldGeo = await fetch('world.geojson').then(r => r.json());
+
+let layer = null;
+
+function currentTriangulator() {
+    return document.querySelector('input[name="tri"]:checked').value;
+}
+
+function buildLayer() {
+    if (layer) { layer.removeFromMap(); layer = null; }
+
+    const tri = currentTriangulator();
+    const isGlobe = document.querySelector('input[name="mode"]:checked').value === 'globe';
+
+    // Алгоритм триангуляции задаётся опцией слоя triangulator: 'earcut' | 'cdt2d'.
+    layer = new KRB.GeoJSONLayer({
+        data: worldGeo,
+        crs: 'EPSG:4326',
+        fill: '#aa0101',
+        stroke: '#000000',
+        strokeWidth: 0.3,
+        titleField: 'name',
+        triangulator: tri,
+    });
+    layer.addTo(map);
+
+    statusEl.textContent =
+        `режим: ${isGlobe ? 'глобус' : 'плоская карта'}\n` +
+        `триангуляция: ${tri}\n` +
+        `полигонов: ${worldGeo.features.length}`;
+}
+
+function applyMode() {
+    const isGlobe = document.querySelector('input[name="mode"]:checked').value === 'globe';
+    const proj = document.querySelector('input[name="proj"]:checked').value;
+    document.getElementById('projFs').disabled = isGlobe;
+
+    // Сначала проекция (на плоской карте), затем режим глобуса; слой строим последним.
+    if (!isGlobe) map.setCrs(proj);
+    map.setGlobe(isGlobe);
+    buildLayer();
+}
+
+document.querySelectorAll('input[name="mode"], input[name="proj"], input[name="tri"]')
+    .forEach(el => el.addEventListener('change', applyMode));
+
+applyMode();
+
+window.KRBmap = map;
+</script>
+</body>
+</html>

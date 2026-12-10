@@ -115,6 +115,8 @@ export class Polygon extends SpatialObject implements GeoJSONExportable {
     _metalness: number;
     _useSimpleStroke: boolean;
     _useWorkerForTriangulation: boolean;
+    /** Алгоритм триангуляции заливки ('auto' — выбор по режиму карты). */
+    _triangulator: 'auto' | 'earcut' | 'cdt2d';
 
     _unregisterInteraction: (() => void) | null = null;
 
@@ -288,6 +290,7 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         this._maxZoom = options.maxZoom ?? Infinity;
         this._useSimpleStroke = options.useSimpleStroke ?? false;
         this._useWorkerForTriangulation = options.useWorkerForTriangulation ?? false;
+        this._triangulator = options.triangulator ?? 'auto';
 
         this._castShadow = options.castShadow ?? true;
         this._receiveShadow = options.receiveShadow ?? true;

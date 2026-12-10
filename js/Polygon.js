@@ -79,6 +79,8 @@ export class Polygon extends SpatialObject {
     _metalness;
     _useSimpleStroke;
     _useWorkerForTriangulation;
+    /** Алгоритм триангуляции заливки ('auto' — выбор по режиму карты). */
+    _triangulator;
     _unregisterInteraction = null;
     // ── 3D-объекты ──
     _group;
@@ -230,6 +232,7 @@ export class Polygon extends SpatialObject {
         this._maxZoom = options.maxZoom ?? Infinity;
         this._useSimpleStroke = options.useSimpleStroke ?? false;
         this._useWorkerForTriangulation = options.useWorkerForTriangulation ?? false;
+        this._triangulator = options.triangulator ?? 'auto';
         this._castShadow = options.castShadow ?? true;
         this._receiveShadow = options.receiveShadow ?? true;
         this._roughness = options.roughness ?? 0.8;

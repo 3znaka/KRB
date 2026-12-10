@@ -109,6 +109,7 @@ export const ShapesMixin = {
             titlePriority: this._asNumber(props.titlePriority),
             labelMode: props.labelMode ?? this.defaultPolygonLabelMode,
             labelOptions: props.labelOptions ?? this.defaultPolygonLabelOptions ?? undefined,
+            triangulator: this.defaultPolygonTriangulator,
             tooltip: this._getTooltip(props),
             tooltipOnHover: this.tooltipOnHover,
         };

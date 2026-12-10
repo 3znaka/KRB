@@ -460,7 +460,11 @@ export const PolygonLODMixin = {
         // На глобусе контур уже денсифицирован с шагом 0.25°. Используем
         // быстрый earcut вместо CDT+Steiner: CDT блокирует главный поток на
         // секунды при первой загрузке/перестроении больших наборов.
-        const useEarcut = lodMap?.globe === true || flatLobedPolar || this._isPolarOrWrapping();
+        // triangulator: явный выбор пользователя перекрывает авто-режим (кроме лепестковой ветки).
+        const triModeLod = this._triangulator ?? 'auto';
+        const useEarcut = triModeLod === 'auto'
+            ? (lodMap?.globe === true || flatLobedPolar || this._isPolarOrWrapping())
+            : (triModeLod === 'earcut' || flatLobedPolar);
         // Steiner нужен только для плоской/особой CDT-ветки.
         const steiner = useEarcut
             ? { world: [], lonLat: [] }

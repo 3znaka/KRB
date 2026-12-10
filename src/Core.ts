@@ -26,6 +26,7 @@ import { CoreInputMixin } from './CoreInput.js';
 import { CoreLifecycleMixin } from './CoreLifecycle.js';
 import { CoreEventsMixin } from './CoreEvents.js';
 import { CoreCrsMixin } from './CoreCrs.js';
+import { CoreGlobeMixin } from './CoreGlobe.js';
 
 // =====================================================================
 // ИНТЕРФЕЙСЫ
@@ -547,13 +548,6 @@ this._initEvents();
 this._backgroundExplicit = options.backgroundColor !== undefined;
         this.initThree();
         this.initControls();
-        if (this.globe) {
-    // Дистанция на глобусе — до цели на поверхности (высота над ней).
-    this.controls.minDistance = 1;
-    this.controls.maxDistance = 1e9;
-    // Для глобуса панорамирование обычно отключают (или меняют на вращение)
-    this.controls.enablePan = false; 
-}
         this.initDragTools();
         this.touchDragActive = false;
         this.touchDragLocalPoint = new THREE.Vector3();
@@ -595,56 +589,26 @@ this._backgroundExplicit = options.backgroundColor !== undefined;
         };
 
 const [cx, cz] = this.view.center!;
-const initialPitchRad = (this.view.pitch ?? 0) * Math.PI / 180;
-const initialBearingRad = (this.view.bearing ?? 0) * Math.PI / 180;
 
-if (this.globe) {
-    this.controls.enablePan = false;
-    this.controls.enableRotate = false;
-    // Дистанция теперь считается до ЦЕЛИ на поверхности, а не до центра
-    // Земли, поэтому лимиты — «высота над поверхностью».
-    this.controls.minDistance = 1;
-    this.controls.maxDistance = 1e9;
-    this.camera.up.set(0, 1, 0);
+// worldGroup создаётся ДО инициализации режима: глобус-окклюдер и точка
+// обзора живут в его локальной СК.
+this.worldGroup = new THREE.Group();
+this.worldGroup.position.set(0, 0, 0);
+this.scene.add(this.worldGroup);
 
-    // Камера на орбите над view.center.
-    // ВАЖНО: view.center хранит ПЛОСКИЕ world-координаты [x, z], где
-    // z = -y (см. _resolveViewCenter/projectLonLat). Поэтому в toLonLat
-    // y надо передавать как -cz; старый вызов toLonLat([cx, cz])
-    // переворачивал широту (Москва → 56.75° ю.ш.). Берём канонический
-    // центр, который _resolveViewCenter всегда заполняет.
-    const [lon0, lat0] = this.view.centerLonLat
-        ?? this.projection.toLonLat([cx, -cz]);
+// Единый путь инициализации режима: поверхность, controls, окклюдер,
+// worldGroup.position. Его же использует setGlobe — режимы не расходятся.
+this._globeOccluder = null;
+this._initGlobeModeRig(this.globe);
 
-    // Цель — точка поверхности в центре экрана; поза — строго сверху,
-    // север сверху (pitch/bearing = 0; гейт всё равно обнулит их ниже z=5).
-    this.controls.target.copy(this.surface.position(lon0, lat0, 0, this._tempVec3a));
-    this._globeApplyPose(this.getTargetDistanceForZoom(this.view.zoom, lat0), 0, 0);
-} else {
-    // Старый плоский путь
-    this.controls.target.set(cx, 0, cz);
-    const dist = this.getTargetDistanceForZoom(this.view.zoom);
-    const sinP = Math.sin(initialPitchRad);
-    const cosP = Math.cos(initialPitchRad);
-    this.camera.position.set(
-        cx - dist * sinP * Math.sin(initialBearingRad),
-        dist * cosP,
-        cz + dist * sinP * Math.cos(initialBearingRad)
+// Каноническая поза камеры режима — после рига (нужна готовая поверхность).
+{
+    const [lon0, lat0] = this.view.centerLonLat ?? this.projection.toLonLat([cx, -cz]);
+    this._placeCameraForMode(
+        lon0, lat0, this.view.zoom, this.view.pitch ?? 0, this.view.bearing ?? 0,
+        this.globe ? null : [cx, cz],
     );
 }
-this.controls.update();
-
-        this.worldGroup = new THREE.Group();
-        this.worldGroup.position.set(0, 0, 0);
-        this.scene.add(this.worldGroup);
-
-        // Глобус: невидимый billboard-окклюдер (depth-only) в центре эллипсоида.
-        // Скрывает обратное полушарие для полигонов и тайлов без батч-хаков.
-        this._globeOccluder = null;
-        if (this.globe && this.surface && typeof this.surface.createOccluder === 'function') {
-            this._globeOccluder = this.surface.createOccluder();
-            if (this._globeOccluder) this.worldGroup.add(this._globeOccluder);
-        }
 
         this._cameraAnimation = null;
         this._cameraAnimations = { pitch: null, bearing: null };
@@ -1280,3 +1244,4 @@ applyMixin(KrbMap.prototype, CoreInputMixin);
 applyMixin(KrbMap.prototype, CoreLifecycleMixin);
 applyMixin(KrbMap.prototype, CoreEventsMixin); 
 applyMixin(KrbMap.prototype, CoreCrsMixin);
+applyMixin(KrbMap.prototype, CoreGlobeMixin);

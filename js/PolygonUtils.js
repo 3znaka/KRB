@@ -285,6 +285,138 @@ export let _rebuildSlotCounter = 0;
 // ---------------------------------------------------------------------
 import cdt2d from './js_TP/cdt2d.js';
 import earcut from './js_TP/earcut.js';
+/** Ориентация точки C относительно направленной прямой AB: >0 слева, <0 справа, 0 на прямой. */
+export function orient(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+}
+/**
+ * Точка пересечения отрезков AB и CD (параметры t на AB, u на CD), либо null.
+ * Касания/наложения не считаем (только строгие пересечения).
+ */
+export function segmentIntersectionPoint(ax, ay, bx, by, cx, cy, dx, dy) {
+    const rx = bx - ax, ry = by - ay;
+    const sx = dx - cx, sy = dy - cy;
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-18)
+        return null;
+    const t = ((cx - ax) * sy - (cy - ay) * sx) / den;
+    const u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1)
+        return null;
+    return [ax + t * rx, ay + t * ry];
+}
+/**
+ * Самопересечения кольца в ПРОЕЦИРОВАННЫХ координатах (как на сцене).
+ * Проверяет все пары несоседних рёбер по знакам orient (с касанием).
+ * Возвращает пары индексов вершин (i, j) — рёбра [i→i+1] и [j→j+1].
+ * Вызывается только для диагностики / будущей разрезки.
+ */
+export function findSelfIntersections(coords, ringStart, ringCount, maxPairs = 200) {
+    const out = [];
+    const n = ringCount;
+    if (n < 4)
+        return out;
+    const P = (k) => {
+        const idx = ringStart + (k % n);
+        return [coords[idx * 2], coords[idx * 2 + 1]];
+    };
+    for (let i = 0; i < n; i++) {
+        const [ax, ay] = P(i), [bx, by] = P(i + 1);
+        for (let j = i + 2; j < n; j++) {
+            if (i === 0 && j === n - 1)
+                continue; // соседние через замыкание
+            const [cx, cy] = P(j), [dx, dy] = P(j + 1);
+            const d1 = orient(ax, ay, bx, by, cx, cy);
+            const d2 = orient(ax, ay, bx, by, dx, dy);
+            const d3 = orient(cx, cy, dx, dy, ax, ay);
+            const d4 = orient(cx, cy, dx, dy, bx, by);
+            const proper = d1 * d2 < 0 && d3 * d4 < 0;
+            if (proper) {
+                out.push([i, j]);
+                if (out.length >= maxPairs)
+                    return out;
+            }
+        }
+    }
+    return out;
+}
+/**
+ * Разрезка кольца в точках самопересечения (проекционные координаты).
+ * Вставляет точки пересечения в оба ребра каждой пары и делит кольцо на
+ * простые цепочки. Возвращает массив колец-кусков (каждое — список точек [x,y]).
+ * Работает для произвольных пар (i, j) из findSelfIntersections.
+ */
+export function splitRingAtSelfIntersections(coords, ringStart, ringCount, pairs) {
+    const P = (k) => {
+        const idx = ringStart + (((k % ringCount) + ringCount) % ringCount);
+        return [coords[idx * 2], coords[idx * 2 + 1]];
+    };
+    // Вставки на рёбрах: edgeIdx → список (t, point)
+    const inserts = new Map();
+    const addInsert = (edge, p, t) => {
+        if (!inserts.has(edge))
+            inserts.set(edge, []);
+        inserts.get(edge).push({ t, p });
+    };
+    for (const [i, j] of pairs) {
+        const A = P(i), B = P(i + 1), C = P(j), D = P(j + 1);
+        const pt = segmentIntersectionPoint(A[0], A[1], B[0], B[1], C[0], C[1], D[0], D[1]);
+        if (!pt)
+            continue;
+        // параметр t вдоль каждого ребра для сортировки
+        const tAB = Math.hypot(pt[0] - A[0], pt[1] - A[1]) / Math.max(1e-30, Math.hypot(B[0] - A[0], B[1] - A[1]));
+        const tCD = Math.hypot(pt[0] - C[0], pt[1] - C[1]) / Math.max(1e-30, Math.hypot(D[0] - C[0], D[1] - C[1]));
+        addInsert(i, pt, tAB);
+        addInsert(j, pt, tCD);
+    }
+    // Строим расширенное кольцо: исходные вершины + вставки по рёбрам
+    const ext = [];
+    for (let k = 0; k < ringCount; k++) {
+        ext.push(P(k));
+        const ins = inserts.get(k);
+        if (ins) {
+            ins.sort((a, b) => a.t - b.t);
+            for (const it of ins)
+                ext.push(it.p);
+        }
+    }
+    // Точки пересечения — «узлы разреза». Разрезаем кольцо по этим точкам:
+    // каждая цепочка между двумя узлами, ходя по кольцу, образует кусок.
+    const isNode = ext.map(() => false);
+    const nodeKeys = new Set();
+    for (const [, list] of inserts)
+        for (const it of list)
+            nodeKeys.add(it.p[0] + ',' + it.p[1]);
+    ext.forEach((p, k) => { if (nodeKeys.has(p[0] + ',' + p[1]))
+        isNode[k] = true; });
+    const nodeIdx = [];
+    for (let k = 0; k < ext.length; k++)
+        if (isNode[k])
+            nodeIdx.push(k);
+    if (nodeIdx.length < 2)
+        return [ext];
+    // Цепочки между соседними узлами по кольцу; каждая цепочка с замыканием
+    // через ХОРДУ между её концами — образует кусок. Каждый узел связан с двумя
+    // цепочками, поэтому пары цепочек дают замкнутые куски.
+    const pieces = [];
+    for (let s = 0; s < nodeIdx.length; s++) {
+        const a = nodeIdx[s];
+        const b = nodeIdx[(s + 1) % nodeIdx.length];
+        const chain = [];
+        let k = a;
+        for (;;) {
+            chain.push(ext[k]);
+            if (k === b && chain.length > 1)
+                break;
+            k = (k + 1) % ext.length;
+            if (chain.length > ext.length)
+                break;
+        }
+        if (chain.length >= 3)
+            pieces.push(chain);
+    }
+    return pieces;
+}
 /** Earcut по контуру без Steiner и CDT — для полярных и разорванных антимеридианом полигонов. */
 export function triangulatePolygonEarcut(coords, holeIndices) {
     return earcut(coords, holeIndices, 2);

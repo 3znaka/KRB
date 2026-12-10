@@ -435,10 +435,34 @@ export const PolygonLODMixin = {
                 this._vertexLonLat.push(null);
             }
         }
+        // Разрезка внешнего контура по самопересечениям (плоская карта): куски
+        // становятся независимыми кольцами, LOD-пересборка их не теряет.
+        const splitPieces = (lodMap && lodMap.globe !== true && !flatLobedPolar) ? this._splitRenderRing0(rings) : [];
+        const splitRanges = [];
+        this._splitPieceRanges = null;
         for (let ringIdx = 0; ringIdx < rings.length; ringIdx++) {
             const { worldCoords, heights, lonLats } = rings[ringIdx];
             if (worldCoords.length < 3)
                 continue;
+            if (ringIdx === 0 && splitPieces.length) {
+                for (const piece of splitPieces) {
+                    const start = this._worldCoords.length;
+                    this._ringStartIndices.push(start);
+                    for (const [ax, az] of piece) {
+                        coords.push(ax - this._centroidWorld.x, az - this._centroidWorld.z);
+                        this._worldCoords.push([ax, az]);
+                        this._nodeHeights.push(0);
+                        const ll = typeof lodMap.unprojectToLonLat === 'function'
+                            ? lodMap.unprojectToLonLat(ax, az) : null;
+                        this._vertexLonLat.push(ll);
+                        triCoords.push(ll ? ll[0] : ax, ll ? ll[1] : az);
+                    }
+                    splitRanges.push([start, piece.length]);
+                }
+                if (splitRanges.length)
+                    this._splitPieceRanges = splitRanges.slice();
+                continue;
+            }
             this._ringStartIndices.push(this._worldCoords.length);
             if (ringIdx > 0 || flatLobedPolar)
                 holeIndices.push(coords.length / 2);
@@ -534,7 +558,27 @@ export const PolygonLODMixin = {
                     cdtCoords.push(px, py);
                 }
             }
-            indices = triangulatePolygonCDT(cdtCoords, holeIndices, contourCount, this._title || this._properties?.name || '?');
+            if (splitRanges.length) {
+                // Разрезанный контур: каждый кусок — простой полигон, CDT отдельно.
+                const merged = [];
+                for (const [start, count] of splitRanges) {
+                    const local = [];
+                    for (let k = 0; k < count; k++)
+                        local.push(this._worldCoords[start + k][0], this._worldCoords[start + k][1]);
+                    const tri = triangulatePolygonCDT(local, [], count);
+                    for (const t of tri)
+                        merged.push(start + t);
+                }
+                if (merged.length) {
+                    indices = merged;
+                }
+                else {
+                    indices = triangulatePolygonCDT(cdtCoords, holeIndices, contourCount, this._title || this._properties?.name || '?');
+                }
+            }
+            else {
+                indices = triangulatePolygonCDT(cdtCoords, holeIndices, contourCount, this._title || this._properties?.name || '?');
+            }
         }
         if (indices.length === 0) {
             this._cachedTopIndices = null;

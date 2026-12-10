@@ -43,6 +43,7 @@
     <fieldset>
         <legend>Диагностика</legend>
         <label><input type="checkbox" id="dbgCdt"> лог CDT (дубликаты точек, вырожденные)</label>
+        <label><input type="checkbox" id="splitSelf"> разрезать самопересечения (плоская карта)</label>
         <label>фильтр по имени: <input type="text" id="dbgName" value="Morocco" style="width:120px"></label>
         <div id="diag" style="font: 12px/1.45 monospace; white-space: pre;">—</div>
         <div id="cdtLog" style="font: 11px/1.4 monospace; white-space: pre; max-height: 220px; overflow: auto; margin-top: 6px; border-top: 1px solid #ddd; padding-top: 4px;"></div>
@@ -113,6 +114,7 @@ function syncDebugFlag() {
     window.__triDebugLog = [];
 }
 dbgCdtEl.addEventListener('change', () => { syncDebugFlag(); buildLayer(); });
+document.getElementById('splitSelf').addEventListener('change', buildLayer);
 document.getElementById('copyLog').addEventListener('click', async () => {
     const txt = cdtLogEl.textContent || '';
     try { await navigator.clipboard.writeText(txt); statusEl.textContent += '\nлог скопирован'; }
@@ -232,6 +234,7 @@ function buildLayer() {
         strokeWidth: 0.3,
         titleField: 'name',
         triangulator: tri,
+        splitSelfIntersections: document.getElementById('splitSelf').checked,
     });
     layer.addTo(map);
     diag.buildMs = performance.now() - t0;

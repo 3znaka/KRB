@@ -110,6 +110,7 @@ export const ShapesMixin = {
             labelMode: props.labelMode ?? this.defaultPolygonLabelMode,
             labelOptions: props.labelOptions ?? this.defaultPolygonLabelOptions ?? undefined,
             triangulator: this.defaultPolygonTriangulator,
+            splitSelfIntersections: this.defaultSplitSelfIntersections,
             tooltip: this._getTooltip(props),
             tooltipOnHover: this.tooltipOnHover,
         };

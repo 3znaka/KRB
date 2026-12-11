@@ -3,6 +3,16 @@ import { THREE, LineMaterial } from './js_TP/tpb.js';
 import type { WorkerLine, WidthSpec } from './VectorTileTypes.js';
 import { applyGapMaskToMaterial } from './PolygonUtils.js';
 
+/**
+ * polygonOffset для зданий: factor и units.
+ * Умеренный СДВИГ ОТ камеры (положительный). Так совпадающие грани разных
+ * зданий сдвигаются одинаково и перестают мерцать. Главное: цветовой меш
+ * здания и его depth-проход обязаны иметь ОДНО И ТО ЖЕ значение, иначе
+ * цветовой меш (LEQUAL) относительно записанной depth-проходом глубины
+ * будет отбракован целиком и здание исчезнет.
+ */
+const BUILDING_POLYGON_OFFSET = 1;
+
 
 /**
  * Примесь VectorTile — материалы.
@@ -211,39 +221,15 @@ _updateDynamicLineMaterials(this: any, continuousZoom: number, discreteZoom: num
             transparent,
             opacity,
             depthTest: true,
+            // Прозрачный меш глубину не пишет: её пишет depth-проход (см. _getBuildingDepthMaterial).
             depthWrite: !transparent,
             polygonOffset: true,
-            polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1,
-        });
-        this._fillMaterialCache.set(key, mat);
-        this._managedMaterials.add(mat);
-        return mat;
-    },
-
-    /**
-     * Материал для зданий с совпадающими гранями (overlap). Сильнее offset,
-     * чем у обычных: фрагменты сдвигаются к камере, поэтому грань этого здания
-     * выигрывает depth-тест у совпадающей грани другого здания (нет z-fighting).
-     * Отрицательные значения = ближе к камере.
-     */
-    _getBuildingOverlapMaterial(this: any, color: number, opacity = 1): THREE.Material {
-        const transparent = opacity < 1;
-        const key = `bldOv:${color}:${opacity}`;
-        const cached = this._fillMaterialCache.get(key);
-        if (cached) return cached;
-
-        const mat = new THREE.MeshLambertMaterial({
-            color,
-            side: THREE.FrontSide,
-            transparent,
-            opacity,
-            depthTest: true,
-            depthWrite: !transparent,
-            polygonOffset: true,
-            // АГРЕССИВНО (диагностика): сильный сдвиг, чтобы эффект был видим.
-            polygonOffsetFactor: -50,
-            polygonOffsetUnits: -50,
+            // Небольшой сдвиг ОТ камеры: совпадающие грани разных зданий перестают
+            // бороться за пиксель. Знак согласован с depth-проходом (см. ниже) —
+            // это обязательно: цветовой меш читает глубину с LEQUAL, и если
+            // depth-проход окажется ближе цветового, цвет будет отбракован целиком.
+            polygonOffsetFactor: BUILDING_POLYGON_OFFSET,
+            polygonOffsetUnits: BUILDING_POLYGON_OFFSET,
         });
         this._fillMaterialCache.set(key, mat);
         this._managedMaterials.add(mat);
@@ -264,8 +250,8 @@ _updateDynamicLineMaterials(this: any, continuousZoom: number, discreteZoom: num
         // Без него depth-буфер и цветовой проход разойдутся, и цвет
         // не пройдёт depthTest (LEQUAL).
         polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
+        polygonOffsetFactor: BUILDING_POLYGON_OFFSET,
+        polygonOffsetUnits: BUILDING_POLYGON_OFFSET,
     });
     this._fillMaterialCache.set(key, mat);
     this._managedMaterials.add(mat);

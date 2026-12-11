@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>3D-здания: настройка polygonOffset</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100dvh; touch-action: none; }
+
+    #panel {
+        position: absolute; top: 8px; left: 8px; z-index: 10; width: 330px;
+        background: rgba(255,255,255,.97); border: 1px solid #bbb; border-radius: 6px;
+        padding: 8px 10px; font: 12px/1.45 system-ui; max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+    }
+    #panel h3 { margin: 0 0 6px; font-size: 13px; }
+    #panel fieldset { border: 1px solid #ddd; margin: 6px 0; padding: 6px 8px; }
+    #panel legend { font-weight: 600; padding: 0 4px; }
+    #panel label { display: block; margin: 3px 0; }
+    #panel input[type=number] { width: 64px; }
+    #panel input[type=range] { width: 100%; }
+    .row { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+    .val { font: 11px/1.2 monospace; color: #555; min-width: 36px; text-align: right; }
+    #status { white-space: pre-wrap; font: 11px/1.35 monospace; color: #333; margin-top: 6px; }
+    #panel .hint { color: #777; font-size: 11px; margin: 4px 0 0; }
+    button { font: 12px system-ui; padding: 3px 8px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+    <h3>3D-здания: polygonOffset</h3>
+    <p class="hint">Вращайте карту колесом/мышью. Изменения применяются к уже загруженным тайлам и к новым.</p>
+
+    <fieldset>
+        <legend>Материал зданий</legend>
+        <label class="row">
+            <span>factor</span>
+            <input type="range" id="factor" min="-200" max="200" step="1" value="1">
+            <span class="val" id="factorVal">1</span>
+        </label>
+        <label class="row">
+            <span>units</span>
+            <input type="range" id="units" min="-200" max="200" step="1" value="1">
+            <span class="val" id="unitsVal">1</span>
+        </label>
+        <label>
+            <input type="checkbox" id="poOn" checked> polygonOffset включён
+        </label>
+        <p class="hint">Положительные значения — сдвиг ОТ камеры (как сейчас в библиотеке).</p>
+    </fieldset>
+
+    <fieldset>
+        <legend>Камера (near / far)</legend>
+        <label class="row">
+            <span>far</span>
+            <input type="range" id="camFar" min="4" max="8" step="0.05" value="8.3">
+            <span class="val" id="camFarVal">2e8</span>
+        </label>
+        <label class="row">
+            <span>near</span>
+            <input type="range" id="camNear" min="-1" max="3" step="0.05" value="0">
+            <span class="val" id="camNearVal">1</span>
+        </label>
+        <p class="hint">Шкала логарифмическая: far = 10^значение, near = 10^значение. Применяется сразу.</p>
+    </fieldset>
+
+    <fieldset>
+        <legend>Свет (как в Core.ts)</legend>
+        <label class="row">
+            <span>ambient</span>
+            <input type="range" id="amb" min="0" max="1.5" step="0.05" value="0.8">
+            <span class="val" id="ambVal">0.8</span>
+        </label>
+        <label class="row">
+            <span>directional</span>
+            <input type="range" id="dirI" min="0" max="5" step="0.1" value="3">
+            <span class="val" id="dirVal">3</span>
+        </label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Здания</legend>
+        <label>
+            прозрачность
+            <input type="range" id="opacity" min="0.2" max="1" step="0.05" value="0.8">
+            <span class="val" id="opacityVal">0.8</span>
+        </label>
+        <label>
+            colorWrite
+            <input type="range" id="write" min="0.2" max="1" step="0.05" value="1">
+            <span class="val" id="writeVal">1</span>
+        </label>
+        <label>
+            <input type="checkbox" id="always"> alwaysDraw (сбрасывать depth-буфер под зданиями)
+        </label>
+        <label>
+            <input type="checkbox" id="edges" checked> рёбра зданий
+        </label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Сцена</legend>
+        <label>
+            renderOrder зданий
+            <input type="number" id="order" value="5" step="1" style="width:70px">
+        </label>
+        <label>
+            renderOrder depth-прохода
+            <input type="number" id="depthOrder" value="900000" step="1000" style="width:70px">
+        </label>
+        <button id="refresh">Пересобрать видимые тайлы</button>
+    </fieldset>
+
+    <fieldset>
+        <legend>Диагностика: доходит ли материал</legend>
+        <label>
+            <input type="checkbox" id="paint"> ЯРКИЙ ЦВЕТ зданий (красный, opacity 1)
+        </label>
+        <label>
+            <input type="checkbox" id="hideDepth"> depth-проход зданий СКРЫТ
+        </label>
+        <button id="scan">Сканировать сцену</button>
+        <label>
+            <input type="checkbox" id="split"> РАЗДЕЛИТЬ: чётным мешам A, нечётным B (ниже)
+        </label>
+        <label class="row">
+            <span>A: f / u</span>
+            <input type="number" id="aF" value="1" step="1" style="width:60px">
+            <input type="number" id="aU" value="1" step="1" style="width:60px">
+        </label>
+        <label class="row">
+            <span>B: f / u</span>
+            <input type="number" id="bF" value="-1" step="1" style="width:60px">
+            <input type="number" id="bU" value="-1" step="1" style="width:60px">
+        </label>
+        <button id="logTest">Тест без лог-глубины</button>
+        <button id="logTestOff">Убрать тест</button>
+        <p class="hint">Результат — в окне «Результат» ниже (и в консоли).</p>
+    </fieldset>
+
+    <fieldset>
+        <legend>Результат</legend>
+        <pre id="report" style="white-space:pre-wrap;font:11px/1.35 monospace;max-height:320px;overflow:auto;margin:0"></pre>
+    </fieldset>
+
+    <div id="status">загрузка…</div>
+</div>
+
+<script type="module">
+import * as KRB from '../js/KRB.js';
+import { THREE } from '../js/js_TP/tpb.js';
+
+const TILE_URL = 'https://storage.mwsapis.ru/b-winzaf/pbf/{z}/{x}/{y}.pbf';
+
+const map = new KRB.Map({
+    target: 'map',
+    layers: [],
+    view: new KRB.View({
+        centerLonLat: [37.6178, 55.7558],
+        zoom: 17,
+        maxZoom: 22,
+    }),
+});
+
+const vectorLayer = new KRB.VectorTile({
+    url: TILE_URL,
+    maxNativeZoom: 14,
+    zoomOffset: -2,
+}).addTo(map);
+
+// ── Управление настройками ───────────────────────────────────────────────────
+
+const el = (id) => document.getElementById(id);
+
+/** Видимые тайлы слоя — группы с готовой геометрией. */
+function visibleTileGroups() {
+    return vectorLayer._tileCache ? [...vectorLayer._tileCache.values()] : [];
+}
+
+/**
+ * Меши зданий определяем ПО ГЕОМЕТРИИ группы тайла, а не по типу материала:
+ * у каждой группы зданий depth-проход добавлен раньше цветового и делит с ним
+ * одну и ту же geometry. Это устойчивый признак, не зависящий от того, какой
+ * материал библиотека повесила.
+ */
+function collectBuildingMeshes() {
+    const pairs = [];   // { depth, color }
+    for (const g of visibleTileGroups()) {
+        const byGeom = new Map();
+        for (const o of g.children) {
+            if (!o.isMesh || !o.geometry) continue;
+            const m = o.material;
+            if (!m) continue;
+            const isDepth = m.colorWrite === false;
+            let rec = byGeom.get(o.geometry);
+            if (!rec) { rec = { depth: null, color: null }; byGeom.set(o.geometry, rec); }
+            if (isDepth) rec.depth = o;
+            else if (o.geometry.getAttribute('normal')) rec.color = o;
+        }
+        for (const rec of byGeom.values()) {
+            if (rec.color || rec.depth) pairs.push(rec);
+        }
+    }
+    return pairs;
+}
+
+/** Параметры — единственный источник правды. */
+const params = {
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+    opacity: 0.8,
+    colorWriteOn: true,
+    alwaysDraw: false,
+    hideDepth: false,
+    paint: false,
+};
+
+// Свои экземпляры материалов: чужие (закэшированные библиотекой, общие с другими
+// тайлами) больше не участвуют — меняем только то, что видим.
+function makeColorMaterial(orig) {
+    const m = orig.clone();
+    m.polygonOffset = params.polygonOffset;
+    m.polygonOffsetFactor = params.polygonOffsetFactor;
+    m.polygonOffsetUnits = params.polygonOffsetUnits;
+    m.opacity = params.opacity;
+    m.transparent = params.opacity < 1;
+    m.depthWrite = !m.transparent;
+    m.colorWrite = params.colorWriteOn;
+    m.depthFunc = params.alwaysDraw ? 519 : 3;   // ALWAYS / LEQUAL
+    if (params.paint) {
+        // Яркий признак: если этого не видно — материал не тот.
+        m.color.setHex(0xff0000);
+        m.opacity = 1; m.transparent = false; m.depthWrite = true;
+    }
+    m.needsUpdate = true;
+    return m;
+}
+
+function makeDepthMaterial(orig) {
+    const m = orig.clone();
+    m.polygonOffset = params.polygonOffset;
+    m.polygonOffsetFactor = params.polygonOffsetFactor;
+    m.polygonOffsetUnits = params.polygonOffsetUnits;
+    m.colorWrite = false;
+    m.depthWrite = true;
+    if (params.paint) m.colorWrite = true;   // видно ли depth-проход вообще
+    m.needsUpdate = true;
+    return m;
+}
+
+function applyParams() {
+    if (typeof splitMode !== 'undefined' && splitMode) { applySplit(); return; }
+    for (const rec of collectBuildingMeshes()) {
+        if (rec.color) {
+            rec.color.material = makeColorMaterial(rec.color.material);
+            rec.color.visible = true;
+        }
+        if (rec.depth) {
+            rec.depth.material = makeDepthMaterial(rec.depth.material);
+            rec.depth.visible = !params.hideDepth;
+        }
+    }
+}
+
+function printStatus() {
+    const pairs = collectBuildingMeshes();
+    const withColor = pairs.filter(p => p.color);
+    const withDepth = pairs.filter(p => p.depth);
+    const lines = [
+        'тайлов: ' + visibleTileGroups().length,
+        'пар мешей: ' + pairs.length + ' (с цветом ' + withColor.length + ', с depth ' + withDepth.length + ')',
+        'offset: po=' + params.polygonOffset + ' f=' + params.polygonOffsetFactor + ' u=' + params.polygonOffsetUnits,
+        'opacity: ' + params.opacity + ', hideDepth=' + params.hideDepth + ', paint=' + params.paint,
+    ];
+    if (pairs.length === 0) {
+        lines.push('НЕТ МЕШЕЙ: либо нет тайлов, либо здания не в _tileCache');
+    } else {
+        const c = withColor[0]?.color;
+        if (c) {
+            const m = c.material;
+            lines.push('цвет: ' + m.type + ' c=' + (m.color ? m.color.getHexString() : '-') +
+                ' po=' + m.polygonOffset + ' f=' + m.polygonOffsetFactor + ' u=' + m.polygonOffsetUnits +
+                ' rO=' + c.renderOrder + ' dW=' + m.depthWrite + ' op=' + m.opacity);
+        }
+        const d = withDepth[0]?.depth;
+        if (d) {
+            const m = d.material;
+            lines.push('depth: ' + m.type + ' po=' + m.polygonOffset + ' f=' + m.polygonOffsetFactor +
+                ' u=' + m.polygonOffsetUnits + ' rO=' + d.renderOrder +
+                ' cW=' + m.colorWrite + ' vis=' + d.visible);
+        }
+    }
+    el('status').textContent = lines.join('\n');
+}
+
+function scheduleStatus() {
+    requestAnimationFrame(() => requestAnimationFrame(printStatus));
+}
+
+/** Пересборка видимых тайлов из кэша данных геометрии. */
+function refreshTiles() {
+    vectorLayer._clearAllTiles?.();
+    vectorLayer._clearGroupCache?.();
+    vectorLayer._coverageDirty = true;
+    vectorLayer._labelsDirty = true;
+    setTimeout(() => { applyParams(); scheduleStatus(); }, 1200);
+}
+
+// ── Слушатели ────────────────────────────────────────────────────────────────
+
+el('factor').addEventListener('input', (e) => {
+    params.polygonOffsetFactor = Number(e.target.value);
+    el('factorVal').textContent = params.polygonOffsetFactor;
+    applyParams(); scheduleStatus();
+});
+el('units').addEventListener('input', (e) => {
+    params.polygonOffsetUnits = Number(e.target.value);
+    el('unitsVal').textContent = params.polygonOffsetUnits;
+    applyParams(); scheduleStatus();
+});
+el('poOn').addEventListener('change', (e) => {
+    params.polygonOffset = e.target.checked;
+    applyParams(); scheduleStatus();
+});
+el('opacity').addEventListener('input', (e) => {
+    params.opacity = Number(e.target.value);
+    el('opacityVal').textContent = params.opacity;
+    applyParams(); scheduleStatus();
+});
+el('write').addEventListener('input', (e) => {
+    params.colorWriteOn = Number(e.target.value) >= 1;
+    el('writeVal').textContent = e.target.value;
+    applyParams(); scheduleStatus();
+});
+el('always').addEventListener('change', (e) => {
+    params.alwaysDraw = e.target.checked;
+    applyParams(); scheduleStatus();
+});
+el('hideDepth').addEventListener('change', (e) => {
+    params.hideDepth = e.target.checked;
+    applyParams(); scheduleStatus();
+});
+el('paint').addEventListener('change', (e) => {
+    params.paint = e.target.checked;
+    applyParams(); scheduleStatus();
+});
+el('edges').addEventListener('change', (e) => {
+    for (const g of visibleTileGroups()) {
+        g.traverse((o) => {
+            if (o.isLineSegments || (o.isLine && !o.material.isLineMaterial)) o.visible = e.target.checked;
+        });
+    }
+});
+el('order').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 0;
+    for (const rec of collectBuildingMeshes()) if (rec.color) rec.color.renderOrder = v;
+    scheduleStatus();
+});
+el('depthOrder').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 0;
+    for (const rec of collectBuildingMeshes()) if (rec.depth) rec.depth.renderOrder = v;
+    scheduleStatus();
+});
+el('refresh').addEventListener('click', refreshTiles);
+
+// ── Сканирование сцены ───────────────────────────────────────────────────────
+// Показывает ВСЕ материалы и ВСЕ источники света: кто рисует белое и что освещает.
+function scanScene() {
+    const mats = new Map();   // ключ → { count, sample, orderMin, orderMax }
+    const lights = new Map();
+    let meshes = 0;
+
+    map.scene.traverse((o) => {
+        if (o.isLight) {
+            const k = o.type + ' intensity=' + o.intensity +
+                ' color=' + (o.color ? '#' + o.color.getHexString() : '-');
+            lights.set(k, (lights.get(k) || 0) + 1);
+            return;
+        }
+        if (!o.isMesh || !o.material) return;
+        meshes++;
+        const m = o.material;
+        const k = m.type +
+            ' color=#' + (m.color ? m.color.getHexString() : '-') +
+            ' opacity=' + m.opacity +
+            ' transparent=' + m.transparent +
+            ' colorWrite=' + m.colorWrite +
+            ' polygonOffset=' + m.polygonOffset +
+            ' side=' + m.side;
+        const rec = mats.get(k) || { count: 0, orderMin: Infinity, orderMax: -Infinity };
+        rec.count++;
+        rec.orderMin = Math.min(rec.orderMin, o.renderOrder || 0);
+        rec.orderMax = Math.max(rec.orderMax, o.renderOrder || 0);
+        mats.set(k, rec);
+    });
+
+    const lines = [];
+    lines.push('=== МЕШИ: ' + meshes + ', разных материалов: ' + mats.size + ' ===');
+    const sorted = [...mats.entries()].sort((a, b) => b[1].count - a[1].count);
+    for (const [k, rec] of sorted) {
+        lines.push('×' + String(rec.count).padStart(4) + '  rO[' + rec.orderMin + '..' + rec.orderMax + ']  ' + k);
+    }
+    lines.push('');
+    lines.push('=== СВЕТ ===');
+    if (lights.size === 0) lines.push('(нет источников света)');
+    for (const [k, n] of lights) lines.push('×' + n + '  ' + k);
+    lines.push('');
+    lines.push('тайлов в _tileCache: ' + visibleTileGroups().length);
+    lines.push('пар мешей зданий: ' + collectBuildingMeshes().length);
+    lines.push('camera far=' + map.camera.far + ', near=' + map.camera.near);
+    lines.push('ДУБЛИ: ' + scanDuplicateTriangles());
+
+    // ── Реальное GL-состояние В МОМЕНТ отрисовки зданий ──
+    // После render() состояние уже другое: WebGL — одна глобальная машина,
+    // её переключает каждый материал. Поэтому перехватываем drawElements и
+    // считываем полигонный офсет тогда, когда рисуется меш здания.
+    const pairs = collectBuildingMeshes();
+    const gl = map.renderer.getContext();
+    const targets = new Set();
+    for (const p of pairs) { if (p.color) targets.add(p.color); if (p.depth) targets.add(p.depth); }
+
+    if (targets.size === 0) {
+        lines.push('GL: нет мешей зданий для проверки');
+        return lines.join('\n');
+    }
+
+    const origDrawElements = gl.drawElements.bind(gl);
+    const origDrawArrays = gl.drawArrays.bind(gl);
+    const samples = [];
+
+    // Текущий материал определяем по программе — её ставит three перед drawcall.
+    const sampleNow = () => {
+        const po = gl.isEnabled(gl.POLYGON_OFFSET_FILL);
+        samples.push({
+            po,
+            factor: po ? gl.getParameter(gl.POLYGON_OFFSET_FACTOR) : null,
+            units: po ? gl.getParameter(gl.POLYGON_OFFSET_UNITS) : null,
+        });
+    };
+
+    // Какой меш рисуется — three не сообщает, поэтому ловим ПО СОСТОЯНИЮ ПРОГРАММЫ:
+    // материалы зданий имеют известные значения, а после drawcall'а зданий
+    // полигонный офсет должен быть включён.
+    gl.drawElements = function (...args) { sampleNow(); return origDrawElements(...args); };
+    gl.drawArrays = function (...args) { sampleNow(); return origDrawArrays(...args); };
+
+    let visibleStates = [];
+    try {
+        // Прячем все остальные меши, оставляя только здания: тогда ЛЮБОЙ
+        // drawcall в этот момент — это drawcall здания.
+        map.scene.traverse((o) => {
+            if (o.isMesh && !targets.has(o)) { visibleStates.push([o, o.visible]); o.visible = false; }
+            if (o.isLine || o.isLineSegments) { visibleStates.push([o, o.visible]); o.visible = false; }
+        });
+        map.renderer.render(map.scene, map.camera);
+    } finally {
+        for (const [o, v] of visibleStates) o.visible = v;
+        gl.drawElements = origDrawElements;
+        gl.drawArrays = origDrawArrays;
+    }
+
+    const withPo = samples.filter(s => s.po);
+    lines.push('GL drawcall зданий: всего ' + samples.length + ', с polygonOffset: ' + withPo.length);
+    if (samples.length) {
+        const s = withPo[0] || samples[0];
+        lines.push('GL первый drawcall: polygonOffsetFill=' + s.po +
+            ' factor=' + (s.factor ?? '-') + ' units=' + (s.units ?? '-'));
+    }
+    return lines.join('\n');
+}
+
+/**
+ * ТЕСТ ГИПОТЕЗЫ: логарифмическая глубина ломает polygonOffset.
+ * Создаёт ОТДЕЛЬНЫЙ рендерер БЕЗ logarithmicDepthBuffer, рисует на нём
+ * только здания (с текущими factor/units) и возвращает данные для сравнения.
+ * Основной рендерер и карта не трогаются.
+ */
+function testWithoutLogDepth() {
+    const cw = map.renderer.domElement.clientWidth || 800;
+    const ch = map.renderer.domElement.clientHeight || 600;
+    const canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:' + cw + 'px;height:' + ch + 'px;z-index:9999;pointer-events:none;';
+    document.body.appendChild(canvas);
+
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: false });
+    r.setSize(cw, ch, false);
+    r.setClearColor(0xf2f2f2, 1);
+
+    // Камера — та же, что у карты. near/far — оставляем как у карты.
+    const cam = map.camera;
+    cam.updateMatrixWorld(true);
+
+    // Сцена — только здания (копия мешей без клонирования геометрии).
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0xf2f2f2);
+    s.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const sun = new THREE.DirectionalLight(0xffffff, 3);
+    sun.position.set(1, 2, 3);
+    s.add(sun);
+    const pairs = collectBuildingMeshes();
+    const clones = [];
+    for (const p of pairs) {
+        for (const o of [p.color, p.depth]) {
+            if (!o) continue;
+            const c = new THREE.Mesh(o.geometry, o.material);
+            c.matrixAutoUpdate = true;
+            c.position.copy(o.getWorldPosition(new THREE.Vector3()));
+            c.quaternion.copy(o.getWorldQuaternion(new THREE.Quaternion()));
+            c.scale.copy(o.getWorldScale(new THREE.Vector3()));
+            c.renderOrder = o.renderOrder;
+            s.add(c);
+            clones.push(c);
+        }
+    }
+    r.render(s, cam);
+
+    const gl = r.getContext();
+    const po = gl.isEnabled(gl.POLYGON_OFFSET_FILL);
+    const info = 'тест БЕЗ лог-глубины: мешей ' + clones.length +
+        ', polygonOffsetFill=' + po +
+        ', factor=' + (po ? gl.getParameter(gl.POLYGON_OFFSET_FACTOR) : '-') +
+        ', units=' + (po ? gl.getParameter(gl.POLYGON_OFFSET_UNITS) : '-') +
+        '. Холст поверх карты: клик по нему уберёт (кнопка «Убрать тест»).';
+
+    // Холст остаётся для визуального сравнения; убрать можно кнопкой.
+    const remove = () => { canvas.remove(); r.dispose(); };
+    window.__removeLogDepthTest = remove;
+    return info;
+}
+
+el('logTest').addEventListener('click', () => {
+    const info = testWithoutLogDepth();
+    el('report').textContent = info;
+    console.log(info);
+});
+el('logTestOff').addEventListener('click', () => {
+    window.__removeLogDepthTest?.();
+    el('report').textContent = 'тест без лог-глубины убран';
+});
+
+/**
+ * Проверка: есть ли среди зданий ИДЕНТИЧНЫЕ треугольники (одинаковые координаты).
+ * Если да — offset их не разведёт ни при каком units, это и есть причина.
+ * Ключ треугольника — отсортированные вершины с округлением до 0.01 м.
+ */
+function scanDuplicateTriangles() {
+    const seen = new Map();   // ключ → количество мешей-владельцев
+    let total = 0;
+    for (const p of collectBuildingMeshes()) {
+        const mesh = p.color || p.depth;
+        if (!mesh) continue;
+        const pos = mesh.geometry.getAttribute('position');
+        if (!pos) continue;
+        const triCount = pos.count / 3;
+        const owners = new Set();
+        for (let t = 0; t < triCount; t++) {
+            const v = [];
+            for (let k = 0; k < 3; k++) {
+                const i = t * 3 + k;
+                v.push([pos.getX(i), pos.getY(i), pos.getZ(i)]
+                    .map(c => Math.round(c * 100) / 100).join(','));
+            }
+            v.sort();
+            const key = v.join('|');
+            total++;
+            if (!owners.has(key)) {
+                owners.add(key);
+                seen.set(key, (seen.get(key) || 0) + 1);
+            }
+        }
+    }
+    let dup = 0;
+    for (const n of seen.values()) if (n > 1) dup++;
+    return 'треугольников всего: ' + total + ', уникальных: ' + seen.size +
+        ', ДУБЛИКАТОВ (совпадают у 2+ мешей): ' + dup;
+}
+
+/**
+ * ТЕСТ РАЗДЕЛЕНИЯ: разным мешам зданий — разный polygonOffset.
+ * Меши нумеруются, чётным даётся offset A, нечётным — offset B.
+ * Если мерцание пропадает — конкурирующие грани в разных мешах, и offset работает
+ * при РАЗНЫХ значениях (что и требуется). Если нет — конкурируют грани внутри одного меша.
+ */
+let splitMode = false;
+let splitA = { f: 1, u: 1 }, splitB = { f: -1, u: -1 };
+
+function applySplit() {
+    let i = 0;
+    for (const rec of collectBuildingMeshes()) {
+        for (const o of [rec.color, rec.depth]) {
+            if (!o) continue;
+            const v = (i % 2 === 0) ? splitA : splitB;
+            o.material.polygonOffset = true;
+            o.material.polygonOffsetFactor = splitMode ? v.f : params.polygonOffsetFactor;
+            o.material.polygonOffsetUnits = splitMode ? v.u : params.polygonOffsetUnits;
+            o.material.needsUpdate = true;
+        }
+        i++;
+    }
+}
+
+el('split').addEventListener('change', (e) => {
+    splitMode = e.target.checked;
+    applySplit(); scheduleStatus();
+});
+for (const id of ['aF', 'aU', 'bF', 'bU']) {
+    el(id).addEventListener('input', () => {
+        splitA = { f: Number(el('aF').value), u: Number(el('aU').value) };
+        splitB = { f: Number(el('bF').value), u: Number(el('bU').value) };
+        applySplit(); scheduleStatus();
+    });
+}
+
+el('scan').addEventListener('click', () => {
+    const text = scanScene();
+    el('report').textContent = text;
+    console.log('=== СКАН СЦЕНЫ ===\n' + text);
+});
+
+// Свет: те же две лампы, что в Core.ts (ambient 0.8 + directional 3).
+el('amb').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    el('ambVal').textContent = v;
+    map.scene.traverse((o) => { if (o.isAmbientLight) o.intensity = v; });
+});
+el('dirI').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    el('dirVal').textContent = v;
+    map.scene.traverse((o) => { if (o.isDirectionalLight) o.intensity = v; });
+});
+
+// ── Камера: near / far (шкала логарифмическая) ────────────────────────────────
+function applyCameraRange() {
+    const cam = map.camera;
+    const far = Math.pow(10, Number(el('camFar').value));
+    const near = Math.pow(10, Number(el('camNear').value));
+    cam.far = far;
+    cam.near = near;
+    cam.updateProjectionMatrix();
+    el('camFarVal').textContent = far >= 1000 ? far.toExponential(1) : far.toFixed(0);
+    el('camNearVal').textContent = near >= 10 ? near.toFixed(0) : near.toFixed(2);
+    scheduleStatus();
+}
+el('camFar').addEventListener('input', applyCameraRange);
+el('camNear').addEventListener('input', applyCameraRange);
+// Исходные значения — те, что сейчас у камеры карты.
+el('camFar').value = Math.log10(map.camera.far);
+el('camNear').value = Math.log10(map.camera.near);
+applyCameraRange();
+
+// ── Клик по сцене: кто находится под курсором и на какой глубине ──────────────
+// Shift+клик — не мешает обычному перетаскиванию карты.
+const _ray = new THREE.Raycaster();
+map.renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!e.shiftKey) return;
+    const rect = map.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    _ray.setFromCamera(ndc, map.camera);
+    const hits = _ray.intersectObjects(map.scene.children, true)
+        .filter(h => h.object.visible);
+    const lines = ['=== ПОД КУРСОРОМ (Shift+клик) ===',
+        'ближайшие объекты (по глубине, от камеры):'];
+    if (hits.length === 0) lines.push('(ничего)');
+    for (const h of hits.slice(0, 8)) {
+        const m = h.object.material;
+        const mt = Array.isArray(m) ? m[0] : m;
+        lines.push('d=' + h.distance.toFixed(3) +
+            '  ' + h.object.type + ' ' + (mt ? mt.type : '-') +
+            ' color=#' + (mt && mt.color ? mt.color.getHexString() : '-') +
+            ' rO=' + h.object.renderOrder +
+            ' dW=' + (mt ? mt.depthWrite : '-') +
+            ' po=' + (mt ? mt.polygonOffset : '-') +
+            ' f=' + (mt ? mt.polygonOffsetFactor : '-') +
+            ' u=' + (mt ? mt.polygonOffsetUnits : '-') +
+            ' op=' + (mt ? mt.opacity : '-'));
+    }
+    el('report').textContent = lines.join('\n');
+    console.log(lines.join('\n'));
+});
+
+scheduleStatus();
+setInterval(printStatus, 1000);
+
+window.__zfight = {
+    map, vectorLayer, params, scanScene,
+    applyParams, refreshTiles, collectBuildingMeshes,
+    setFactors(f, u) {
+        params.polygonOffsetFactor = f;
+        params.polygonOffsetUnits = u;
+        el('factor').value = f; el('factorVal').textContent = f;
+        el('units').value = u; el('unitsVal').textContent = u;
+        applyParams(); scheduleStatus();
+    },
+};
+</script>
+</body>
+</html>

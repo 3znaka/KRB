@@ -21,8 +21,10 @@
     <fieldset>
         <legend>Смещение (polygonOffset) для кубов</legend>
         <label><input type="radio" name="off" value="none" checked> нет</label>
-        <label><input type="radio" name="off" value="mild"> умеренный: factor -1, units -1</label>
-        <label><input type="radio" name="off" value="strong"> сильный: factor -50, units -50</label>
+        <label><input type="radio" name="off" value="mild"> умеренный: factor -1, units -1 (к камере)</label>
+        <label><input type="radio" name="off" value="strong"> сильный: factor -50, units -50 (к камере)</label>
+        <label><input type="radio" name="off" value="strongPos"> сильный в плюс: factor +50, units +50 (от камеры)</label>
+        <label><input type="checkbox" id="both" checked> offset и на цветовой меш (синхронно с depth-проходом)</label>
     </fieldset>
     <fieldset>
         <legend>Прозрачность</legend>
@@ -137,7 +139,8 @@ builder._managedMaterials = new WeakSet();
 builder._managedGeometries = new WeakSet();
 // Непрозрачный путь: opacity = 1 (isTransparent = false). Depth-проход не создаётся,
 // оба куба — непрозрачные меши с depthWrite true, совпадающие грани конкурируют в depth-буфере.
-// Прозрачный путь (opacity < 1) добавляет depth-проход с renderOrder 900 000 и гасит z-fighting.
+// Прозрачный путь (opacity < 1) добавляет depth-проход с renderOrder 900 000;
+// цветовой меш при этом глубину не пишет, а только читает (LEQUAL).
 builder.buildingEdges = false;
 // Прозрачность задаётся переключателем #opacity (см. rebuild): 1 — непрозрачный путь,
 // 0.6 — прозрачный путь библиотеки (depth-проход renderOrder 900000 + цветовой меш).
@@ -165,17 +168,22 @@ scene.add(group);
 // Offset одинаковый на оба меша ничего не разводит: сдвиг глубины у обоих одинаковый,
 // относительный порядок не меняется. Поэтому смещение даём ТОЛЬКО синему кубу
 // (цвет 0x50a0e0). Красный остаётся без смещения — тогда depth-тест выбирает победителя.
+//
 // В прозрачном пути глубину пишет DEPTH-проход (MeshBasicMaterial, colorWrite false,
-// depthWrite true, renderOrder 900000); цветовой меш лишь читает depth-буфер. Поэтому
-// offset имеет смысл только на depth-проходе. Смещаем depth-проход СИНЕГО куба, depth-проход
-// красного оставляем без смещения — тогда depth-буфер однозначно отдаёт победу одному кубу.
-/**
- * Offset на синий куб. Какой меш — зависит от прозрачности:
- *  - непрозрачный путь: цветовой меш синего куба (depthWrite true, он пишет глубину сам);
- *  - прозрачный путь: depth-проход синего куба (цветовой меш глубину не пишет).
- * Меши помечаются userData.blue: цветовой (color 0x50a0e0) и depth-проход (второй depth-меш).
- */
-function markAndApplyOffset(mode, transparent) {
+// depthWrite true, renderOrder 900000), а цветовой меш глубину только ЧИТАЕТ
+// (depthWrite false, depthTest true, depthFunc LEQUAL). Поэтому:
+//   • offset на одном depth-проходе сдвигает записанную глубину, но не глубину
+//     цветового меша: при отрицательном offset (к камере) записанная глубина
+//     становится МЕНЬШЕ собственной глубины цвета, LEQUAL не проходит — куб исчезает.
+//     Проверка: strongPos (+50, от камеры) должен вернуть куб, strong (-50) — спрятать.
+//   • чтобы offset реально разводил два куба, его надо ставить СИНХРОННО и на
+//     depth-проход, и на цветовой меш одного и того же куба: тогда цвет проходит
+//     LEQUAL относительно своей же сдвинутой глубины, а чужой куб эту глубину
+//     проигрывает и закрывается.
+//  - непрозрачный путь: цветовой меш синего куба (depthWrite true, он пишет глубину сам);
+//  - прозрачный путь: depth-проход синего куба + (при #both) его цветовой меш.
+// Меши помечаются userData.blue: цветовой (color 0x50a0e0) и depth-проход (второй depth-меш).
+function markAndApplyOffset(mode, transparent, both) {
     const colorMeshes = [], depthMeshes = [];
     group.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
@@ -195,31 +203,45 @@ function markAndApplyOffset(mode, transparent) {
         const own = blueDepth.material.clone();
         blueDepth.material = own;
     }
-    const target = transparent ? blueDepth : blueColor;
-    // Сбрасываем offset на всех мешах, затем ставим на цель.
+    // Кому ставим offset.
+    const targets = [];
+    if (transparent) {
+        if (blueDepth) targets.push(blueDepth);
+        if (both && blueColor) targets.push(blueColor);
+    } else if (blueColor) {
+        targets.push(blueColor);
+    }
+    // Сбрасываем offset на всех мешах, затем ставим на цели.
     [...colorMeshes, ...depthMeshes].forEach(o => {
         const m = o.material;
         m.polygonOffset = false;
         m.needsUpdate = true;
     });
-    if (!target || mode === 'none') return;
-    const m = target.material;
-    if (mode === 'mild') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    else if (mode === 'strong') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -50, polygonOffsetUnits: -50 });
-    m.needsUpdate = true;
+    if (!targets.length || mode === 'none') return;
+    const params = mode === 'mild'
+        ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }
+        : mode === 'strongPos'
+            ? { polygonOffset: true, polygonOffsetFactor: 50, polygonOffsetUnits: 50 }
+            : { polygonOffset: true, polygonOffsetFactor: -50, polygonOffsetUnits: -50 };
+    for (const o of targets) {
+        Object.assign(o.material, params);
+        o.material.needsUpdate = true;
+    }
 }
 
 function rebuild() {
     const second = document.getElementById('second').checked;
     const mode = document.querySelector('input[name="off"]:checked').value;
+    const both = document.getElementById('both').checked;
     const opacity = Number(document.querySelector('input[name="op"]:checked').value);
     // Прозрачность — тот же параметр, что у слоя: переключает путь библиотеки.
     builder.buildings3dOpacity = opacity;
     group.clear();
     builder._populateGroup(group, result(second), null);
-    markAndApplyOffset(mode, opacity < 1);
+    markAndApplyOffset(mode, opacity < 1, both);
     // Диагностика: видимость кубов без depth-прохода (только цветовой меш).
     // Если кубы видны здесь, а с depth-проходом — нет, проблема в depth-проходе стенда.
+    // Включается в консоли: window.__noDepth = true; rebuild()
     if (window.__noDepth) {
         group.traverse((o) => { if (o.isMesh && o.material && o.material.colorWrite === false) o.visible = false; });
     }
@@ -238,7 +260,7 @@ function rebuild() {
         `offset: ${mode}\n` + mats.join('\n');
 }
 
-document.querySelectorAll('input[name="off"], input[name="op"], #second, #shift').forEach(el => el.addEventListener('change', rebuild));
+document.querySelectorAll('input[name="off"], input[name="op"], #second, #both, #shift').forEach(el => el.addEventListener('change', rebuild));
 rebuild();
 
 (function loop() {

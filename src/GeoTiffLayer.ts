@@ -1304,7 +1304,9 @@ async _openTiff() {
             );
         }
 
-        return await this._gt.fromArrayBuffer(buf, { pool: this._pool || undefined });
+        // geotiff 3.x: второй аргумент fromArrayBuffer — AbortSignal, не опции.
+        // Пул передаётся в readRasters (см. readOpts.pool ниже).
+        return await this._gt.fromArrayBuffer(buf);
     }
 
     if (src instanceof ArrayBuffer) return await this._gt.fromArrayBuffer(src);

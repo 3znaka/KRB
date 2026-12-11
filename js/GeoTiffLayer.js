@@ -1306,7 +1306,9 @@ export class GeoTiffLayer extends SpatialObject {
                 console.warn('GeoTIFF: BigTIFF (version 43) detected — ' +
                     'поддержка зависит от сборки geotiff.js, могут быть ошибки');
             }
-            return await this._gt.fromArrayBuffer(buf, { pool: this._pool || undefined });
+            // geotiff 3.x: второй аргумент fromArrayBuffer — AbortSignal, не опции.
+            // Пул передаётся в readRasters (см. readOpts.pool ниже).
+            return await this._gt.fromArrayBuffer(buf);
         }
         if (src instanceof ArrayBuffer)
             return await this._gt.fromArrayBuffer(src);

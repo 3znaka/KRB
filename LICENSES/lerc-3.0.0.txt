@@ -1,0 +1,8 @@
+lerc 3.0.0 — Apache-2.0
+Used by: src/js_TP/geotiff.bundle.js (dependency of geotiff)
+Upstream: https://github.com/Esri/lerc
+Copyright 2015-2021 Esri. Licensed under the Apache License, Version 2.0
+(notice in the header of LercDecode.js).
+
+The npm package does not ship a separate LICENSE file. The full text of the
+Apache License, Version 2.0 is in ../LICENSE-APACHE.

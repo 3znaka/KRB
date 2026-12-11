@@ -1,0 +1,6 @@
+web-worker 1.5.0 — Apache-2.0
+Used by: src/js_TP/geotiff.bundle.js (dependency of geotiff)
+Upstream: https://github.com/developit/web-worker
+Copyright 2020 Google LLC (notice in index.js).
+
+The full text of the Apache License, Version 2.0 is in ../LICENSE-APACHE.

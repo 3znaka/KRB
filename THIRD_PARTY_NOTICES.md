@@ -13,70 +13,22 @@ that must accompany redistributions of that software.
 
 ### 1.1 three.js — MIT
 
-- Version: 0.160.0 (npm `three`); a build of it is vendored in `src/js_TP/tpb.js`
+- Version: 0.160.0 (npm `three`, `src_for_tpb/node_modules/three`); compiled into
+  `src/js_TP/tpb.js` via `src_for_tpb/vendor-entry-full.js`
   (header: `Copyright 2010-2023 Three.js Authors`, SPDX: MIT)
 - Copyright © 2010-2023 three.js authors
 - Upstream: https://github.com/mrdoob/three.js
 
-```
-The MIT License
-
-Copyright © 2010-2023 three.js authors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
+Full license text: [LICENSES/three-0.160.0.txt](LICENSES/three-0.160.0.txt).
 
 ### 1.2 @mapbox/vector-tile — BSD-3-Clause
 
-- Version: 1.3.1 (npm); vendored in `src/js_TP/tpb.js`
+- Version: 1.3.1 (npm, `src_for_tpb/node_modules/@mapbox/vector-tile`); compiled
+  into `src/js_TP/tpb.js` via `src_for_tpb/vendor-entry-full.js`
 - Copyright (c) 2014, Mapbox
 - Upstream: https://github.com/mapbox/vector-tile-js
 
-```
-Copyright (c) 2014, Mapbox
-
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
-    * Redistributions of source code must retain the above copyright notice,
-      this list of conditions and the following disclaimer.
-    * Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimer in the documentation
-      and/or other materials provided with the distribution.
-    * Neither the name of Mapbox nor the names of its contributors
-      may be used to endorse or promote products derived from this software
-      without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
-CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Copyright (c) 2014, Mapbox. Full license text: [LICENSES/vector-tile-1.3.1.txt](LICENSES/vector-tile-1.3.1.txt).
 
 ### 1.3 pbf — BSD-3-Clause
 
@@ -84,83 +36,31 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - Copyright (c) 2017, Mapbox
 - Upstream: https://github.com/mapbox/pbf
 
-```
-Copyright (c) 2017, Mapbox
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* Neither the name of pbf nor the names of its
-  contributors may be used to endorse or promote products derived from
-  this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Copyright (c) 2017, Mapbox. Full license text: [LICENSES/pbf-3.2.1.txt](LICENSES/pbf-3.2.1.txt).
 
 ### 1.4 ieee754 — BSD-3-Clause
 
-- Version: 1.2.1 (npm, transitive of pbf); also embedded in `src/js_TP/tpb.js`
+- Version: 1.2.1 (npm, `src_for_tpb/node_modules/ieee754`, transitive of pbf);
+  compiled into `src/js_TP/tpb.js`
 - Copyright 2008 Fair Oaks Labs, Inc. (package author: Feross Aboukhadijeh)
 - Upstream: https://github.com/feross/ieee754
 
-```
-Copyright 2008 Fair Oaks Labs, Inc.
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Copyright 2008 Fair Oaks Labs, Inc. Full license text: [LICENSES/ieee754-1.2.1.txt](LICENSES/ieee754-1.2.1.txt).
 
 ### 1.5 @mapbox/point-geometry — ISC
 
 - Version: 0.1.0 (npm, transitive of vector-tile)
 - Copyright (c) 2015, Mapbox
 
-```
-Copyright (c) 2015, Mapbox
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
+Copyright (c) 2015, Mapbox. Full license text: [LICENSES/point-geometry-0.1.0.txt](LICENSES/point-geometry-0.1.0.txt).
 
 ### 1.6 protocol-buffers-schema, resolve-protobuf-schema — MIT
 
-- protocol-buffers-schema 3.6.1 — Copyright (c) Mathias Buus
-- resolve-protobuf-schema 2.1.0 — Copyright (c) Mathias Buus (@mafintosh)
-- Used transitively through pbf. Their MIT license texts are identical in form
-  to section 1.1 above; the copyright line is as stated here.
+- protocol-buffers-schema 3.6.1 — Copyright (c) 2014 Mathias Buus
+- resolve-protobuf-schema 2.1.0 — Copyright (c) 2014 Mathias Buus (@mafintosh)
+- Used transitively through pbf.
+
+Copyright (c) 2014 Mathias Buus. Full license text: [LICENSES/protocol-buffers-schema-3.6.1.txt](LICENSES/protocol-buffers-schema-3.6.1.txt).
 
 ### 1.7 cdt2d — MIT
 
@@ -168,66 +68,113 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 - Copyright (c) 2015 Mikola Lysenko
 - Upstream: https://github.com/mikolalysenko/cdt2d
 
-```
-The MIT License (MIT)
-
-Copyright (c) 2015 Mikola Lysenko
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-The npm dependencies of cdt2d (binary-search-bounds, robust-in-sphere,
-robust-orientation, robust-scale, robust-subtract, robust-sum, two-product,
-two-sum) are all MIT, Copyright (c) Mikola Lysenko, with the same license text
-as above.
+Copyright (c) 2015 Mikola Lysenko. Full license text: [LICENSES/cdt2d-1.0.0.txt](LICENSES/cdt2d-1.0.0.txt)
+(also covers its MIT dependencies binary-search-bounds, robust-*, two-product, two-sum).
 
 ### 1.8 earcut — ISC
 
-- Vendored in `src/js_TP/earcut.js` (upstream: mapbox/earcut)
-- Copyright (c) 2016, Mapbox
-- Upstream version and exact license text: see https://github.com/mapbox/earcut/blob/master/LICENSE
+- Version: **3.2.4** (npm `earcut`, `https://registry.npmjs.org/earcut/-/earcut-3.2.4.tgz`)
+- Vendored in `src/js_TP/earcut.js` (verbatim upstream `src/earcut.js`);
+  used by `src/PolygonUtils.ts` and `src/sxf/sxfWorker.ts`.
+- Upstream: https://github.com/mapbox/earcut
+
+Copyright (c) 2026, Mapbox. Full license text: [LICENSES/earcut-3.2.4.txt](LICENSES/earcut-3.2.4.txt).
 
 ### 1.9 proj4 — MIT
 
-- Vendored in `src/js_TP/proj4.js` (upstream: proj4js/proj4js)
-- Copyright (c) proj4js contributors
-- Upstream version and exact license text: see https://github.com/proj4js/proj4js/blob/master/LICENSE.md
+- Version: **2.23.0** (npm `proj4`, `https://registry.npmjs.org/proj4/-/proj4-2.23.0.tgz`)
+- Vendored in `src/js_TP/proj4.js` (ESM build of `lib/index.js`, `version`
+  set to `2.23.0`; used by `src/Projections.ts`).
+- Upstream: https://github.com/proj4js/proj4js
+
+Full license text: [LICENSES/proj4-2.23.0.txt](LICENSES/proj4-2.23.0.txt).
+
+Runtime dependencies bundled into `proj4.js`: `mgrs` 1.0.0 — [LICENSES/mgrs-1.0.0.txt](LICENSES/mgrs-1.0.0.txt);
+`wkt-parser` 1.9.0 — [LICENSES/wkt-parser-1.9.0.txt](LICENSES/wkt-parser-1.9.0.txt).
 
 ### 1.10 geotiff.js — MIT (with bundled components)
 
+- Version: **3.0.5** (npm `geotiff`, `https://registry.npmjs.org/geotiff/-/geotiff-3.0.5.tgz`)
 - Vendored in `src/js_TP/geotiff.bundle.js` and `src/js_TP/geotiff.worker.js`
-  (upstream: geotiffjs/geotiff.js)
-- Copyright (c) geotiff.js contributors (MIT)
-- The bundle includes **pako 2.2.0** (MIT AND Zlib; Copyright (C) 2014-2017
-  Vitaly Puzrin and Andrei Tuputcyn, Copyright (C) 2016-2018 Vitaly Puzrin)
+  (built from the npm package `dist-module` by esbuild; the worker is the
+  package's `worker/decoder.js`). Used by `src/geotiff-loader.ts`,
+  `src/geotiff-entry.ts`, `src/GeoTiffLayer.ts`.
+- Upstream: https://github.com/geotiffjs/geotiff.js
+
+Copyright (c) 2015 EOX IT Services GmbH. Full license text: [LICENSES/geotiff-3.0.5.txt](LICENSES/geotiff-3.0.5.txt).
+
+Runtime dependencies bundled into `geotiff.bundle.js`: `lerc` 3.0.0,
+`pako` 2.2.0, `zstddec` 0.2.0, `quick-lru` 6.1.2, `xml-utils` 1.10.2,
+`web-worker` 1.5.0, `parse-headers` 2.0.6, `@petamoriken/float16` 3.9.3 —
+see section 1.12.
+
 - The bundle also includes code marked
   `Copyright 2015-2021 Esri. Licensed under the Apache License, Version 2.0`.
-  The full Apache-2.0 text is reproduced in section 2.1.
-- Upstream version and exact license text: see https://github.com/geotiffjs/geotiff.js/blob/master/LICENSE
+  The full Apache-2.0 text is in [LICENSE-APACHE](LICENSE-APACHE) (section 2.1).
+
+### 1.12 Runtime dependencies of proj4 and geotiff.js (bundled)
+
+These packages are imported by `src/js_TP/proj4.js` and
+`src/js_TP/geotiff.bundle.js` (and therefore shipped in the `dist/` bundles).
+Each entry gives the exact version, the license, and the full license text (or,
+where the text is Apache-2.0, a reference to [LICENSE-APACHE](LICENSE-APACHE)).
+
+#### mgrs 1.0.0 — MIT (used by proj4)
+
+- Upstream: https://github.com/proj4js/mgrs
+- Full license text: [LICENSES/mgrs-1.0.0.txt](LICENSES/mgrs-1.0.0.txt)
+
+#### wkt-parser 1.9.0 — MIT (used by proj4)
+
+- Upstream: https://github.com/proj4js/wkt-parser
+- Full license text: [LICENSES/wkt-parser-1.9.0.txt](LICENSES/wkt-parser-1.9.0.txt)
+
+#### lerc 3.0.0 — Apache-2.0 (used by geotiff.js)
+
+- Copyright 2015-2021 Esri. Full license text: [LICENSES/lerc-3.0.0.txt](LICENSES/lerc-3.0.0.txt)
+  (Apache-2.0 text in [LICENSE-APACHE](LICENSE-APACHE)).
+
+#### pako 2.2.0 — MIT AND Zlib (used by geotiff.js)
+
+- Full license text (MIT, plus the zlib note): [LICENSES/pako-2.2.0.txt](LICENSES/pako-2.2.0.txt)
+
+#### zstddec 0.2.0 — MIT AND BSD-3-Clause (used by geotiff.js)
+
+- Copyright (c) 2020 Don McCurdy (MIT) and Copyright (c) 2016-present Yann
+  Collet, Facebook, Inc. (BSD-3-Clause, bundled Zstandard decoder).
+- Full license texts: [LICENSES/zstddec-0.2.0.txt](LICENSES/zstddec-0.2.0.txt)
+  (includes the embedded regenerator-runtime note).
+
+#### quick-lru 6.1.2 — MIT (used by geotiff.js)
+
+- Copyright (c) Sindre Sorhus. Full license text: [LICENSES/quick-lru-6.1.2.txt](LICENSES/quick-lru-6.1.2.txt)
+
+#### xml-utils 1.10.2 — CC0-1.0 (used by geotiff.js)
+
+- Public domain dedication (CC0 1.0). Full text: [LICENSES/xml-utils-1.10.2.txt](LICENSES/xml-utils-1.10.2.txt)
+
+#### web-worker 1.5.0 — Apache-2.0 (used by geotiff.js)
+
+- Copyright 2020 Google LLC. Full license text: [LICENSES/web-worker-1.5.0.txt](LICENSES/web-worker-1.5.0.txt)
+  (Apache-2.0 text in [LICENSE-APACHE](LICENSE-APACHE)).
+
+#### parse-headers 2.0.6 — MIT (declared dependency of geotiff.js)
+
+- Listed in geotiff's `dependencies`; verified not present in the shipped
+  browser bundle `src/js_TP/geotiff.bundle.js`. Full text: [LICENSES/parse-headers-2.0.6.txt](LICENSES/parse-headers-2.0.6.txt)
+
+#### @petamoriken/float16 3.9.3 — MIT (used by geotiff.js)
+
+- Copyright (c) 2017-2025 Kenta Moriuchi. Full license text: [LICENSES/float16-3.9.3.txt](LICENSES/float16-3.9.3.txt)
 
 ### 1.11 Google Draco decoder/encoder — Apache-2.0
 
-- Vendored in `src/js_TP/draco/` (draco_decoder.js/.wasm, draco_encoder.js,
-  draco_wasm_wrapper.js)
+- Version: not recorded in the vendored files (`src/js_TP/draco/`:
+  `draco_decoder.js`, `draco_decoder.wasm`, `draco_encoder.js`,
+  `draco_wasm_wrapper.js`). The vendored files carry no license header.
 - Copyright Google LLC. Licensed under the Apache License, Version 2.0.
 - Upstream: https://github.com/google/draco
-- The full Apache-2.0 text is reproduced in section 2.1.
+- Full Apache-2.0 text: [LICENSE-APACHE](LICENSE-APACHE).
 
 ---
 
@@ -235,30 +182,36 @@ as above.
 
 ### 2.1 Apache License 2.0 — full text
 
-Used by: TypeScript (build), Google Draco (runtime, vendored), Esri code
-(runtime, inside geotiff.js bundle).
+The complete text of the Apache License, Version 2.0 is in
+[LICENSE-APACHE](LICENSE-APACHE) (also at http://www.apache.org/licenses/LICENSE-2.0).
+It applies to:
 
-- TypeScript 5.9.3 — Copyright (c) Microsoft Corporation (`LICENSE.txt` in the
-  npm package). Upstream: https://github.com/microsoft/TypeScript
-- Google Draco — Copyright Google LLC
-- Esri — Copyright 2015-2021 Esri
+- Google Draco (runtime, vendored) — section 1.11;
+- lerc, web-worker and the Esri code inside `geotiff.bundle.js` (runtime) —
+  sections 1.10 and 1.12;
+- TypeScript 5.9.3 (build-time only) — Copyright (c) Microsoft Corporation,
+  license file `LICENSE.txt` in the npm package.
 
-The complete Apache License, Version 2.0 is available at
-http://www.apache.org/licenses/LICENSE-2.0 and is reproduced in the
-`LICENSE.txt` file of the TypeScript npm package.
+The Esri copyright notice (`Copyright 2015-2021 Esri`) is present in the header
+of `src/js_TP/geotiff.bundle.js`.
 
-### 2.2 esbuild — MIT
+### 2.2 esbuild — MIT (build-time only)
 
-- Versions: 0.25.12 (root), 0.28.1 (src_for_tpb)
+- Versions: 0.25.12 (root `node_modules`), 0.28.1 (`src_for_tpb/node_modules`)
 - Copyright (c) 2020 Evan Wallace
 - Upstream: https://github.com/evanw/esbuild
+- Full license text: `node_modules/esbuild/LICENSE.md`
 
 ---
 
 ## 3. Notes
 
-- Versions of vendored components (proj4, earcut, geotiff.js, the three.js
-  build inside `tpb.js`) are not all recorded in the vendored files. Verify
-  them against the upstream repositories before a release.
-- The `src_for_tpb/package.json` manifest declares `"license": "ISC"`. KRB
-  itself is MIT; that field should be corrected to MIT.
+- Versions of the vendored runtime components:
+  three.js 0.160.0, @mapbox/vector-tile 1.3.1, pbf 3.2.1, ieee754 1.2.1
+  (sections 1.1–1.4, built into `src/js_TP/tpb.js`); earcut 3.2.4 (1.8),
+  proj4 2.23.0 (1.9), geotiff 3.0.5 (1.10). Draco has no recorded version (1.11).
+- Full license texts for all dependencies are in the [LICENSES/](LICENSES/)
+  directory, one file per package; each section above links to its file.
+- `src/js_TP/tpb.js` is built from `src_for_tpb/vendor-entry-full.js`.
+- `src_for_tpb/package.json` and the root `package.json` declare
+  `"license": "MIT"`, matching the project license.

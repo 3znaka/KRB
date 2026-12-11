@@ -1,751 +1,253 @@
-// node_modules/proj4/lib/global.js
-function global_default(defs2) {
-  defs2("EPSG:4326", "+title=WGS 84 (long/lat) +proj=longlat +ellps=WGS84 +datum=WGS84 +units=degrees");
-  defs2("EPSG:4269", "+title=NAD83 (long/lat) +proj=longlat +a=6378137.0 +b=6356752.31414036 +ellps=GRS80 +datum=NAD83 +units=degrees");
-  defs2("EPSG:3857", "+title=WGS 84 / Pseudo-Mercator +proj=merc +a=6378137 +b=6378137 +lat_ts=0.0 +lon_0=0.0 +x_0=0.0 +y_0=0 +k=1.0 +units=m +nadgrids=@null +no_defs");
-  for (var i = 1; i <= 60; ++i) {
-    defs2("EPSG:" + (32600 + i), "+proj=utm +zone=" + i + " +datum=WGS84 +units=m");
-    defs2("EPSG:" + (32700 + i), "+proj=utm +zone=" + i + " +south +datum=WGS84 +units=m");
-  }
-  defs2("EPSG:5041", "+title=WGS 84 / UPS North (E,N) +proj=stere +lat_0=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m");
-  defs2("EPSG:5042", "+title=WGS 84 / UPS South (E,N) +proj=stere +lat_0=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m");
-  defs2.WGS84 = defs2["EPSG:4326"];
-  defs2["EPSG:3785"] = defs2["EPSG:3857"];
-  defs2.GOOGLE = defs2["EPSG:3857"];
-  defs2["EPSG:900913"] = defs2["EPSG:3857"];
-  defs2["EPSG:102113"] = defs2["EPSG:3857"];
-}
-
-// node_modules/proj4/lib/constants/values.js
-var PJD_3PARAM = 1;
-var PJD_7PARAM = 2;
-var PJD_GRIDSHIFT = 3;
-var PJD_WGS84 = 4;
-var PJD_NODATUM = 5;
-var SRS_WGS84_SEMIMAJOR = 6378137;
-var SRS_WGS84_SEMIMINOR = 6356752314e-3;
-var SRS_WGS84_ESQUARED = 0.0066943799901413165;
-var SEC_TO_RAD = 484813681109536e-20;
-var HALF_PI = Math.PI / 2;
-var SIXTH = 0.16666666666666666;
-var RA4 = 0.04722222222222222;
-var RA6 = 0.022156084656084655;
-var EPSLN = 1e-10;
-var D2R = 0.017453292519943295;
-var R2D = 57.29577951308232;
-var FORTPI = Math.PI / 4;
-var TWO_PI = Math.PI * 2;
-var SPI = 3.14159265359;
-
-// node_modules/proj4/lib/constants/PrimeMeridian.js
-var primeMeridian = {};
-primeMeridian.greenwich = 0;
-primeMeridian.lisbon = -9.131906111111;
-primeMeridian.paris = 2.337229166667;
-primeMeridian.bogota = -74.080916666667;
-primeMeridian.madrid = -3.687938888889;
-primeMeridian.rome = 12.452333333333;
-primeMeridian.bern = 7.439583333333;
-primeMeridian.jakarta = 106.807719444444;
-primeMeridian.ferro = -17.666666666667;
-primeMeridian.brussels = 4.367975;
-primeMeridian.stockholm = 18.058277777778;
-primeMeridian.athens = 23.7163375;
-primeMeridian.oslo = 10.722916666667;
-var PrimeMeridian_default = primeMeridian;
-
-// node_modules/proj4/lib/constants/units.js
-var units_default = {
-  mm: { to_meter: 1e-3 },
-  cm: { to_meter: 0.01 },
-  ft: { to_meter: 0.3048 },
-  "us-ft": { to_meter: 1200 / 3937 },
-  fath: { to_meter: 1.8288 },
-  kmi: { to_meter: 1852 },
-  "us-ch": { to_meter: 20.1168402336805 },
-  "us-mi": { to_meter: 1609.34721869444 },
-  km: { to_meter: 1e3 },
-  "ind-ft": { to_meter: 0.30479841 },
-  "ind-yd": { to_meter: 0.91439523 },
-  mi: { to_meter: 1609.344 },
-  yd: { to_meter: 0.9144 },
-  ch: { to_meter: 20.1168 },
-  link: { to_meter: 0.201168 },
-  dm: { to_meter: 0.1 },
-  in: { to_meter: 0.0254 },
-  "ind-ch": { to_meter: 20.11669506 },
-  "us-in": { to_meter: 0.025400050800101 },
-  "us-yd": { to_meter: 0.914401828803658 }
-};
-
-// node_modules/proj4/lib/match.js
-var ignoredChar = /[\s_\-\/\(\)]/g;
-function match(obj, key2) {
-  if (obj[key2]) {
-    return obj[key2];
-  }
-  var keys = Object.keys(obj);
-  var lkey = key2.toLowerCase().replace(ignoredChar, "");
-  var i = -1;
-  var testkey, processedKey;
-  while (++i < keys.length) {
-    testkey = keys[i];
-    processedKey = testkey.toLowerCase().replace(ignoredChar, "");
-    if (processedKey === lkey) {
-      return obj[testkey];
+function Vi(t) { t("EPSG:4326", "+title=WGS 84 (long/lat) +proj=longlat +ellps=WGS84 +datum=WGS84 +units=degrees"), t("EPSG:4269", "+title=NAD83 (long/lat) +proj=longlat +a=6378137.0 +b=6356752.31414036 +ellps=GRS80 +datum=NAD83 +units=degrees"), t("EPSG:3857", "+title=WGS 84 / Pseudo-Mercator +proj=merc +a=6378137 +b=6378137 +lat_ts=0.0 +lon_0=0.0 +x_0=0.0 +y_0=0 +k=1.0 +units=m +nadgrids=@null +no_defs"); for (var i = 1; i <= 60; ++i)
+    t("EPSG:" + (32600 + i), "+proj=utm +zone=" + i + " +datum=WGS84 +units=m"), t("EPSG:" + (32700 + i), "+proj=utm +zone=" + i + " +south +datum=WGS84 +units=m"); t("EPSG:5041", "+title=WGS 84 / UPS North (E,N) +proj=stere +lat_0=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m"), t("EPSG:5042", "+title=WGS 84 / UPS South (E,N) +proj=stere +lat_0=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m"), t.WGS84 = t["EPSG:4326"], t["EPSG:3785"] = t["EPSG:3857"], t.GOOGLE = t["EPSG:3857"], t["EPSG:900913"] = t["EPSG:3857"], t["EPSG:102113"] = t["EPSG:3857"]; }
+var $ = 1, tt = 2, rt = 3, Ji = 4, wt = 5, di = 6378137, Ki = 6356752314e-3, yi = .0066943799901413165, Mt = 484813681109536e-20, v = Math.PI / 2, Xi = .16666666666666666, Zi = .04722222222222222, Yi = .022156084656084655, x = 1e-10, A = .017453292519943295, F = 57.29577951308232, P = Math.PI / 4, lt = Math.PI * 2, R = 3.14159265359;
+var H = {};
+H.greenwich = 0;
+H.lisbon = -9.131906111111;
+H.paris = 2.337229166667;
+H.bogota = -74.080916666667;
+H.madrid = -3.687938888889;
+H.rome = 12.452333333333;
+H.bern = 7.439583333333;
+H.jakarta = 106.807719444444;
+H.ferro = -17.666666666667;
+H.brussels = 4.367975;
+H.stockholm = 18.058277777778;
+H.athens = 23.7163375;
+H.oslo = 10.722916666667;
+var $i = H;
+var ta = { mm: { to_meter: .001 }, cm: { to_meter: .01 }, ft: { to_meter: .3048 }, "us-ft": { to_meter: 1200 / 3937 }, fath: { to_meter: 1.8288 }, kmi: { to_meter: 1852 }, "us-ch": { to_meter: 20.1168402336805 }, "us-mi": { to_meter: 1609.34721869444 }, km: { to_meter: 1e3 }, "ind-ft": { to_meter: .30479841 }, "ind-yd": { to_meter: .91439523 }, mi: { to_meter: 1609.344 }, yd: { to_meter: .9144 }, ch: { to_meter: 20.1168 }, link: { to_meter: .201168 }, dm: { to_meter: .1 }, in: { to_meter: .0254 }, "ind-ch": { to_meter: 20.11669506 }, "us-in": { to_meter: .025400050800101 }, "us-yd": { to_meter: .914401828803658 } };
+var ia = /[\s_\-\/\(\)]/g;
+function K(t, i) { if (t[i])
+    return t[i]; for (var a = Object.keys(t), s = i.toLowerCase().replace(ia, ""), r = -1, e, n; ++r < a.length;)
+    if (e = a[r], n = e.toLowerCase().replace(ia, ""), n === s)
+        return t[e]; }
+function Lt(t) { var i = {}, a = t.split("+").map(function (h) { return h.trim(); }).filter(function (h) { return h; }).reduce(function (h, o) { var f = o.split("="); return f.push(!0), h[f[0].toLowerCase()] = f[1], h; }, {}), s, r, e, n = { proj: function (h) { i.projName = ["lonlat", "latlon", "latlong"].includes(h) ? "longlat" : h; }, datum: "datumCode", rf: function (h) { i.rf = parseFloat(h); }, lat_0: function (h) { i.lat0 = h * A; }, lat_1: function (h) { i.lat1 = h * A; }, lat_2: function (h) { i.lat2 = h * A; }, lat_ts: function (h) { i.lat_ts = h * A; }, lon_0: function (h) { i.long0 = h * A; }, lon_wrap: function (h) { i.long_wrap = parseFloat(h) * A; }, lon_1: function (h) { i.long1 = h * A; }, lon_2: function (h) { i.long2 = h * A; }, alpha: function (h) { i.alpha = parseFloat(h) * A; }, gamma: function (h) { i.rectified_grid_angle = parseFloat(h) * A; }, lonc: function (h) { i.longc = h * A; }, x_0: function (h) { i.x0 = parseFloat(h); }, y_0: function (h) { i.y0 = parseFloat(h); }, h_0: function (h) { i.h = parseFloat(h); }, k_0: function (h) { i.k0 = parseFloat(h); }, k: function (h) { i.k0 = parseFloat(h); }, a: function (h) { i.a = parseFloat(h); }, b: function (h) { i.b = parseFloat(h); }, r: function (h) { i.a = i.b = parseFloat(h); }, r_a: function () { i.R_A = !0; }, zone: function (h) { i.zone = parseInt(h, 10); }, south: function () { i.utmSouth = !0; }, hyperbolic: function () { i.hyperbolic = !0; }, towgs84: function (h) { i.datum_params = h.split(",").map(function (o) { return parseFloat(o); }); }, to_meter: function (h) { i.to_meter = parseFloat(h); }, units: function (h) { i.units = h; var o = K(ta, h); o && (i.to_meter = o.to_meter); }, from_greenwich: function (h) { i.from_greenwich = h * A; }, pm: function (h) { var o = K($i, h); i.from_greenwich = (o || parseFloat(h)) * A; }, nadgrids: function (h) { h === "@null" ? i.datumCode = "none" : i.nadgrids = h; }, axis: function (h) { var o = "ewnsud"; h.length === 3 && o.indexOf(h.substr(0, 1)) !== -1 && o.indexOf(h.substr(1, 1)) !== -1 && o.indexOf(h.substr(2, 1)) !== -1 && (i.axis = h); }, approx: function () { i.approx = !0; }, over: function () { i.over = !0; } }; for (s in a)
+    r = a[s], s in n ? (e = n[s], typeof e == "function" ? e(r) : i[e] = r) : i[s] = r; return typeof i.datumCode == "string" && i.datumCode !== "WGS84" && (i.datumCode = i.datumCode.toLowerCase()), i.projStr = t, i; }
+var ur = .017453292519943295;
+function _t(t) { return t * ur; }
+function xi(t) { return /^(equirectangular|equidistant[ _]cylindrical)/i.test(t || ""); }
+function Zt(t) { let i = (t.projName || "").toLowerCase().replace(/_/g, " "); t.long0 === void 0 && t.longc !== void 0 && (t.long0 = t.longc), !t.lat_ts && t.lat1 && (i === "stereographic south pole" || i === "polar stereographic (variant b)") ? (t.lat0 = _t(t.lat1 > 0 ? 90 : -90), t.lat_ts = t.lat1, delete t.lat1) : !t.lat_ts && t.lat0 && (i === "polar stereographic" || i === "polar stereographic (variant a)") ? (t.lat_ts = t.lat0, t.lat0 = _t(t.lat0 > 0 ? 90 : -90), delete t.lat1) : t.lat_ts === void 0 && t.lat1 !== void 0 && xi(t.projName) && (t.lat_ts = t.lat1, delete t.lat1); }
+var pi = class {
+    static getId(i) { let a = i.find(s => Array.isArray(s) && s[0] === "ID"); return a && a.length >= 3 ? { authority: a[1], code: this.parseCode(a[2]) } : null; }
+    static parseCode(i) { return /^-?\d+$/.test(i) ? parseInt(i, 10) : i; }
+    static convertUnit(i, a = "unit") { if (!i || i.length < 3)
+        return { type: a, name: "unknown", conversion_factor: null }; let s = i[1], r = parseFloat(i[2]) || null, e = i.find(h => Array.isArray(h) && h[0] === "ID"), n = e ? { authority: e[1], code: this.parseCode(e[2]) } : null; return { type: a, name: s, conversion_factor: r, id: n }; }
+    static convertAxis(i) { let a = i[1] || "Unknown", s, r = a.match(/^\((.)\)$/); if (r) {
+        let f = r[1].toUpperCase();
+        if (f === "E")
+            s = "east";
+        else if (f === "N")
+            s = "north";
+        else if (f === "U")
+            s = "up";
+        else if (i[2])
+            s = i[2];
+        else
+            throw new Error(`Unknown axis abbreviation: ${f}`);
     }
-  }
-}
-
-// node_modules/proj4/lib/projString.js
-function projString_default(defData) {
-  var self = {};
-  var paramObj = defData.split("+").map(function(v) {
-    return v.trim();
-  }).filter(function(a) {
-    return a;
-  }).reduce(function(p, a) {
-    var split = a.split("=");
-    split.push(true);
-    p[split[0].toLowerCase()] = split[1];
-    return p;
-  }, {});
-  var paramName, paramVal, paramOutname;
-  var params2 = {
-    proj: function(v) {
-      self.projName = ["lonlat", "latlon", "latlong"].includes(v) ? "longlat" : v;
-    },
-    datum: "datumCode",
-    rf: function(v) {
-      self.rf = parseFloat(v);
-    },
-    lat_0: function(v) {
-      self.lat0 = v * D2R;
-    },
-    lat_1: function(v) {
-      self.lat1 = v * D2R;
-    },
-    lat_2: function(v) {
-      self.lat2 = v * D2R;
-    },
-    lat_ts: function(v) {
-      self.lat_ts = v * D2R;
-    },
-    lon_0: function(v) {
-      self.long0 = v * D2R;
-    },
-    lon_wrap: function(v) {
-      self.long_wrap = parseFloat(v) * D2R;
-    },
-    lon_1: function(v) {
-      self.long1 = v * D2R;
-    },
-    lon_2: function(v) {
-      self.long2 = v * D2R;
-    },
-    alpha: function(v) {
-      self.alpha = parseFloat(v) * D2R;
-    },
-    gamma: function(v) {
-      self.rectified_grid_angle = parseFloat(v) * D2R;
-    },
-    lonc: function(v) {
-      self.longc = v * D2R;
-    },
-    x_0: function(v) {
-      self.x0 = parseFloat(v);
-    },
-    y_0: function(v) {
-      self.y0 = parseFloat(v);
-    },
-    k_0: function(v) {
-      self.k0 = parseFloat(v);
-    },
-    k: function(v) {
-      self.k0 = parseFloat(v);
-    },
-    a: function(v) {
-      self.a = parseFloat(v);
-    },
-    b: function(v) {
-      self.b = parseFloat(v);
-    },
-    r: function(v) {
-      self.a = self.b = parseFloat(v);
-    },
-    r_a: function() {
-      self.R_A = true;
-    },
-    zone: function(v) {
-      self.zone = parseInt(v, 10);
-    },
-    south: function() {
-      self.utmSouth = true;
-    },
-    towgs84: function(v) {
-      self.datum_params = v.split(",").map(function(a) {
-        return parseFloat(a);
-      });
-    },
-    to_meter: function(v) {
-      self.to_meter = parseFloat(v);
-    },
-    units: function(v) {
-      self.units = v;
-      var unit = match(units_default, v);
-      if (unit) {
-        self.to_meter = unit.to_meter;
-      }
-    },
-    from_greenwich: function(v) {
-      self.from_greenwich = v * D2R;
-    },
-    pm: function(v) {
-      var pm = match(PrimeMeridian_default, v);
-      self.from_greenwich = (pm ? pm : parseFloat(v)) * D2R;
-    },
-    nadgrids: function(v) {
-      if (v === "@null") {
-        self.datumCode = "none";
-      } else {
-        self.nadgrids = v;
-      }
-    },
-    axis: function(v) {
-      var legalAxis = "ewnsud";
-      if (v.length === 3 && legalAxis.indexOf(v.substr(0, 1)) !== -1 && legalAxis.indexOf(v.substr(1, 1)) !== -1 && legalAxis.indexOf(v.substr(2, 1)) !== -1) {
-        self.axis = v;
-      }
-    },
-    approx: function() {
-      self.approx = true;
-    },
-    over: function() {
-      self.over = true;
-    }
-  };
-  for (paramName in paramObj) {
-    paramVal = paramObj[paramName];
-    if (paramName in params2) {
-      paramOutname = params2[paramName];
-      if (typeof paramOutname === "function") {
-        paramOutname(paramVal);
-      } else {
-        self[paramOutname] = paramVal;
-      }
-    } else {
-      self[paramName] = paramVal;
-    }
-  }
-  if (typeof self.datumCode === "string" && self.datumCode !== "WGS84") {
-    self.datumCode = self.datumCode.toLowerCase();
-  }
-  self["projStr"] = defData;
-  return self;
-}
-
-// node_modules/wkt-parser/PROJJSONBuilder.js
-var PROJJSONBuilderBase = class {
-  static getId(node) {
-    const idNode = node.find((child) => Array.isArray(child) && child[0] === "ID");
-    if (idNode && idNode.length >= 3) {
-      return {
-        authority: idNode[1],
-        code: parseInt(idNode[2], 10)
-      };
-    }
-    return null;
-  }
-  static convertUnit(node, type = "unit") {
-    if (!node || node.length < 3) {
-      return { type, name: "unknown", conversion_factor: null };
-    }
-    const name = node[1];
-    const conversionFactor = parseFloat(node[2]) || null;
-    const idNode = node.find((child) => Array.isArray(child) && child[0] === "ID");
-    const id = idNode ? {
-      authority: idNode[1],
-      code: parseInt(idNode[2], 10)
-    } : null;
-    return {
-      type,
-      name,
-      conversion_factor: conversionFactor,
-      id
-    };
-  }
-  static convertAxis(node) {
-    const name = node[1] || "Unknown";
-    let direction;
-    const abbreviationMatch = name.match(/^\((.)\)$/);
-    if (abbreviationMatch) {
-      const abbreviation = abbreviationMatch[1].toUpperCase();
-      if (abbreviation === "E") direction = "east";
-      else if (abbreviation === "N") direction = "north";
-      else if (abbreviation === "U") direction = "up";
-      else if (node[2]) direction = node[2];
-      else throw new Error(`Unknown axis abbreviation: ${abbreviation}`);
-    } else {
-      direction = node[2] || "unknown";
-    }
-    const orderNode = node.find((child) => Array.isArray(child) && child[0] === "ORDER");
-    const order2 = orderNode ? parseInt(orderNode[1], 10) : null;
-    const unitNode = node.find(
-      (child) => Array.isArray(child) && (child[0] === "LENGTHUNIT" || child[0] === "ANGLEUNIT" || child[0] === "SCALEUNIT")
-    );
-    const unit = this.convertUnit(unitNode);
-    return {
-      name,
-      direction,
-      // Use the valid PROJJSON direction value
-      unit,
-      order: order2
-    };
-  }
-  static extractAxes(node) {
-    return node.filter((child) => Array.isArray(child) && child[0] === "AXIS").map((axis) => this.convertAxis(axis)).sort((a, b) => (a.order || 0) - (b.order || 0));
-  }
-  static convert(node, result = {}) {
-    switch (node[0]) {
-      case "PROJCRS":
-        result.type = "ProjectedCRS";
-        result.name = node[1];
-        result.base_crs = node.find((child) => Array.isArray(child) && child[0] === "BASEGEOGCRS") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "BASEGEOGCRS")) : null;
-        result.conversion = node.find((child) => Array.isArray(child) && child[0] === "CONVERSION") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "CONVERSION")) : null;
-        const csNode = node.find((child) => Array.isArray(child) && child[0] === "CS");
-        if (csNode) {
-          result.coordinate_system = {
-            subtype: csNode[1],
-            axis: this.extractAxes(node)
-          };
-        }
-        const lengthUnitNode = node.find((child) => Array.isArray(child) && child[0] === "LENGTHUNIT");
-        if (lengthUnitNode) {
-          const unit2 = this.convertUnit(lengthUnitNode);
-          result.coordinate_system.unit = unit2;
-        }
-        result.id = this.getId(node);
-        break;
-      case "BASEGEOGCRS":
-      case "GEOGCRS":
-      case "GEODCRS":
-        result.type = node[0] === "GEODCRS" ? "GeodeticCRS" : "GeographicCRS";
-        result.name = node[1];
-        const datumOrEnsembleNode = node.find(
-          (child) => Array.isArray(child) && (child[0] === "DATUM" || child[0] === "ENSEMBLE")
-        );
-        if (datumOrEnsembleNode) {
-          const datumOrEnsemble = this.convert(datumOrEnsembleNode);
-          if (datumOrEnsembleNode[0] === "ENSEMBLE") {
-            result.datum_ensemble = datumOrEnsemble;
-          } else {
-            result.datum = datumOrEnsemble;
-          }
-          const primem = node.find((child) => Array.isArray(child) && child[0] === "PRIMEM");
-          if (primem && primem[1] !== "Greenwich") {
-            datumOrEnsemble.prime_meridian = {
-              name: primem[1],
-              longitude: parseFloat(primem[2])
-            };
-          }
-        }
-        const geogCsNode = node.find((child) => Array.isArray(child) && child[0] === "CS");
-        result.coordinate_system = {
-          subtype: geogCsNode ? geogCsNode[1] : "ellipsoidal",
-          axis: this.extractAxes(node)
-        };
-        result.id = this.getId(node);
-        break;
-      case "DATUM":
-        result.type = "GeodeticReferenceFrame";
-        result.name = node[1];
-        result.ellipsoid = node.find((child) => Array.isArray(child) && child[0] === "ELLIPSOID") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "ELLIPSOID")) : null;
-        break;
-      case "ENSEMBLE":
-        result.type = "DatumEnsemble";
-        result.name = node[1];
-        result.members = node.filter((child) => Array.isArray(child) && child[0] === "MEMBER").map((member) => ({
-          type: "DatumEnsembleMember",
-          name: member[1],
-          id: this.getId(member)
-          // Extract ID as { authority, code }
-        }));
-        const accuracyNode = node.find((child) => Array.isArray(child) && child[0] === "ENSEMBLEACCURACY");
-        if (accuracyNode) {
-          result.accuracy = parseFloat(accuracyNode[1]);
-        }
-        const ellipsoidNode = node.find((child) => Array.isArray(child) && child[0] === "ELLIPSOID");
-        if (ellipsoidNode) {
-          result.ellipsoid = this.convert(ellipsoidNode);
-        }
-        result.id = this.getId(node);
-        break;
-      case "ELLIPSOID":
-        result.type = "Ellipsoid";
-        result.name = node[1];
-        result.semi_major_axis = parseFloat(node[2]);
-        result.inverse_flattening = parseFloat(node[3]);
-        const units = node.find((child) => Array.isArray(child) && child[0] === "LENGTHUNIT") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "LENGTHUNIT"), result) : null;
-        break;
-      case "CONVERSION":
-        result.type = "Conversion";
-        result.name = node[1];
-        result.method = node.find((child) => Array.isArray(child) && child[0] === "METHOD") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "METHOD")) : null;
-        result.parameters = node.filter((child) => Array.isArray(child) && child[0] === "PARAMETER").map((param) => this.convert(param));
-        break;
-      case "METHOD":
-        result.type = "Method";
-        result.name = node[1];
-        result.id = this.getId(node);
-        break;
-      case "PARAMETER":
-        result.type = "Parameter";
-        result.name = node[1];
-        result.value = parseFloat(node[2]);
-        result.unit = this.convertUnit(
-          node.find(
-            (child) => Array.isArray(child) && (child[0] === "LENGTHUNIT" || child[0] === "ANGLEUNIT" || child[0] === "SCALEUNIT")
-          )
-        );
-        result.id = this.getId(node);
-        break;
-      case "BOUNDCRS":
-        result.type = "BoundCRS";
-        const sourceCrsNode = node.find((child) => Array.isArray(child) && child[0] === "SOURCECRS");
-        if (sourceCrsNode) {
-          const sourceCrsContent = sourceCrsNode.find((child) => Array.isArray(child));
-          result.source_crs = sourceCrsContent ? this.convert(sourceCrsContent) : null;
-        }
-        const targetCrsNode = node.find((child) => Array.isArray(child) && child[0] === "TARGETCRS");
-        if (targetCrsNode) {
-          const targetCrsContent = targetCrsNode.find((child) => Array.isArray(child));
-          result.target_crs = targetCrsContent ? this.convert(targetCrsContent) : null;
-        }
-        const transformationNode = node.find((child) => Array.isArray(child) && child[0] === "ABRIDGEDTRANSFORMATION");
-        if (transformationNode) {
-          result.transformation = this.convert(transformationNode);
-        } else {
-          result.transformation = null;
-        }
-        break;
-      case "ABRIDGEDTRANSFORMATION":
-        result.type = "Transformation";
-        result.name = node[1];
-        result.method = node.find((child) => Array.isArray(child) && child[0] === "METHOD") ? this.convert(node.find((child) => Array.isArray(child) && child[0] === "METHOD")) : null;
-        result.parameters = node.filter((child) => Array.isArray(child) && (child[0] === "PARAMETER" || child[0] === "PARAMETERFILE")).map((param) => {
-          if (param[0] === "PARAMETER") {
-            return this.convert(param);
-          } else if (param[0] === "PARAMETERFILE") {
-            return {
-              name: param[1],
-              value: param[2],
-              id: {
-                "authority": "EPSG",
-                "code": 8656
-              }
-            };
-          }
-        });
-        if (result.parameters.length === 7) {
-          const scaleDifference = result.parameters[6];
-          if (scaleDifference.name === "Scale difference") {
-            scaleDifference.value = Math.round((scaleDifference.value - 1) * 1e12) / 1e6;
-          }
-        }
-        result.id = this.getId(node);
-        break;
-      case "AXIS":
-        if (!result.coordinate_system) {
-          result.coordinate_system = { type: "unspecified", axis: [] };
-        }
-        result.coordinate_system.axis.push(this.convertAxis(node));
-        break;
-      case "LENGTHUNIT":
-        const unit = this.convertUnit(node, "LinearUnit");
-        if (result.coordinate_system && result.coordinate_system.axis) {
-          result.coordinate_system.axis.forEach((axis) => {
-            if (!axis.unit) {
-              axis.unit = unit;
+    else
+        s = i[2] || "unknown"; let e = i.find(f => Array.isArray(f) && f[0] === "ORDER"), n = e ? parseInt(e[1], 10) : null, h = i.find(f => Array.isArray(f) && (f[0] === "LENGTHUNIT" || f[0] === "ANGLEUNIT" || f[0] === "SCALEUNIT")), o = this.convertUnit(h); return { name: a, direction: s, unit: o, order: n }; }
+    static extractAxes(i) { return i.filter(a => Array.isArray(a) && a[0] === "AXIS").map(a => this.convertAxis(a)).sort((a, s) => (a.order || 0) - (s.order || 0)); }
+    static convertPrimeMeridianLongitude(i, a) { let s = parseFloat(i[2]), r = i.find(n => Array.isArray(n) && (n[0] === "ANGLEUNIT" || n[0] === "UNIT")) || a, e = this.convertUnit(r, "AngularUnit"); return !e.conversion_factor || Math.abs(e.conversion_factor / _t(1) - 1) < 1e-9 ? s : { value: s, unit: e }; }
+    static convert(i, a = {}) { switch (i[0]) {
+        case "PROJCRS":
+            a.type = "ProjectedCRS", a.name = i[1];
+            let s = i.find(_ => Array.isArray(_) && (_[0] === "BASEGEOGCRS" || _[0] === "BASEGEODCRS"));
+            a.base_crs = s ? this.convert(s) : null, a.conversion = i.find(_ => Array.isArray(_) && _[0] === "CONVERSION") ? this.convert(i.find(_ => Array.isArray(_) && _[0] === "CONVERSION")) : null;
+            let r = i.find(_ => Array.isArray(_) && _[0] === "CS");
+            r && (a.coordinate_system = { subtype: r[1], axis: this.extractAxes(i) });
+            let e = i.find(_ => Array.isArray(_) && _[0] === "LENGTHUNIT");
+            if (e) {
+                let _ = this.convertUnit(e);
+                a.coordinate_system.unit = _;
             }
-          });
-        }
-        if (unit.conversion_factor && unit.conversion_factor !== 1) {
-          if (result.semi_major_axis) {
-            result.semi_major_axis = {
-              value: result.semi_major_axis,
-              unit
-            };
-          }
-        }
-        break;
-      default:
-        result.keyword = node[0];
-        break;
-    }
-    return result;
-  }
-};
-var PROJJSONBuilder_default = PROJJSONBuilderBase;
-
-// node_modules/wkt-parser/buildPROJJSON.js
-function buildPROJJSON(root) {
-  return PROJJSONBuilder_default.convert(root);
-}
-
-// node_modules/wkt-parser/detectWKTVersion.js
-function detectWKTVersion(wkt) {
-  const normalizedWKT = wkt.toUpperCase();
-  if (normalizedWKT.includes("PROJCRS") || normalizedWKT.includes("GEOGCRS") || normalizedWKT.includes("BOUNDCRS") || normalizedWKT.includes("VERTCRS") || normalizedWKT.includes("LENGTHUNIT") || normalizedWKT.includes("ANGLEUNIT") || normalizedWKT.includes("SCALEUNIT")) {
-    return "WKT2";
-  }
-  if (normalizedWKT.includes("PROJCS") || normalizedWKT.includes("GEOGCS") || normalizedWKT.includes("LOCAL_CS") || normalizedWKT.includes("VERT_CS") || normalizedWKT.includes("UNIT")) {
-    return "WKT1";
-  }
-  return "WKT1";
-}
-
-// node_modules/wkt-parser/parser.js
-var parser_default = parseString;
-var NEUTRAL = 1;
-var KEYWORD = 2;
-var NUMBER = 3;
-var QUOTED = 4;
-var AFTERQUOTE = 5;
-var ENDED = -1;
-var whitespace = /\s/;
-var latin = /[A-Za-z]/;
-var keyword = /[A-Za-z84_]/;
-var endThings = /[,\]]/;
-var digets = /[\d\.E\-\+]/;
-function Parser(text) {
-  if (typeof text !== "string") {
-    throw new Error("not a string");
-  }
-  this.text = text.trim();
-  this.level = 0;
-  this.place = 0;
-  this.root = null;
-  this.stack = [];
-  this.currentObject = null;
-  this.state = NEUTRAL;
-}
-Parser.prototype.readCharicter = function() {
-  var char = this.text[this.place++];
-  if (this.state !== QUOTED) {
-    while (whitespace.test(char)) {
-      if (this.place >= this.text.length) {
+            a.id = this.getId(i);
+            break;
+        case "BASEGEOGCRS":
+        case "BASEGEODCRS":
+        case "GEOGCRS":
+        case "GEODCRS":
+            a.type = i[0] === "GEODCRS" ? "GeodeticCRS" : "GeographicCRS", a.name = i[1];
+            let n = i.find(_ => Array.isArray(_) && (_[0] === "DATUM" || _[0] === "ENSEMBLE"));
+            if (n) {
+                let _ = this.convert(n);
+                n[0] === "ENSEMBLE" ? a.datum_ensemble = _ : a.datum = _;
+                let d = i.find(p => Array.isArray(p) && p[0] === "PRIMEM");
+                d && d[1] !== "Greenwich" && (_.prime_meridian = { name: d[1], longitude: this.convertPrimeMeridianLongitude(d, i.find(p => Array.isArray(p) && p[0] === "ANGLEUNIT")) });
+            }
+            let h = i.find(_ => Array.isArray(_) && _[0] === "CS");
+            a.coordinate_system = { subtype: h ? h[1] : "ellipsoidal", axis: this.extractAxes(i) }, a.id = this.getId(i);
+            break;
+        case "DATUM":
+            a.type = "GeodeticReferenceFrame", a.name = i[1], a.ellipsoid = i.find(_ => Array.isArray(_) && _[0] === "ELLIPSOID") ? this.convert(i.find(_ => Array.isArray(_) && _[0] === "ELLIPSOID")) : null;
+            break;
+        case "ENSEMBLE":
+            a.type = "DatumEnsemble", a.name = i[1], a.members = i.filter(_ => Array.isArray(_) && _[0] === "MEMBER").map(_ => ({ type: "DatumEnsembleMember", name: _[1], id: this.getId(_) }));
+            let o = i.find(_ => Array.isArray(_) && _[0] === "ENSEMBLEACCURACY");
+            o && (a.accuracy = parseFloat(o[1]));
+            let f = i.find(_ => Array.isArray(_) && _[0] === "ELLIPSOID");
+            f && (a.ellipsoid = this.convert(f)), a.id = this.getId(i);
+            break;
+        case "ELLIPSOID":
+            a.type = "Ellipsoid", a.name = i[1], a.semi_major_axis = parseFloat(i[2]), a.inverse_flattening = parseFloat(i[3]);
+            let m = i.find(_ => Array.isArray(_) && _[0] === "LENGTHUNIT");
+            m && this.convert(m, a);
+            break;
+        case "CONVERSION":
+            a.type = "Conversion", a.name = i[1], a.method = i.find(_ => Array.isArray(_) && _[0] === "METHOD") ? this.convert(i.find(_ => Array.isArray(_) && _[0] === "METHOD")) : null, a.parameters = i.filter(_ => Array.isArray(_) && _[0] === "PARAMETER").map(_ => this.convert(_));
+            break;
+        case "METHOD":
+            a.type = "Method", a.name = i[1], a.id = this.getId(i);
+            break;
+        case "PARAMETER":
+            a.type = "Parameter", a.name = i[1], a.value = parseFloat(i[2]), a.unit = this.convertUnit(i.find(_ => Array.isArray(_) && (_[0] === "LENGTHUNIT" || _[0] === "ANGLEUNIT" || _[0] === "SCALEUNIT"))), a.id = this.getId(i);
+            break;
+        case "COMPOUNDCRS":
+            a.type = "CompoundCRS", a.name = i[1], a.components = i.slice(2).filter(_ => Array.isArray(_) && _[0].endsWith("CRS")).map(_ => this.convert(_)), a.id = this.getId(i);
+            break;
+        case "BOUNDCRS":
+            a.type = "BoundCRS";
+            let l = i.find(_ => Array.isArray(_) && _[0] === "SOURCECRS");
+            if (l) {
+                let _ = l.find(d => Array.isArray(d));
+                a.source_crs = _ ? this.convert(_) : null;
+            }
+            let c = i.find(_ => Array.isArray(_) && _[0] === "TARGETCRS");
+            if (c) {
+                let _ = c.find(d => Array.isArray(d));
+                a.target_crs = _ ? this.convert(_) : null;
+            }
+            let u = i.find(_ => Array.isArray(_) && _[0] === "ABRIDGEDTRANSFORMATION");
+            u ? a.transformation = this.convert(u) : a.transformation = null;
+            break;
+        case "ABRIDGEDTRANSFORMATION":
+            if (a.type = "Transformation", a.name = i[1], a.method = i.find(_ => Array.isArray(_) && _[0] === "METHOD") ? this.convert(i.find(_ => Array.isArray(_) && _[0] === "METHOD")) : null, a.parameters = i.filter(_ => Array.isArray(_) && (_[0] === "PARAMETER" || _[0] === "PARAMETERFILE")).map(_ => { if (_[0] === "PARAMETER")
+                return this.convert(_); if (_[0] === "PARAMETERFILE")
+                return { name: _[1], value: _[2], id: { authority: "EPSG", code: 8656 } }; }), a.parameters.length === 7) {
+                let _ = a.parameters[6];
+                _.name === "Scale difference" && !_.unit.conversion_factor && (_.value = Math.round((_.value - 1) * 1e12) / 1e6, _.unit = { type: "ScaleUnit", name: "parts per million", conversion_factor: 1e-6, id: null });
+            }
+            a.id = this.getId(i);
+            break;
+        case "AXIS":
+            a.coordinate_system || (a.coordinate_system = { type: "unspecified", axis: [] }), a.coordinate_system.axis.push(this.convertAxis(i));
+            break;
+        case "LENGTHUNIT":
+            let M = this.convertUnit(i, "LinearUnit");
+            a.coordinate_system && a.coordinate_system.axis && a.coordinate_system.axis.forEach(_ => { _.unit || (_.unit = M); }), M.conversion_factor && M.conversion_factor !== 1 && a.semi_major_axis && (a.semi_major_axis = { value: a.semi_major_axis, unit: M });
+            break;
+        default:
+            a.keyword = i[0];
+            break;
+    } return a; }
+}, aa = pi;
+function sa(t) { t[0] = t[0].toUpperCase(); for (var i = 1; i < t.length; i++)
+    Array.isArray(t[i]) && sa(t[i]); }
+var Mr = { GEODETICCRS: "GEODCRS", GEOGRAPHICCRS: "GEOGCRS", PROJECTEDCRS: "PROJCRS", GEODETICDATUM: "DATUM", TRF: "DATUM", SPHEROID: "ELLIPSOID", PRIMEMERIDIAN: "PRIMEM", PROJECTION: "METHOD", VERTICALCRS: "VERTCRS", VERTICALDATUM: "VDATUM", VRF: "VDATUM", ENGINEERINGCRS: "ENGCRS", ENGINEERINGDATUM: "EDATUM", PARAMETRICDATUM: "PDATUM", TIMEDATUM: "TDATUM", TEMPORALQUANTITY: "TIMEUNIT" };
+function ra(t) { t[0] = Mr[t[0]] || t[0]; for (var i = 1; i < t.length; i++)
+    Array.isArray(t[i]) && ra(t[i]); }
+function ea(t) { return sa(t), ra(t), aa.convert(t); }
+function ha(t) { let i = t.toUpperCase(); return i.includes("PROJCRS") || i.includes("GEOGCRS") || i.includes("BOUNDCRS") || i.includes("VERTCRS") || i.includes("LENGTHUNIT") || i.includes("ANGLEUNIT") || i.includes("SCALEUNIT") ? "WKT2" : (i.includes("PROJCS") || i.includes("GEOGCS") || i.includes("LOCAL_CS") || i.includes("VERT_CS") || i.includes("UNIT"), "WKT1"); }
+var na = xr, Ft = 1, oa = 2, fa = 3, Yt = 4, la = 5, Ei = -1, vr = /\s/, dr = /[A-Za-z]/, yr = /[A-Za-z84_]/, $t = /[,\])]/, _a = /[\d\.Ee\-\+]/;
+function et(t) { if (typeof t != "string")
+    throw new Error("not a string"); this.text = t.trim(), this.level = 0, this.place = 0, this.root = null, this.stack = [], this.currentObject = null, this.state = Ft; }
+et.prototype.readCharicter = function () { var t = this.text[this.place++]; if (this.state !== Yt)
+    for (; vr.test(t);) {
+        if (this.place >= this.text.length)
+            return;
+        t = this.text[this.place++];
+    } switch (this.state) {
+    case Ft: return this.neutral(t);
+    case oa: return this.keyword(t);
+    case Yt: return this.quoted(t);
+    case la: return this.afterquote(t);
+    case fa: return this.number(t);
+    case Ei: return;
+} };
+et.prototype.afterquote = function (t) { if (t === '"') {
+    this.word += '"', this.state = Yt;
+    return;
+} if ($t.test(t)) {
+    this.word = this.word.trim(), this.afterItem(t);
+    return;
+} throw new Error(`havn't handled "` + t + '" in afterquote yet, index ' + this.place); };
+et.prototype.afterItem = function (t) { if (t === ",") {
+    this.word !== null && this.currentObject.push(this.word), this.word = null, this.state = Ft;
+    return;
+} if (t === "]" || t === ")") {
+    this.level--, this.word !== null && (this.currentObject.push(this.word), this.word = null), this.state = Ft, this.currentObject = this.stack.pop(), this.currentObject || (this.state = Ei);
+    return;
+} };
+et.prototype.number = function (t) { if (_a.test(t)) {
+    this.word += t;
+    return;
+} if ($t.test(t)) {
+    this.word = parseFloat(this.word), this.afterItem(t);
+    return;
+} throw new Error(`havn't handled "` + t + '" in number yet, index ' + this.place); };
+et.prototype.quoted = function (t) { if (t === '"') {
+    this.state = la;
+    return;
+} this.word += t; };
+et.prototype.keyword = function (t) { if (yr.test(t)) {
+    this.word += t;
+    return;
+} if (t === "[" || t === "(") {
+    var i = [];
+    i.push(this.word), this.level++, this.root === null ? this.root = i : this.currentObject.push(i), this.stack.push(this.currentObject), this.currentObject = i, this.state = Ft;
+    return;
+} if ($t.test(t)) {
+    this.afterItem(t);
+    return;
+} throw new Error(`havn't handled "` + t + '" in keyword yet, index ' + this.place); };
+et.prototype.neutral = function (t) { if (dr.test(t)) {
+    this.word = t, this.state = oa;
+    return;
+} if (t === '"') {
+    this.word = "", this.state = Yt;
+    return;
+} if (_a.test(t)) {
+    this.word = t, this.state = fa;
+    return;
+} if ($t.test(t)) {
+    this.afterItem(t);
+    return;
+} throw new Error(`havn't handled "` + t + '" in neutral yet, index ' + this.place); };
+et.prototype.output = function () { for (; this.place < this.text.length;)
+    this.readCharicter(); if (this.state === Ei)
+    return this.root; throw new Error('unable to parse string "' + this.text + '". State is ' + this.state); };
+function xr(t) { var i = new et(t); return i.output(); }
+function gi(t, i, a) { Array.isArray(i) && (a.unshift(i), i = null); var s = i ? {} : t, r = a.reduce(function (e, n) { return vt(n, e), e; }, s); i && (t[i] = r); }
+function vt(t, i) { if (!Array.isArray(t)) {
+    i[t] = !0;
+    return;
+} var a = t.shift(); if (a === "PARAMETER" && (a = t.shift()), t.length === 1) {
+    if (Array.isArray(t[0])) {
+        i[a] = {}, vt(t[0], i[a]);
         return;
-      }
-      char = this.text[this.place++];
     }
-  }
-  switch (this.state) {
-    case NEUTRAL:
-      return this.neutral(char);
-    case KEYWORD:
-      return this.keyword(char);
-    case QUOTED:
-      return this.quoted(char);
-    case AFTERQUOTE:
-      return this.afterquote(char);
-    case NUMBER:
-      return this.number(char);
-    case ENDED:
-      return;
-  }
-};
-Parser.prototype.afterquote = function(char) {
-  if (char === '"') {
-    this.word += '"';
-    this.state = QUOTED;
+    i[a] = t[0];
     return;
-  }
-  if (endThings.test(char)) {
-    this.word = this.word.trim();
-    this.afterItem(char);
+} if (!t.length) {
+    i[a] = !0;
     return;
-  }
-  throw new Error(`havn't handled "` + char + '" in afterquote yet, index ' + this.place);
-};
-Parser.prototype.afterItem = function(char) {
-  if (char === ",") {
-    if (this.word !== null) {
-      this.currentObject.push(this.word);
-    }
-    this.word = null;
-    this.state = NEUTRAL;
+} if (a === "TOWGS84") {
+    i[a] = t;
     return;
-  }
-  if (char === "]") {
-    this.level--;
-    if (this.word !== null) {
-      this.currentObject.push(this.word);
-      this.word = null;
-    }
-    this.state = NEUTRAL;
-    this.currentObject = this.stack.pop();
-    if (!this.currentObject) {
-      this.state = ENDED;
-    }
+} if (a === "AXIS") {
+    a in i || (i[a] = []), i[a].push(t);
     return;
-  }
-};
-Parser.prototype.number = function(char) {
-  if (digets.test(char)) {
-    this.word += char;
-    return;
-  }
-  if (endThings.test(char)) {
-    this.word = parseFloat(this.word);
-    this.afterItem(char);
-    return;
-  }
-  throw new Error(`havn't handled "` + char + '" in number yet, index ' + this.place);
-};
-Parser.prototype.quoted = function(char) {
-  if (char === '"') {
-    this.state = AFTERQUOTE;
-    return;
-  }
-  this.word += char;
-  return;
-};
-Parser.prototype.keyword = function(char) {
-  if (keyword.test(char)) {
-    this.word += char;
-    return;
-  }
-  if (char === "[") {
-    var newObjects = [];
-    newObjects.push(this.word);
-    this.level++;
-    if (this.root === null) {
-      this.root = newObjects;
-    } else {
-      this.currentObject.push(newObjects);
-    }
-    this.stack.push(this.currentObject);
-    this.currentObject = newObjects;
-    this.state = NEUTRAL;
-    return;
-  }
-  if (endThings.test(char)) {
-    this.afterItem(char);
-    return;
-  }
-  throw new Error(`havn't handled "` + char + '" in keyword yet, index ' + this.place);
-};
-Parser.prototype.neutral = function(char) {
-  if (latin.test(char)) {
-    this.word = char;
-    this.state = KEYWORD;
-    return;
-  }
-  if (char === '"') {
-    this.word = "";
-    this.state = QUOTED;
-    return;
-  }
-  if (digets.test(char)) {
-    this.word = char;
-    this.state = NUMBER;
-    return;
-  }
-  if (endThings.test(char)) {
-    this.afterItem(char);
-    return;
-  }
-  throw new Error(`havn't handled "` + char + '" in neutral yet, index ' + this.place);
-};
-Parser.prototype.output = function() {
-  while (this.place < this.text.length) {
-    this.readCharicter();
-  }
-  if (this.state === ENDED) {
-    return this.root;
-  }
-  throw new Error('unable to parse string "' + this.text + '". State is ' + this.state);
-};
-function parseString(txt) {
-  var parser = new Parser(txt);
-  return parser.output();
-}
-
-// node_modules/wkt-parser/process.js
-function mapit(obj, key2, value) {
-  if (Array.isArray(key2)) {
-    value.unshift(key2);
-    key2 = null;
-  }
-  var thing = key2 ? {} : obj;
-  var out = value.reduce(function(newObj, item) {
-    sExpr(item, newObj);
-    return newObj;
-  }, thing);
-  if (key2) {
-    obj[key2] = out;
-  }
-}
-function sExpr(v, obj) {
-  if (!Array.isArray(v)) {
-    obj[v] = true;
-    return;
-  }
-  var key2 = v.shift();
-  if (key2 === "PARAMETER") {
-    key2 = v.shift();
-  }
-  if (v.length === 1) {
-    if (Array.isArray(v[0])) {
-      obj[key2] = {};
-      sExpr(v[0], obj[key2]);
-      return;
-    }
-    obj[key2] = v[0];
-    return;
-  }
-  if (!v.length) {
-    obj[key2] = true;
-    return;
-  }
-  if (key2 === "TOWGS84") {
-    obj[key2] = v;
-    return;
-  }
-  if (key2 === "AXIS") {
-    if (!(key2 in obj)) {
-      obj[key2] = [];
-    }
-    obj[key2].push(v);
-    return;
-  }
-  if (!Array.isArray(key2)) {
-    obj[key2] = {};
-  }
-  var i;
-  switch (key2) {
+} Array.isArray(a) || (i[a] = {}); var s; switch (a) {
     case "UNIT":
     case "PRIMEM":
     case "VERT_DATUM":
-      obj[key2] = {
-        name: v[0].toLowerCase(),
-        convert: v[1]
-      };
-      if (v.length === 3) {
-        sExpr(v[2], obj[key2]);
-      }
-      return;
+        i[a] = { name: t[0].toLowerCase(), convert: t[1] }, t.length === 3 && vt(t[2], i[a]);
+        return;
     case "SPHEROID":
     case "ELLIPSOID":
-      obj[key2] = {
-        name: v[0],
-        a: v[1],
-        rf: v[2]
-      };
-      if (v.length === 4) {
-        sExpr(v[3], obj[key2]);
-      }
-      return;
+        i[a] = { name: t[0], a: t[1], rf: t[2] }, t.length === 4 && vt(t[3], i[a]);
+        return;
     case "EDATUM":
     case "ENGINEERINGDATUM":
     case "LOCAL_DATUM":
@@ -753,14 +255,11 @@ function sExpr(v, obj) {
     case "VERT_CS":
     case "VERTCRS":
     case "VERTICALCRS":
-      v[0] = ["name", v[0]];
-      mapit(obj, key2, v);
-      return;
+        t[0] = ["name", t[0]], gi(i, a, t);
+        return;
     case "COMPD_CS":
     case "COMPOUNDCRS":
     case "FITTED_CS":
-    // the followings are the crs defined in
-    // https://github.com/proj4js/proj4js/blob/1da4ed0b865d0fcb51c136090569210cdcc9019e/lib/parseCode.js#L11
     case "PROJECTEDCRS":
     case "PROJCRS":
     case "GEOGCS":
@@ -772,7796 +271,1271 @@ function sExpr(v, obj) {
     case "GEODETICDATUM":
     case "ENGCRS":
     case "ENGINEERINGCRS":
-      v[0] = ["name", v[0]];
-      mapit(obj, key2, v);
-      obj[key2].type = key2;
-      return;
+        t[0] = ["name", t[0]], gi(i, a, t), i[a].type = a;
+        return;
     default:
-      i = -1;
-      while (++i < v.length) {
-        if (!Array.isArray(v[i])) {
-          return sExpr(v, obj[key2]);
-        }
-      }
-      return mapit(obj, key2, v);
-  }
-}
-
-// node_modules/wkt-parser/util.js
-var D2R2 = 0.017453292519943295;
-function d2r(input) {
-  return input * D2R2;
-}
-function applyProjectionDefaults(wkt) {
-  const normalizedProjName = (wkt.projName || "").toLowerCase().replace(/_/g, " ");
-  if (wkt.long0 === void 0 && wkt.longc !== void 0) {
-    wkt.long0 = wkt.longc;
-  }
-  if (!wkt.lat_ts && wkt.lat1 && (normalizedProjName === "stereographic south pole" || normalizedProjName === "polar stereographic (variant b)")) {
-    wkt.lat0 = d2r(wkt.lat1 > 0 ? 90 : -90);
-    wkt.lat_ts = wkt.lat1;
-    delete wkt.lat1;
-  } else if (!wkt.lat_ts && wkt.lat0 && (normalizedProjName === "polar stereographic" || normalizedProjName === "polar stereographic (variant a)")) {
-    wkt.lat_ts = wkt.lat0;
-    wkt.lat0 = d2r(wkt.lat0 > 0 ? 90 : -90);
-    delete wkt.lat1;
-  }
-}
-
-// node_modules/wkt-parser/transformPROJJSON.js
-function processUnit(unit) {
-  let result = { units: null, to_meter: void 0 };
-  if (typeof unit === "string") {
-    result.units = unit.toLowerCase();
-    if (result.units === "metre") {
-      result.units = "meter";
+        for (s = -1; ++s < t.length;)
+            if (!Array.isArray(t[s]))
+                return vt(t, i[a]);
+        return gi(i, a, t);
+} }
+function ma(t) { let i = { units: null, to_meter: void 0 }; return typeof t == "string" ? (i.units = t.toLowerCase(), i.units === "metre" && (i.units = "meter"), i.units === "meter" && (i.to_meter = 1)) : t && t.name && (i.units = t.name.toLowerCase(), i.units === "metre" && (i.units = "meter"), i.to_meter = t.conversion_factor), i; }
+function Pi(t) { return typeof t == "object" ? t.value * t.unit.conversion_factor : t; }
+function ca(t) { return typeof t != "object" ? t * Math.PI / 180 : t.unit === "degree" ? t.value * Math.PI / 180 : Pi(t); }
+var Si = Math.PI / 648e3, ua = [1, 1, 1, Si, Si, Si, 1e-6];
+function pr(t, i) { let a = t.unit, s = a && typeof a == "object" ? a.conversion_factor : a === "degree" ? Math.PI / 180 : a === "metre" || a === "unity" ? 1 : null; return s && i < ua.length ? t.value * s / ua[i] : t.value; }
+function Er(t) { return t ? t.id && t.id.authority === "EPSG" ? [9607, 1032, 1038].includes(Number(t.id.code)) : /^Coordinate Frame rotation\b/i.test(t.name) : !1; }
+function Ma(t, i) { t.ellipsoid.radius ? (i.a = t.ellipsoid.radius, i.rf = 0) : (i.a = Pi(t.ellipsoid.semi_major_axis), t.ellipsoid.inverse_flattening !== void 0 ? i.rf = t.ellipsoid.inverse_flattening : t.ellipsoid.semi_major_axis !== void 0 && t.ellipsoid.semi_minor_axis !== void 0 && (i.rf = i.a / (i.a - Pi(t.ellipsoid.semi_minor_axis)))); }
+function va(t) { return t.type === "BoundCRS" ? !!t.source_crs && va(t.source_crs) : t.type === "GeodeticCRS" ? !t.coordinate_system || t.coordinate_system.subtype !== "Cartesian" : t.type === "GeographicCRS" || t.type === "ProjectedCRS"; }
+function St(t, i = {}) { if (!t || typeof t != "object")
+    return t; if (t.type === "CompoundCRS") {
+    let a = (t.components || []).find(va);
+    return a ? St(a, i) : i;
+} if (t.type === "BoundCRS") {
+    if (St(t.source_crs, i), t.transformation) {
+        if (t.transformation.method && t.transformation.method.name === "NTv2")
+            i.nadgrids = t.transformation.parameters[0].value;
+        else if (i.datum_params = t.transformation.parameters.map(pr), i.datum_params.length >= 6 && Er(t.transformation.method))
+            for (let a = 3; a < 6; ++a)
+                i.datum_params[a] = -i.datum_params[a];
     }
-    if (result.units === "meter") {
-      result.to_meter = 1;
-    }
-  } else if (unit && unit.name) {
-    result.units = unit.name.toLowerCase();
-    if (result.units === "metre") {
-      result.units = "meter";
-    }
-    result.to_meter = unit.conversion_factor;
-  }
-  return result;
-}
-function toValue(valueOrObject) {
-  if (typeof valueOrObject === "object") {
-    return valueOrObject.value * valueOrObject.unit.conversion_factor;
-  }
-  return valueOrObject;
-}
-function calculateEllipsoid(value, result) {
-  if (value.ellipsoid.radius) {
-    result.a = value.ellipsoid.radius;
-    result.rf = 0;
-  } else {
-    result.a = toValue(value.ellipsoid.semi_major_axis);
-    if (value.ellipsoid.inverse_flattening !== void 0) {
-      result.rf = value.ellipsoid.inverse_flattening;
-    } else if (value.ellipsoid.semi_major_axis !== void 0 && value.ellipsoid.semi_minor_axis !== void 0) {
-      result.rf = result.a / (result.a - toValue(value.ellipsoid.semi_minor_axis));
-    }
-  }
-}
-function transformPROJJSON(projjson, result = {}) {
-  if (!projjson || typeof projjson !== "object") {
-    return projjson;
-  }
-  if (projjson.type === "BoundCRS") {
-    transformPROJJSON(projjson.source_crs, result);
-    if (projjson.transformation) {
-      if (projjson.transformation.method && projjson.transformation.method.name === "NTv2") {
-        result.nadgrids = projjson.transformation.parameters[0].value;
-      } else {
-        result.datum_params = projjson.transformation.parameters.map((param) => param.value);
-      }
-    }
-    return result;
-  }
-  Object.keys(projjson).forEach((key2) => {
-    const value = projjson[key2];
-    if (value === null) {
-      return;
-    }
-    switch (key2) {
-      case "name":
-        if (result.srsCode) {
-          break;
-        }
-        result.name = value;
-        result.srsCode = value;
-        break;
-      case "type":
-        if (value === "GeographicCRS") {
-          result.projName = "longlat";
-        } else if (value === "GeodeticCRS") {
-          if (projjson.coordinate_system && projjson.coordinate_system.subtype === "Cartesian") {
-            result.projName = "geocent";
-          } else {
-            result.projName = "longlat";
-          }
-        } else if (value === "ProjectedCRS" && projjson.conversion && projjson.conversion.method) {
-          result.projName = projjson.conversion.method.name;
-        }
-        break;
-      case "datum":
-      case "datum_ensemble":
-        if (value.ellipsoid) {
-          result.ellps = value.ellipsoid.name;
-          calculateEllipsoid(value, result);
-        }
-        if (value.prime_meridian) {
-          result.from_greenwich = value.prime_meridian.longitude * Math.PI / 180;
-        }
-        break;
-      case "ellipsoid":
-        result.ellps = value.name;
-        calculateEllipsoid(value, result);
-        break;
-      case "prime_meridian":
-        result.long0 = (value.longitude || 0) * Math.PI / 180;
-        break;
-      case "coordinate_system":
-        if (value.axis) {
-          const directionMap = {
-            "east": "e",
-            "north": "n",
-            "west": "w",
-            "south": "s",
-            "up": "u",
-            "down": "d",
-            "geocentricx": "e",
-            "geocentricy": "n",
-            "geocentricz": "u"
-          };
-          const mapped = value.axis.map((axis) => directionMap[axis.direction.toLowerCase()]);
-          if (mapped.every(Boolean)) {
-            result.axis = mapped.join("");
-            if (result.axis.length === 2) {
-              result.axis += "u";
+    return i;
+} return Object.keys(t).forEach(a => { let s = t[a]; if (s !== null)
+    switch (a) {
+        case "name":
+            if (i.srsCode)
+                break;
+            i.name = s, i.srsCode = s;
+            break;
+        case "type":
+            s === "GeographicCRS" ? i.projName = "longlat" : s === "GeodeticCRS" ? t.coordinate_system && t.coordinate_system.subtype === "Cartesian" ? i.projName = "geocent" : i.projName = "longlat" : s === "ProjectedCRS" && t.conversion && t.conversion.method && (i.projName = t.conversion.method.name);
+            break;
+        case "datum":
+        case "datum_ensemble":
+            s.ellipsoid && (i.ellps = s.ellipsoid.name, Ma(s, i)), s.prime_meridian && (i.from_greenwich = ca(s.prime_meridian.longitude));
+            break;
+        case "ellipsoid":
+            i.ellps = s.name, Ma(s, i);
+            break;
+        case "prime_meridian":
+            i.long0 = ca(s.longitude || 0);
+            break;
+        case "coordinate_system":
+            if (s.axis) {
+                let r = { east: "e", north: "n", west: "w", south: "s", up: "u", down: "d", geocentricx: "e", geocentricy: "n", geocentricz: "u" }, e = s.axis.map(n => r[n.direction.toLowerCase()]);
+                if (e.every(Boolean) && (i.axis = e.join(""), i.axis.length === 2 && (i.axis += "u")), s.unit) {
+                    let { units: n, to_meter: h } = ma(s.unit);
+                    i.units = n, i.to_meter = h;
+                }
+                else if (s.axis[0] && s.axis[0].unit) {
+                    let { units: n, to_meter: h } = ma(s.axis[0].unit);
+                    i.units = n, i.to_meter = h;
+                }
             }
-          }
-          if (value.unit) {
-            const { units, to_meter } = processUnit(value.unit);
-            result.units = units;
-            result.to_meter = to_meter;
-          } else if (value.axis[0] && value.axis[0].unit) {
-            const { units, to_meter } = processUnit(value.axis[0].unit);
-            result.units = units;
-            result.to_meter = to_meter;
-          }
-        }
-        break;
-      case "id":
-        if (value.authority && value.code) {
-          result.title = value.authority + ":" + value.code;
-        }
-        break;
-      case "conversion":
-        if (value.method && value.method.name) {
-          result.projName = value.method.name;
-        }
-        if (value.parameters) {
-          value.parameters.forEach((param) => {
-            const paramName = param.name.toLowerCase().replace(/\s+/g, "_");
-            const paramValue = param.value;
-            if (param.unit && param.unit.conversion_factor) {
-              result[paramName] = paramValue * param.unit.conversion_factor;
-            } else if (param.unit === "degree") {
-              result[paramName] = paramValue * Math.PI / 180;
-            } else {
-              result[paramName] = paramValue;
-            }
-          });
-        }
-        break;
-      case "unit":
-        if (value.name) {
-          result.units = value.name.toLowerCase();
-          if (result.units === "metre") {
-            result.units = "meter";
-          }
-        }
-        if (value.conversion_factor) {
-          result.to_meter = value.conversion_factor;
-        }
-        break;
-      case "base_crs":
-        transformPROJJSON(value, result);
-        result.datumCode = value.id ? value.id.authority + "_" + value.id.code : value.name;
-        break;
-      default:
-        break;
+            break;
+        case "id":
+            s.authority && s.code && (i.title = s.authority + ":" + s.code);
+            break;
+        case "conversion":
+            s.method && s.method.name && (i.projName = s.method.name), s.parameters && s.parameters.forEach(r => { let e = r.name.toLowerCase().replace(/\s+/g, "_"), n = r.value; r.unit && r.unit.conversion_factor ? i[e] = n * r.unit.conversion_factor : r.unit === "degree" ? i[e] = n * Math.PI / 180 : i[e] = n; });
+            break;
+        case "unit":
+            s.name && (i.units = s.name.toLowerCase(), i.units === "metre" && (i.units = "meter")), s.conversion_factor && (i.to_meter = s.conversion_factor);
+            break;
+        case "base_crs":
+            St(s, i), i.datumCode = s.id ? s.id.authority + "_" + s.id.code : s.name;
+            break;
+        default: break;
+    } }), !i.datumCode && (t.type === "GeographicCRS" || t.type === "GeodeticCRS") && t.id && (i.datumCode = t.id.authority + "_" + t.id.code), i.latitude_of_false_origin !== void 0 && (i.lat0 = i.latitude_of_false_origin), i.longitude_of_false_origin !== void 0 && (i.long0 = i.longitude_of_false_origin), i.latitude_of_standard_parallel !== void 0 && (i.lat0 = i.latitude_of_standard_parallel, i.lat1 = i.latitude_of_standard_parallel), i.latitude_of_1st_standard_parallel !== void 0 && (i.lat1 = i.latitude_of_1st_standard_parallel), i.latitude_of_2nd_standard_parallel !== void 0 && (i.lat2 = i.latitude_of_2nd_standard_parallel), i.latitude_of_projection_centre !== void 0 && (i.lat0 = i.latitude_of_projection_centre), i.longitude_of_projection_centre !== void 0 && (i.longc = i.longitude_of_projection_centre), i.easting_at_false_origin !== void 0 && (i.x0 = i.easting_at_false_origin), i.northing_at_false_origin !== void 0 && (i.y0 = i.northing_at_false_origin), i.latitude_of_natural_origin !== void 0 && (i.lat0 = i.latitude_of_natural_origin), i.longitude_of_natural_origin !== void 0 && (i.long0 = i.longitude_of_natural_origin), i.longitude_of_origin !== void 0 && (i.long0 = i.longitude_of_origin), i.false_easting !== void 0 && (i.x0 = i.false_easting), i.easting_at_projection_centre && (i.x0 = i.easting_at_projection_centre), i.false_northing !== void 0 && (i.y0 = i.false_northing), i.northing_at_projection_centre && (i.y0 = i.northing_at_projection_centre), i.projection_plane_origin_height !== void 0 && (i.h = i.projection_plane_origin_height), i.satellite_height !== void 0 && (i.h = i.satellite_height), i.viewpoint_height !== void 0 && (i.h = i.viewpoint_height), i.standard_parallel_1 !== void 0 && (i.lat1 = i.standard_parallel_1), i.standard_parallel_2 !== void 0 && (i.lat2 = i.standard_parallel_2), i.scale_factor_at_natural_origin !== void 0 && (i.k0 = i.scale_factor_at_natural_origin), i.scale_factor_at_projection_centre !== void 0 && (i.k0 = i.scale_factor_at_projection_centre), i.scale_factor_on_pseudo_standard_parallel !== void 0 && (i.k0 = i.scale_factor_on_pseudo_standard_parallel), i.azimuth !== void 0 && (i.alpha = i.azimuth), i.azimuth_at_projection_centre !== void 0 && (i.alpha = i.azimuth_at_projection_centre), i.angle_from_rectified_to_skew_grid && (i.rectified_grid_angle = i.angle_from_rectified_to_skew_grid), i.long0 === void 0 && i.central_meridian !== void 0 && (i.long0 = i.central_meridian), i.lat0 === void 0 && i.latitude_of_origin !== void 0 && (i.lat0 = i.latitude_of_origin), i.lat0 === void 0 && i.latitude_of_center !== void 0 && (i.lat0 = i.latitude_of_center), i.longc === void 0 && i.longitude_of_center !== void 0 && (i.longc = i.longitude_of_center), i.k0 === void 0 && i.scale_factor !== void 0 && (i.k0 = i.scale_factor), Zt(i), i; }
+var gr = ["PROJECTEDCRS", "PROJCRS", "GEOGCS", "GEOCCS", "PROJCS", "LOCAL_CS", "GEODCRS", "GEODETICCRS", "GEODETICDATUM", "ENGCRS", "ENGINEERINGCRS"], Sr = ["projName", "axis", "units", "to_meter", "datumCode", "datum_params", "nadgrids", "ellps", "from_greenwich", "a", "rf", "sphere", "k0", "x0", "y0", "long0", "longc", "lat0", "lat1", "lat2", "lat_ts", "alpha", "rectified_grid_angle"];
+function Pr(t, i) { var a = i[0], s = i[1]; !(a in t) && s in t && (t[a] = t[s], i.length === 3 && (t[a] = i[2](t[a]))); }
+function da(t) { for (var i = Object.keys(t), a = 0, s = i.length; a < s; ++a) {
+    var r = i[a];
+    gr.indexOf(r) !== -1 && Gr(t[r]), typeof t[r] == "object" && da(t[r]);
+} }
+function Gr(t) { if (t.AUTHORITY) {
+    var i = Object.keys(t.AUTHORITY)[0];
+    i && i in t.AUTHORITY && (t.title = i + ":" + t.AUTHORITY[i]);
+} if (t.type === "GEOGCS" ? t.projName = "longlat" : t.type === "LOCAL_CS" ? (t.projName = "identity", t.local = !0) : typeof t.PROJECTION == "object" ? t.projName = Object.keys(t.PROJECTION)[0] : t.projName = t.PROJECTION, t.AXIS) {
+    for (var a = "", s = 0, r = t.AXIS.length; s < r; ++s) {
+        var e = [t.AXIS[s][0].toLowerCase(), t.AXIS[s][1].toLowerCase()];
+        e[0].indexOf("north") !== -1 || (e[0] === "y" || e[0] === "lat") && e[1] === "north" ? a += "n" : e[0].indexOf("south") !== -1 || (e[0] === "y" || e[0] === "lat") && e[1] === "south" ? a += "s" : e[0].indexOf("east") !== -1 || (e[0] === "x" || e[0] === "lon") && e[1] === "east" ? a += "e" : (e[0].indexOf("west") !== -1 || (e[0] === "x" || e[0] === "lon") && e[1] === "west") && (a += "w");
     }
-  });
-  if (result.latitude_of_false_origin !== void 0) {
-    result.lat0 = result.latitude_of_false_origin;
-  }
-  if (result.longitude_of_false_origin !== void 0) {
-    result.long0 = result.longitude_of_false_origin;
-  }
-  if (result.latitude_of_standard_parallel !== void 0) {
-    result.lat0 = result.latitude_of_standard_parallel;
-    result.lat1 = result.latitude_of_standard_parallel;
-  }
-  if (result.latitude_of_1st_standard_parallel !== void 0) {
-    result.lat1 = result.latitude_of_1st_standard_parallel;
-  }
-  if (result.latitude_of_2nd_standard_parallel !== void 0) {
-    result.lat2 = result.latitude_of_2nd_standard_parallel;
-  }
-  if (result.latitude_of_projection_centre !== void 0) {
-    result.lat0 = result.latitude_of_projection_centre;
-  }
-  if (result.longitude_of_projection_centre !== void 0) {
-    result.longc = result.longitude_of_projection_centre;
-  }
-  if (result.easting_at_false_origin !== void 0) {
-    result.x0 = result.easting_at_false_origin;
-  }
-  if (result.northing_at_false_origin !== void 0) {
-    result.y0 = result.northing_at_false_origin;
-  }
-  if (result.latitude_of_natural_origin !== void 0) {
-    result.lat0 = result.latitude_of_natural_origin;
-  }
-  if (result.longitude_of_natural_origin !== void 0) {
-    result.long0 = result.longitude_of_natural_origin;
-  }
-  if (result.longitude_of_origin !== void 0) {
-    result.long0 = result.longitude_of_origin;
-  }
-  if (result.false_easting !== void 0) {
-    result.x0 = result.false_easting;
-  }
-  if (result.easting_at_projection_centre) {
-    result.x0 = result.easting_at_projection_centre;
-  }
-  if (result.false_northing !== void 0) {
-    result.y0 = result.false_northing;
-  }
-  if (result.northing_at_projection_centre) {
-    result.y0 = result.northing_at_projection_centre;
-  }
-  if (result.standard_parallel_1 !== void 0) {
-    result.lat1 = result.standard_parallel_1;
-  }
-  if (result.standard_parallel_2 !== void 0) {
-    result.lat2 = result.standard_parallel_2;
-  }
-  if (result.scale_factor_at_natural_origin !== void 0) {
-    result.k0 = result.scale_factor_at_natural_origin;
-  }
-  if (result.scale_factor_at_projection_centre !== void 0) {
-    result.k0 = result.scale_factor_at_projection_centre;
-  }
-  if (result.scale_factor_on_pseudo_standard_parallel !== void 0) {
-    result.k0 = result.scale_factor_on_pseudo_standard_parallel;
-  }
-  if (result.azimuth !== void 0) {
-    result.alpha = result.azimuth;
-  }
-  if (result.azimuth_at_projection_centre !== void 0) {
-    result.alpha = result.azimuth_at_projection_centre;
-  }
-  if (result.angle_from_rectified_to_skew_grid) {
-    result.rectified_grid_angle = result.angle_from_rectified_to_skew_grid;
-  }
-  applyProjectionDefaults(result);
-  return result;
+    a.length === 2 && (a += "u"), a.length === 3 && (t.axis = a);
+} t.UNIT && (t.units = t.UNIT.name.toLowerCase(), t.units === "metre" && (t.units = "meter"), t.UNIT.convert && (t.type === "GEOGCS" ? t.DATUM && t.DATUM.SPHEROID && (t.to_meter = t.UNIT.convert * t.DATUM.SPHEROID.a) : t.to_meter = t.UNIT.convert)); var n = t.GEOGCS; t.type === "GEOGCS" && (n = t), n && (n.PRIMEM && n.PRIMEM.convert && (t.from_greenwich = _t(n.PRIMEM.convert)), n.DATUM ? t.datumCode = n.DATUM.name.toLowerCase() : t.datumCode = n.name.toLowerCase(), t.datumCode.slice(0, 2) === "d_" && (t.datumCode = t.datumCode.slice(2)), t.datumCode === "new_zealand_1949" && (t.datumCode = "nzgd49"), (t.datumCode === "wgs_1984" || t.datumCode === "world_geodetic_system_1984") && (t.PROJECTION === "Mercator_Auxiliary_Sphere" && (t.sphere = !0), t.datumCode = "wgs84"), t.datumCode === "belge_1972" && (t.datumCode = "rnb72"), n.DATUM && n.DATUM.SPHEROID && (t.ellps = n.DATUM.SPHEROID.name.replace("_19", "").replace(/[Cc]larke\_18/, "clrk"), t.ellps.toLowerCase().slice(0, 13) === "international" && (t.ellps = "intl"), t.a = n.DATUM.SPHEROID.a, t.rf = parseFloat(n.DATUM.SPHEROID.rf)), n.DATUM && n.DATUM.TOWGS84 && (t.datum_params = n.DATUM.TOWGS84), ~t.datumCode.indexOf("osgb_1936") && (t.datumCode = "osgb36"), ~t.datumCode.indexOf("osni_1952") && (t.datumCode = "osni52"), (~t.datumCode.indexOf("tm65") || ~t.datumCode.indexOf("geodetic_datum_of_1965")) && (t.datumCode = "ire65"), t.datumCode === "ch1903+" && (t.datumCode = "ch1903"), ~t.datumCode.indexOf("israel") && (t.datumCode = "isr93")), t.b && !isFinite(t.b) && (t.b = t.a); var h = n && n.UNIT && n.UNIT.convert, o = h && Math.abs(h / _t(1) - 1) > 1e-9 ? function (c) { return c * h; } : _t; t.rectified_grid_angle && (t.rectified_grid_angle = o(t.rectified_grid_angle)); function f(c) { var u = t.to_meter || 1; return c * u; } var m = function (c) { return Pr(t, c); }, l = [["standard_parallel_1", "Standard_Parallel_1"], ["standard_parallel_1", "Latitude of 1st standard parallel"], ["standard_parallel_2", "Standard_Parallel_2"], ["standard_parallel_2", "Latitude of 2nd standard parallel"], ["false_easting", "False_Easting"], ["false_easting", "False easting"], ["false-easting", "Easting at false origin"], ["false_northing", "False_Northing"], ["false_northing", "False northing"], ["false_northing", "Northing at false origin"], ["central_meridian", "Central_Meridian"], ["central_meridian", "Longitude of natural origin"], ["central_meridian", "Longitude of false origin"], ["latitude_of_origin", "Latitude_Of_Origin"], ["latitude_of_origin", "Central_Parallel"], ["latitude_of_origin", "Latitude of natural origin"], ["latitude_of_origin", "Latitude of false origin"], ["scale_factor", "Scale_Factor"], ["k0", "scale_factor"], ["latitude_of_center", "Latitude_Of_Center"], ["latitude_of_center", "Latitude_of_center"], ["lat0", "latitude_of_center", o], ["longitude_of_center", "Longitude_Of_Center"], ["longitude_of_center", "Longitude_of_center"], ["longc", "longitude_of_center", o], ["x0", "false_easting", f], ["y0", "false_northing", f], ["long0", "central_meridian", o], ["lat0", "latitude_of_origin", o], ["lat1", "standard_parallel_1", o], ["lat2", "standard_parallel_2", o], ["h", "Height", f], ["azimuth", "Azimuth"], ["alpha", "azimuth", o], ["srsCode", "name"]]; l.forEach(m), xi(t.projName) || m(["lat0", "standard_parallel_1", o]), Zt(t); }
+function Pt(t) { if (typeof t == "object")
+    return St(t); let i = ha(t); var a = na(t); if (i === "WKT2") {
+    let h = ea(a);
+    return St(h);
+} var s = a[0], r = {}; vt(a, r), da(r); var e = r[s]; if (s === "COMPD_CS") {
+    var n = e.PROJCS || e.GEOGCS;
+    n && Sr.forEach(function (h) { h in n && (e[h] = n[h]); });
+} return e; }
+function W(t) { var i = this; if (arguments.length === 2) {
+    var a = arguments[1];
+    typeof a == "string" ? a.charAt(0) === "+" ? W[t] = Lt(arguments[1]) : W[t] = Pt(arguments[1]) : a && typeof a == "object" && !("projName" in a) ? W[t] = Pt(arguments[1]) : (W[t] = a, a || delete W[t]);
 }
-
-// node_modules/wkt-parser/index.js
-var knownTypes = [
-  "PROJECTEDCRS",
-  "PROJCRS",
-  "GEOGCS",
-  "GEOCCS",
-  "PROJCS",
-  "LOCAL_CS",
-  "GEODCRS",
-  "GEODETICCRS",
-  "GEODETICDATUM",
-  "ENGCRS",
-  "ENGINEERINGCRS"
-];
-function rename(obj, params2) {
-  var outName = params2[0];
-  var inName = params2[1];
-  if (!(outName in obj) && inName in obj) {
-    obj[outName] = obj[inName];
-    if (params2.length === 3) {
-      obj[outName] = params2[2](obj[outName]);
+else if (arguments.length === 1) {
+    if (Array.isArray(t))
+        return t.map(function (s) { return Array.isArray(s) ? W.apply(i, s) : W(s); });
+    if (typeof t == "string") {
+        if (t in W)
+            return W[t];
     }
-  }
-}
-function cleanWKT(wkt) {
-  var keys = Object.keys(wkt);
-  for (var i = 0, ii = keys.length; i < ii; ++i) {
-    var key2 = keys[i];
-    if (knownTypes.indexOf(key2) !== -1) {
-      setPropertiesFromWkt(wkt[key2]);
-    }
-    if (typeof wkt[key2] === "object") {
-      cleanWKT(wkt[key2]);
-    }
-  }
-}
-function setPropertiesFromWkt(wkt) {
-  if (wkt.AUTHORITY) {
-    var authority = Object.keys(wkt.AUTHORITY)[0];
-    if (authority && authority in wkt.AUTHORITY) {
-      wkt.title = authority + ":" + wkt.AUTHORITY[authority];
-    }
-  }
-  if (wkt.type === "GEOGCS") {
-    wkt.projName = "longlat";
-  } else if (wkt.type === "LOCAL_CS") {
-    wkt.projName = "identity";
-    wkt.local = true;
-  } else {
-    if (typeof wkt.PROJECTION === "object") {
-      wkt.projName = Object.keys(wkt.PROJECTION)[0];
-    } else {
-      wkt.projName = wkt.PROJECTION;
-    }
-  }
-  if (wkt.AXIS) {
-    var axisOrder = "";
-    for (var i = 0, ii = wkt.AXIS.length; i < ii; ++i) {
-      var axis = [wkt.AXIS[i][0].toLowerCase(), wkt.AXIS[i][1].toLowerCase()];
-      if (axis[0].indexOf("north") !== -1 || (axis[0] === "y" || axis[0] === "lat") && axis[1] === "north") {
-        axisOrder += "n";
-      } else if (axis[0].indexOf("south") !== -1 || (axis[0] === "y" || axis[0] === "lat") && axis[1] === "south") {
-        axisOrder += "s";
-      } else if (axis[0].indexOf("east") !== -1 || (axis[0] === "x" || axis[0] === "lon") && axis[1] === "east") {
-        axisOrder += "e";
-      } else if (axis[0].indexOf("west") !== -1 || (axis[0] === "x" || axis[0] === "lon") && axis[1] === "west") {
-        axisOrder += "w";
-      }
-    }
-    if (axisOrder.length === 2) {
-      axisOrder += "u";
-    }
-    if (axisOrder.length === 3) {
-      wkt.axis = axisOrder;
-    }
-  }
-  if (wkt.UNIT) {
-    wkt.units = wkt.UNIT.name.toLowerCase();
-    if (wkt.units === "metre") {
-      wkt.units = "meter";
-    }
-    if (wkt.UNIT.convert) {
-      if (wkt.type === "GEOGCS") {
-        if (wkt.DATUM && wkt.DATUM.SPHEROID) {
-          wkt.to_meter = wkt.UNIT.convert * wkt.DATUM.SPHEROID.a;
-        }
-      } else {
-        wkt.to_meter = wkt.UNIT.convert;
-      }
-    }
-  }
-  var geogcs = wkt.GEOGCS;
-  if (wkt.type === "GEOGCS") {
-    geogcs = wkt;
-  }
-  if (geogcs) {
-    if (geogcs.PRIMEM && geogcs.PRIMEM.convert) {
-      wkt.from_greenwich = d2r(geogcs.PRIMEM.convert);
-    }
-    if (geogcs.DATUM) {
-      wkt.datumCode = geogcs.DATUM.name.toLowerCase();
-    } else {
-      wkt.datumCode = geogcs.name.toLowerCase();
-    }
-    if (wkt.datumCode.slice(0, 2) === "d_") {
-      wkt.datumCode = wkt.datumCode.slice(2);
-    }
-    if (wkt.datumCode === "new_zealand_1949") {
-      wkt.datumCode = "nzgd49";
-    }
-    if (wkt.datumCode === "wgs_1984" || wkt.datumCode === "world_geodetic_system_1984") {
-      if (wkt.PROJECTION === "Mercator_Auxiliary_Sphere") {
-        wkt.sphere = true;
-      }
-      wkt.datumCode = "wgs84";
-    }
-    if (wkt.datumCode === "belge_1972") {
-      wkt.datumCode = "rnb72";
-    }
-    if (geogcs.DATUM && geogcs.DATUM.SPHEROID) {
-      wkt.ellps = geogcs.DATUM.SPHEROID.name.replace("_19", "").replace(/[Cc]larke\_18/, "clrk");
-      if (wkt.ellps.toLowerCase().slice(0, 13) === "international") {
-        wkt.ellps = "intl";
-      }
-      wkt.a = geogcs.DATUM.SPHEROID.a;
-      wkt.rf = parseFloat(geogcs.DATUM.SPHEROID.rf);
-    }
-    if (geogcs.DATUM && geogcs.DATUM.TOWGS84) {
-      wkt.datum_params = geogcs.DATUM.TOWGS84;
-    }
-    if (~wkt.datumCode.indexOf("osgb_1936")) {
-      wkt.datumCode = "osgb36";
-    }
-    if (~wkt.datumCode.indexOf("osni_1952")) {
-      wkt.datumCode = "osni52";
-    }
-    if (~wkt.datumCode.indexOf("tm65") || ~wkt.datumCode.indexOf("geodetic_datum_of_1965")) {
-      wkt.datumCode = "ire65";
-    }
-    if (wkt.datumCode === "ch1903+") {
-      wkt.datumCode = "ch1903";
-    }
-    if (~wkt.datumCode.indexOf("israel")) {
-      wkt.datumCode = "isr93";
-    }
-  }
-  if (wkt.b && !isFinite(wkt.b)) {
-    wkt.b = wkt.a;
-  }
-  if (wkt.rectified_grid_angle) {
-    wkt.rectified_grid_angle = d2r(wkt.rectified_grid_angle);
-  }
-  function toMeter(input) {
-    var ratio = wkt.to_meter || 1;
-    return input * ratio;
-  }
-  var renamer = function(a) {
-    return rename(wkt, a);
-  };
-  var list = [
-    ["standard_parallel_1", "Standard_Parallel_1"],
-    ["standard_parallel_1", "Latitude of 1st standard parallel"],
-    ["standard_parallel_2", "Standard_Parallel_2"],
-    ["standard_parallel_2", "Latitude of 2nd standard parallel"],
-    ["false_easting", "False_Easting"],
-    ["false_easting", "False easting"],
-    ["false-easting", "Easting at false origin"],
-    ["false_northing", "False_Northing"],
-    ["false_northing", "False northing"],
-    ["false_northing", "Northing at false origin"],
-    ["central_meridian", "Central_Meridian"],
-    ["central_meridian", "Longitude of natural origin"],
-    ["central_meridian", "Longitude of false origin"],
-    ["latitude_of_origin", "Latitude_Of_Origin"],
-    ["latitude_of_origin", "Central_Parallel"],
-    ["latitude_of_origin", "Latitude of natural origin"],
-    ["latitude_of_origin", "Latitude of false origin"],
-    ["scale_factor", "Scale_Factor"],
-    ["k0", "scale_factor"],
-    ["latitude_of_center", "Latitude_Of_Center"],
-    ["latitude_of_center", "Latitude_of_center"],
-    ["lat0", "latitude_of_center", d2r],
-    ["longitude_of_center", "Longitude_Of_Center"],
-    ["longitude_of_center", "Longitude_of_center"],
-    ["longc", "longitude_of_center", d2r],
-    ["x0", "false_easting", toMeter],
-    ["y0", "false_northing", toMeter],
-    ["long0", "central_meridian", d2r],
-    ["lat0", "latitude_of_origin", d2r],
-    ["lat0", "standard_parallel_1", d2r],
-    ["lat1", "standard_parallel_1", d2r],
-    ["lat2", "standard_parallel_2", d2r],
-    ["azimuth", "Azimuth"],
-    ["alpha", "azimuth", d2r],
-    ["srsCode", "name"]
-  ];
-  list.forEach(renamer);
-  applyProjectionDefaults(wkt);
-}
-function wkt_parser_default(wkt) {
-  if (typeof wkt === "object") {
-    return transformPROJJSON(wkt);
-  }
-  const version = detectWKTVersion(wkt);
-  var lisp = parser_default(wkt);
-  if (version === "WKT2") {
-    const projjson = buildPROJJSON(lisp);
-    return transformPROJJSON(projjson);
-  }
-  var type = lisp[0];
-  var obj = {};
-  sExpr(lisp, obj);
-  cleanWKT(obj);
-  return obj[type];
-}
-
-// node_modules/proj4/lib/defs.js
-function defs(name) {
-  var that = this;
-  if (arguments.length === 2) {
-    var def = arguments[1];
-    if (typeof def === "string") {
-      if (def.charAt(0) === "+") {
-        defs[
-          /** @type {string} */
-          name
-        ] = projString_default(arguments[1]);
-      } else {
-        defs[
-          /** @type {string} */
-          name
-        ] = wkt_parser_default(arguments[1]);
-      }
-    } else if (def && typeof def === "object" && !("projName" in def)) {
-      defs[
-        /** @type {string} */
-        name
-      ] = wkt_parser_default(arguments[1]);
-    } else {
-      defs[
-        /** @type {string} */
-        name
-      ] = def;
-      if (!def) {
-        delete defs[
-          /** @type {string} */
-          name
-        ];
-      }
-    }
-  } else if (arguments.length === 1) {
-    if (Array.isArray(name)) {
-      return name.map(function(v) {
-        if (Array.isArray(v)) {
-          return defs.apply(that, v);
-        } else {
-          return defs(v);
-        }
-      });
-    } else if (typeof name === "string") {
-      if (name in defs) {
-        return defs[name];
-      }
-    } else if ("EPSG" in name) {
-      defs["EPSG:" + name.EPSG] = name;
-    } else if ("ESRI" in name) {
-      defs["ESRI:" + name.ESRI] = name;
-    } else if ("IAU2000" in name) {
-      defs["IAU2000:" + name.IAU2000] = name;
-    } else {
-      console.log(name);
-    }
+    else
+        "EPSG" in t ? W["EPSG:" + t.EPSG] = t : "ESRI" in t ? W["ESRI:" + t.ESRI] = t : "IAU2000" in t ? W["IAU2000:" + t.IAU2000] = t : console.log(t);
     return;
-  }
-}
-global_default(defs);
-var defs_default = defs;
-
-// node_modules/proj4/lib/parseCode.js
-function testObj(code) {
-  return typeof code === "string";
-}
-function testDef(code) {
-  return code in defs_default;
-}
-function testWKT(code) {
-  return code.indexOf("+") !== 0 && code.indexOf("[") !== -1 || typeof code === "object" && !("srsCode" in code);
-}
-var codes = ["3857", "900913", "3785", "102113"];
-function checkMercator(item) {
-  if (item.title) {
-    return item.title.toLowerCase().indexOf("epsg:") === 0 && codes.indexOf(item.title.substr(5)) > -1;
-  }
-  var auth = match(item, "authority");
-  if (!auth) {
-    return;
-  }
-  var code = match(auth, "epsg");
-  return code && codes.indexOf(code) > -1;
-}
-function checkProjStr(item) {
-  var ext = match(item, "extension");
-  if (!ext) {
-    return;
-  }
-  return match(ext, "proj4");
-}
-function testProj(code) {
-  return code[0] === "+";
-}
-function parse(code) {
-  let out;
-  if (testObj(code)) {
-    if (testDef(code)) {
-      out = defs_default[code];
-    } else if (testWKT(code)) {
-      out = wkt_parser_default(code);
-      var maybeProjStr = checkProjStr(out);
-      if (maybeProjStr) {
-        out = projString_default(maybeProjStr);
-      }
-    } else if (testProj(code)) {
-      out = projString_default(code);
+} }
+Vi(W);
+var ht = W;
+function Nr(t) { return typeof t == "string"; }
+function Ar(t) { return t in ht; }
+function br(t) { return t.indexOf("+") !== 0 && (t.indexOf("[") !== -1 || t.indexOf("(") !== -1) || typeof t == "object" && !("srsCode" in t); }
+var ya = ["3857", "900913", "3785", "102113"];
+function Ir(t) { if (t.title)
+    return t.title.toLowerCase().indexOf("epsg:") === 0 && ya.indexOf(t.title.substr(5)) > -1; var i = K(t, "authority"); if (i) {
+    var a = K(i, "epsg");
+    return a && ya.indexOf(a) > -1;
+} }
+function Cr(t) { var i = K(t, "extension"); if (i)
+    return K(i, "proj4"); }
+function Rr(t) { return t[0] === "+"; }
+function Tr(t) { let i; if (Nr(t))
+    if (Ar(t))
+        i = ht[t];
+    else if (br(t)) {
+        i = Pt(t);
+        var a = Cr(i);
+        a && (i = Lt(a));
     }
-  } else if (!("projName" in code)) {
-    out = wkt_parser_default(code);
-  } else {
-    out = code;
-  }
-  return out && checkMercator(out) ? defs_default["EPSG:3857"] : out;
-}
-var parseCode_default = parse;
-
-// node_modules/proj4/lib/extend.js
-function extend_default(destination, source) {
-  destination = destination || {};
-  var value, property;
-  if (!source) {
-    return destination;
-  }
-  for (property in source) {
-    value = source[property];
-    if (value !== void 0) {
-      destination[property] = value;
-    }
-  }
-  return destination;
-}
-
-// node_modules/proj4/lib/common/msfnz.js
-function msfnz_default(eccent, sinphi, cosphi) {
-  var con = eccent * sinphi;
-  return cosphi / Math.sqrt(1 - con * con);
-}
-
-// node_modules/proj4/lib/common/sign.js
-function sign_default(x) {
-  return x < 0 ? -1 : 1;
-}
-
-// node_modules/proj4/lib/common/adjust_lon.js
-function adjust_lon_default(x, skipAdjust) {
-  if (skipAdjust) {
-    return x;
-  }
-  return Math.abs(x) <= SPI ? x : x - sign_default(x) * TWO_PI;
-}
-
-// node_modules/proj4/lib/common/tsfnz.js
-function tsfnz_default(eccent, phi, sinphi) {
-  var con = eccent * sinphi;
-  var com = 0.5 * eccent;
-  con = Math.pow((1 - con) / (1 + con), com);
-  return Math.tan(0.5 * (HALF_PI - phi)) / con;
-}
-
-// node_modules/proj4/lib/common/phi2z.js
-function phi2z_default(eccent, ts) {
-  var eccnth = 0.5 * eccent;
-  var con, dphi;
-  var phi = HALF_PI - 2 * Math.atan(ts);
-  for (var i = 0; i <= 15; i++) {
-    con = eccent * Math.sin(phi);
-    dphi = HALF_PI - 2 * Math.atan(ts * Math.pow((1 - con) / (1 + con), eccnth)) - phi;
-    phi += dphi;
-    if (Math.abs(dphi) <= 1e-10) {
-      return phi;
-    }
-  }
-  return -9999;
-}
-
-// node_modules/proj4/lib/projections/merc.js
-function init() {
-  var con = this.b / this.a;
-  this.es = 1 - con * con;
-  if (!("x0" in this)) {
-    this.x0 = 0;
-  }
-  if (!("y0" in this)) {
-    this.y0 = 0;
-  }
-  this.long0 = this.long0 || 0;
-  this.e = Math.sqrt(this.es);
-  if (this.lat_ts) {
-    if (this.sphere) {
-      this.k0 = Math.cos(this.lat_ts);
-    } else {
-      this.k0 = msfnz_default(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts));
-    }
-  } else {
-    if (!this.k0) {
-      if (this.k) {
-        this.k0 = this.k;
-      } else {
-        this.k0 = 1;
-      }
-    }
-  }
-}
-function forward(p) {
-  var lon = p.x;
-  var lat = p.y;
-  if (lat * R2D > 90 && lat * R2D < -90 && lon * R2D > 180 && lon * R2D < -180) {
-    return null;
-  }
-  var x, y;
-  if (Math.abs(Math.abs(lat) - HALF_PI) <= EPSLN) {
-    return null;
-  } else {
-    if (this.sphere) {
-      x = this.x0 + this.a * this.k0 * adjust_lon_default(lon - this.long0, this.over);
-      y = this.y0 + this.a * this.k0 * Math.log(Math.tan(FORTPI + 0.5 * lat));
-    } else {
-      var sinphi = Math.sin(lat);
-      var ts = tsfnz_default(this.e, lat, sinphi);
-      x = this.x0 + this.a * this.k0 * adjust_lon_default(lon - this.long0, this.over);
-      y = this.y0 - this.a * this.k0 * Math.log(ts);
-    }
-    p.x = x;
-    p.y = y;
-    return p;
-  }
-}
-function inverse(p) {
-  var x = p.x - this.x0;
-  var y = p.y - this.y0;
-  var lon, lat;
-  if (this.sphere) {
-    lat = HALF_PI - 2 * Math.atan(Math.exp(-y / (this.a * this.k0)));
-  } else {
-    var ts = Math.exp(-y / (this.a * this.k0));
-    lat = phi2z_default(this.e, ts);
-    if (lat === -9999) {
-      return null;
-    }
-  }
-  lon = adjust_lon_default(this.long0 + x / (this.a * this.k0), this.over);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names = ["Mercator", "Popular Visualisation Pseudo Mercator", "Mercator_1SP", "Mercator_Auxiliary_Sphere", "Mercator_Variant_A", "merc"];
-var merc_default = {
-  init,
-  forward,
-  inverse,
-  names
-};
-
-// node_modules/proj4/lib/projections/longlat.js
-function init2() {
-}
-function identity(pt) {
-  return pt;
-}
-var names2 = ["longlat", "identity", "lonlat", "latlon", "latlong"];
-var longlat_default = {
-  init: init2,
-  forward: identity,
-  inverse: identity,
-  names: names2
-};
-
-// node_modules/proj4/lib/projections.js
-var projs = [merc_default, longlat_default];
-var names3 = {};
-var projStore = [];
-function add(proj, i) {
-  var len = projStore.length;
-  if (!proj.names) {
-    console.log(i);
-    return true;
-  }
-  projStore[len] = proj;
-  proj.names.forEach(function(n) {
-    names3[n.toLowerCase()] = len;
-  });
-  return this;
-}
-function getNormalizedProjName(n) {
-  return n.replace(/[-\(\)\s]+/g, " ").trim().replace(/ /g, "_");
-}
-function get(name) {
-  if (!name) {
-    return false;
-  }
-  var n = name.toLowerCase();
-  if (typeof names3[n] !== "undefined" && projStore[names3[n]]) {
-    return projStore[names3[n]];
-  }
-  n = getNormalizedProjName(n);
-  if (n in names3 && projStore[names3[n]]) {
-    return projStore[names3[n]];
-  }
-}
-function start() {
-  projs.forEach(add);
-}
-var projections_default = {
-  start,
-  add,
-  get
-};
-
-// node_modules/proj4/lib/constants/Ellipsoid.js
-var ellipsoids = {
-  MERIT: {
-    a: 6378137,
-    rf: 298.257,
-    ellipseName: "MERIT 1983"
-  },
-  SGS85: {
-    a: 6378136,
-    rf: 298.257,
-    ellipseName: "Soviet Geodetic System 85"
-  },
-  GRS80: {
-    a: 6378137,
-    rf: 298.257222101,
-    ellipseName: "GRS 1980(IUGG, 1980)"
-  },
-  IAU76: {
-    a: 6378140,
-    rf: 298.257,
-    ellipseName: "IAU 1976"
-  },
-  airy: {
-    a: 6377563396e-3,
-    b: 635625691e-2,
-    ellipseName: "Airy 1830"
-  },
-  APL4: {
-    a: 6378137,
-    rf: 298.25,
-    ellipseName: "Appl. Physics. 1965"
-  },
-  NWL9D: {
-    a: 6378145,
-    rf: 298.25,
-    ellipseName: "Naval Weapons Lab., 1965"
-  },
-  mod_airy: {
-    a: 6377340189e-3,
-    b: 6356034446e-3,
-    ellipseName: "Modified Airy"
-  },
-  andrae: {
-    a: 637710443e-2,
-    rf: 300,
-    ellipseName: "Andrae 1876 (Den., Iclnd.)"
-  },
-  aust_SA: {
-    a: 6378160,
-    rf: 298.25,
-    ellipseName: "Australian Natl & S. Amer. 1969"
-  },
-  GRS67: {
-    a: 6378160,
-    rf: 298.247167427,
-    ellipseName: "GRS 67(IUGG 1967)"
-  },
-  bessel: {
-    a: 6377397155e-3,
-    rf: 299.1528128,
-    ellipseName: "Bessel 1841"
-  },
-  bess_nam: {
-    a: 6377483865e-3,
-    rf: 299.1528128,
-    ellipseName: "Bessel 1841 (Namibia)"
-  },
-  clrk66: {
-    a: 63782064e-1,
-    b: 63565838e-1,
-    ellipseName: "Clarke 1866"
-  },
-  clrk80: {
-    a: 6378249145e-3,
-    rf: 293.4663,
-    ellipseName: "Clarke 1880 mod."
-  },
-  clrk80ign: {
-    a: 63782492e-1,
-    b: 6356515,
-    rf: 293.4660213,
-    ellipseName: "Clarke 1880 (IGN)"
-  },
-  clrk58: {
-    a: 6378293645208759e-9,
-    rf: 294.2606763692654,
-    ellipseName: "Clarke 1858"
-  },
-  CPM: {
-    a: 63757387e-1,
-    rf: 334.29,
-    ellipseName: "Comm. des Poids et Mesures 1799"
-  },
-  delmbr: {
-    a: 6376428,
-    rf: 311.5,
-    ellipseName: "Delambre 1810 (Belgium)"
-  },
-  engelis: {
-    a: 637813605e-2,
-    rf: 298.2566,
-    ellipseName: "Engelis 1985"
-  },
-  evrst30: {
-    a: 6377276345e-3,
-    rf: 300.8017,
-    ellipseName: "Everest 1830"
-  },
-  evrst48: {
-    a: 6377304063e-3,
-    rf: 300.8017,
-    ellipseName: "Everest 1948"
-  },
-  evrst56: {
-    a: 6377301243e-3,
-    rf: 300.8017,
-    ellipseName: "Everest 1956"
-  },
-  evrst69: {
-    a: 6377295664e-3,
-    rf: 300.8017,
-    ellipseName: "Everest 1969"
-  },
-  evrstSS: {
-    a: 6377298556e-3,
-    rf: 300.8017,
-    ellipseName: "Everest (Sabah & Sarawak)"
-  },
-  fschr60: {
-    a: 6378166,
-    rf: 298.3,
-    ellipseName: "Fischer (Mercury Datum) 1960"
-  },
-  fschr60m: {
-    a: 6378155,
-    rf: 298.3,
-    ellipseName: "Fischer 1960"
-  },
-  fschr68: {
-    a: 6378150,
-    rf: 298.3,
-    ellipseName: "Fischer 1968"
-  },
-  helmert: {
-    a: 6378200,
-    rf: 298.3,
-    ellipseName: "Helmert 1906"
-  },
-  hough: {
-    a: 6378270,
-    rf: 297,
-    ellipseName: "Hough"
-  },
-  intl: {
-    a: 6378388,
-    rf: 297,
-    ellipseName: "International 1909 (Hayford)"
-  },
-  kaula: {
-    a: 6378163,
-    rf: 298.24,
-    ellipseName: "Kaula 1961"
-  },
-  lerch: {
-    a: 6378139,
-    rf: 298.257,
-    ellipseName: "Lerch 1979"
-  },
-  mprts: {
-    a: 6397300,
-    rf: 191,
-    ellipseName: "Maupertius 1738"
-  },
-  new_intl: {
-    a: 63781575e-1,
-    b: 63567722e-1,
-    ellipseName: "New International 1967"
-  },
-  plessis: {
-    a: 6376523,
-    b: 6355863,
-    ellipseName: "Plessis 1817 (France)"
-  },
-  krass: {
-    a: 6378245,
-    rf: 298.3,
-    ellipseName: "Krassovsky, 1942"
-  },
-  SEasia: {
-    a: 6378155,
-    b: 63567733205e-4,
-    ellipseName: "Southeast Asia"
-  },
-  walbeck: {
-    a: 6376896,
-    b: 63558348467e-4,
-    ellipseName: "Walbeck"
-  },
-  WGS60: {
-    a: 6378165,
-    rf: 298.3,
-    ellipseName: "WGS 60"
-  },
-  WGS66: {
-    a: 6378145,
-    rf: 298.25,
-    ellipseName: "WGS 66"
-  },
-  WGS7: {
-    a: 6378135,
-    rf: 298.26,
-    ellipseName: "WGS 72"
-  },
-  WGS84: {
-    a: 6378137,
-    rf: 298.257223563,
-    ellipseName: "WGS 84"
-  },
-  sphere: {
-    a: 6370997,
-    b: 6370997,
-    ellipseName: "Normal Sphere (r=6370997)"
-  }
-};
-var Ellipsoid_default = ellipsoids;
-
-// node_modules/proj4/lib/deriveConstants.js
-var WGS84 = Ellipsoid_default.WGS84;
-function eccentricity(a, b, rf, R_A) {
-  var a2 = a * a;
-  var b2 = b * b;
-  var es = (a2 - b2) / a2;
-  var e = 0;
-  if (R_A) {
-    a *= 1 - es * (SIXTH + es * (RA4 + es * RA6));
-    a2 = a * a;
-    es = 0;
-  } else {
-    e = Math.sqrt(es);
-  }
-  var ep2 = (a2 - b2) / b2;
-  return {
-    es,
-    e,
-    ep2
-  };
-}
-function sphere(a, b, rf, ellps, sphere2) {
-  if (!a) {
-    var ellipse = match(Ellipsoid_default, ellps);
-    if (!ellipse) {
-      ellipse = WGS84;
-    }
-    a = ellipse.a;
-    b = ellipse.b;
-    rf = ellipse.rf;
-  }
-  if (rf && !b) {
-    b = (1 - 1 / rf) * a;
-  }
-  if (rf === 0 || Math.abs(a - b) < EPSLN) {
-    sphere2 = true;
-    b = a;
-  }
-  return {
-    a,
-    b,
-    rf,
-    sphere: sphere2
-  };
-}
-
-// node_modules/proj4/lib/constants/Datum.js
-var datums = {
-  wgs84: {
-    towgs84: "0,0,0",
-    ellipse: "WGS84",
-    datumName: "WGS84"
-  },
-  ch1903: {
-    towgs84: "674.374,15.056,405.346",
-    ellipse: "bessel",
-    datumName: "swiss"
-  },
-  ggrs87: {
-    towgs84: "-199.87,74.79,246.62",
-    ellipse: "GRS80",
-    datumName: "Greek_Geodetic_Reference_System_1987"
-  },
-  nad83: {
-    towgs84: "0,0,0",
-    ellipse: "GRS80",
-    datumName: "North_American_Datum_1983"
-  },
-  nad27: {
-    nadgrids: "@conus,@alaska,@ntv2_0.gsb,@ntv1_can.dat",
-    ellipse: "clrk66",
-    datumName: "North_American_Datum_1927"
-  },
-  potsdam: {
-    towgs84: "598.1,73.7,418.2,0.202,0.045,-2.455,6.7",
-    ellipse: "bessel",
-    datumName: "Potsdam Rauenberg 1950 DHDN"
-  },
-  carthage: {
-    towgs84: "-263.0,6.0,431.0",
-    ellipse: "clrk80ign",
-    datumName: "Carthage 1934 Tunisia"
-  },
-  hermannskogel: {
-    towgs84: "577.326,90.129,463.919,5.137,1.474,5.297,2.4232",
-    ellipse: "bessel",
-    datumName: "Hermannskogel"
-  },
-  mgi: {
-    towgs84: "577.326,90.129,463.919,5.137,1.474,5.297,2.4232",
-    ellipse: "bessel",
-    datumName: "Militar-Geographische Institut"
-  },
-  osni52: {
-    towgs84: "482.530,-130.596,564.557,-1.042,-0.214,-0.631,8.15",
-    ellipse: "airy",
-    datumName: "Irish National"
-  },
-  ire65: {
-    towgs84: "482.530,-130.596,564.557,-1.042,-0.214,-0.631,8.15",
-    ellipse: "mod_airy",
-    datumName: "Ireland 1965"
-  },
-  rassadiran: {
-    towgs84: "-133.63,-157.5,-158.62",
-    ellipse: "intl",
-    datumName: "Rassadiran"
-  },
-  nzgd49: {
-    towgs84: "59.47,-5.04,187.44,0.47,-0.1,1.024,-4.5993",
-    ellipse: "intl",
-    datumName: "New Zealand Geodetic Datum 1949"
-  },
-  osgb36: {
-    towgs84: "446.448,-125.157,542.060,0.1502,0.2470,0.8421,-20.4894",
-    ellipse: "airy",
-    datumName: "Ordnance Survey of Great Britain 1936"
-  },
-  s_jtsk: {
-    towgs84: "589,76,480",
-    ellipse: "bessel",
-    datumName: "S-JTSK (Ferro)"
-  },
-  beduaram: {
-    towgs84: "-106,-87,188",
-    ellipse: "clrk80",
-    datumName: "Beduaram"
-  },
-  gunung_segara: {
-    towgs84: "-403,684,41",
-    ellipse: "bessel",
-    datumName: "Gunung Segara Jakarta"
-  },
-  rnb72: {
-    towgs84: "106.869,-52.2978,103.724,-0.33657,0.456955,-1.84218,1",
-    ellipse: "intl",
-    datumName: "Reseau National Belge 1972"
-  },
-  EPSG_5451: {
-    towgs84: "6.41,-49.05,-11.28,1.5657,0.5242,6.9718,-5.7649"
-  },
-  IGNF_LURESG: {
-    towgs84: "-192.986,13.673,-39.309,-0.4099,-2.9332,2.6881,0.43"
-  },
-  EPSG_4614: {
-    towgs84: "-119.4248,-303.65872,-11.00061,1.164298,0.174458,1.096259,3.657065"
-  },
-  EPSG_4615: {
-    towgs84: "-494.088,-312.129,279.877,-1.423,-1.013,1.59,-0.748"
-  },
-  ESRI_37241: {
-    towgs84: "-76.822,257.457,-12.817,2.136,-0.033,-2.392,-0.031"
-  },
-  ESRI_37249: {
-    towgs84: "-440.296,58.548,296.265,1.128,10.202,4.559,-0.438"
-  },
-  ESRI_37245: {
-    towgs84: "-511.151,-181.269,139.609,1.05,2.703,1.798,3.071"
-  },
-  EPSG_4178: {
-    towgs84: "24.9,-126.4,-93.2,-0.063,-0.247,-0.041,1.01"
-  },
-  EPSG_4622: {
-    towgs84: "-472.29,-5.63,-304.12,0.4362,-0.8374,0.2563,1.8984"
-  },
-  EPSG_4625: {
-    towgs84: "126.93,547.94,130.41,-2.7867,5.1612,-0.8584,13.8227"
-  },
-  EPSG_5252: {
-    towgs84: "0.023,0.036,-0.068,0.00176,0.00912,-0.01136,0.00439"
-  },
-  EPSG_4314: {
-    towgs84: "597.1,71.4,412.1,0.894,0.068,-1.563,7.58"
-  },
-  EPSG_4282: {
-    towgs84: "-178.3,-316.7,-131.5,5.278,6.077,10.979,19.166"
-  },
-  EPSG_4231: {
-    towgs84: "-83.11,-97.38,-117.22,0.005693,-0.044698,0.044285,0.1218"
-  },
-  EPSG_4274: {
-    towgs84: "-230.994,102.591,25.199,0.633,-0.239,0.9,1.95"
-  },
-  EPSG_4134: {
-    towgs84: "-180.624,-225.516,173.919,-0.81,-1.898,8.336,16.71006"
-  },
-  EPSG_4254: {
-    towgs84: "18.38,192.45,96.82,0.056,-0.142,-0.2,-0.0013"
-  },
-  EPSG_4159: {
-    towgs84: "-194.513,-63.978,-25.759,-3.4027,3.756,-3.352,-0.9175"
-  },
-  EPSG_4687: {
-    towgs84: "0.072,-0.507,-0.245,0.0183,-0.0003,0.007,-0.0093"
-  },
-  EPSG_4227: {
-    towgs84: "-83.58,-397.54,458.78,-17.595,-2.847,4.256,3.225"
-  },
-  EPSG_4746: {
-    towgs84: "599.4,72.4,419.2,-0.062,-0.022,-2.723,6.46"
-  },
-  EPSG_4745: {
-    towgs84: "612.4,77,440.2,-0.054,0.057,-2.797,2.55"
-  },
-  EPSG_6311: {
-    towgs84: "8.846,-4.394,-1.122,-0.00237,-0.146528,0.130428,0.783926"
-  },
-  EPSG_4289: {
-    towgs84: "565.7381,50.4018,465.2904,-0.395026,0.330772,-1.876073,4.07244"
-  },
-  EPSG_4230: {
-    towgs84: "-68.863,-134.888,-111.49,-0.53,-0.14,0.57,-3.4"
-  },
-  EPSG_4154: {
-    towgs84: "-123.02,-158.95,-168.47"
-  },
-  EPSG_4156: {
-    towgs84: "570.8,85.7,462.8,4.998,1.587,5.261,3.56"
-  },
-  EPSG_4299: {
-    towgs84: "482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15"
-  },
-  EPSG_4179: {
-    towgs84: "33.4,-146.6,-76.3,-0.359,-0.053,0.844,-0.84"
-  },
-  EPSG_4313: {
-    towgs84: "-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747"
-  },
-  EPSG_4194: {
-    towgs84: "163.511,127.533,-159.789"
-  },
-  EPSG_4195: {
-    towgs84: "105,326,-102.5"
-  },
-  EPSG_4196: {
-    towgs84: "-45,417,-3.5"
-  },
-  EPSG_4611: {
-    towgs84: "-162.619,-276.959,-161.764,0.067753,-2.243648,-1.158828,-1.094246"
-  },
-  EPSG_4633: {
-    towgs84: "137.092,131.66,91.475,-1.9436,-11.5993,-4.3321,-7.4824"
-  },
-  EPSG_4641: {
-    towgs84: "-408.809,366.856,-412.987,1.8842,-0.5308,2.1655,-121.0993"
-  },
-  EPSG_4643: {
-    towgs84: "-480.26,-438.32,-643.429,16.3119,20.1721,-4.0349,-111.7002"
-  },
-  EPSG_4300: {
-    towgs84: "482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15"
-  },
-  EPSG_4188: {
-    towgs84: "482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15"
-  },
-  EPSG_4660: {
-    towgs84: "982.6087,552.753,-540.873,6.681627,-31.611492,-19.848161,16.805"
-  },
-  EPSG_4662: {
-    towgs84: "97.295,-263.247,310.882,-1.5999,0.8386,3.1409,13.3259"
-  },
-  EPSG_3906: {
-    towgs84: "577.88891,165.22205,391.18289,4.9145,-0.94729,-13.05098,7.78664"
-  },
-  EPSG_4307: {
-    towgs84: "-209.3622,-87.8162,404.6198,0.0046,3.4784,0.5805,-1.4547"
-  },
-  EPSG_6892: {
-    towgs84: "-76.269,-16.683,68.562,-6.275,10.536,-4.286,-13.686"
-  },
-  EPSG_4690: {
-    towgs84: "221.597,152.441,176.523,2.403,1.3893,0.884,11.4648"
-  },
-  EPSG_4691: {
-    towgs84: "218.769,150.75,176.75,3.5231,2.0037,1.288,10.9817"
-  },
-  EPSG_4629: {
-    towgs84: "72.51,345.411,79.241,-1.5862,-0.8826,-0.5495,1.3653"
-  },
-  EPSG_4630: {
-    towgs84: "165.804,216.213,180.26,-0.6251,-0.4515,-0.0721,7.4111"
-  },
-  EPSG_4692: {
-    towgs84: "217.109,86.452,23.711,0.0183,-0.0003,0.007,-0.0093"
-  },
-  EPSG_9333: {
-    towgs84: "0,0,0,-0.008393,0.000749,-0.010276,0"
-  },
-  EPSG_9059: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4312: {
-    towgs84: "601.705,84.263,485.227,4.7354,1.3145,5.393,-2.3887"
-  },
-  EPSG_4123: {
-    towgs84: "-96.062,-82.428,-121.753,4.801,0.345,-1.376,1.496"
-  },
-  EPSG_4309: {
-    towgs84: "-124.45,183.74,44.64,-0.4384,0.5446,-0.9706,-2.1365"
-  },
-  ESRI_104106: {
-    towgs84: "-283.088,-70.693,117.445,-1.157,0.059,-0.652,-4.058"
-  },
-  EPSG_4281: {
-    towgs84: "-219.247,-73.802,269.529"
-  },
-  EPSG_4322: {
-    towgs84: "0,0,4.5"
-  },
-  EPSG_4324: {
-    towgs84: "0,0,1.9"
-  },
-  EPSG_4284: {
-    towgs84: "43.822,-108.842,-119.585,1.455,-0.761,0.737,0.549"
-  },
-  EPSG_4277: {
-    towgs84: "446.448,-125.157,542.06,0.15,0.247,0.842,-20.489"
-  },
-  EPSG_4207: {
-    towgs84: "-282.1,-72.2,120,-1.529,0.145,-0.89,-4.46"
-  },
-  EPSG_4688: {
-    towgs84: "347.175,1077.618,2623.677,33.9058,-70.6776,9.4013,186.0647"
-  },
-  EPSG_4689: {
-    towgs84: "410.793,54.542,80.501,-2.5596,-2.3517,-0.6594,17.3218"
-  },
-  EPSG_4720: {
-    towgs84: "0,0,4.5"
-  },
-  EPSG_4273: {
-    towgs84: "278.3,93,474.5,7.889,0.05,-6.61,6.21"
-  },
-  EPSG_4240: {
-    towgs84: "204.64,834.74,293.8"
-  },
-  EPSG_4817: {
-    towgs84: "278.3,93,474.5,7.889,0.05,-6.61,6.21"
-  },
-  ESRI_104131: {
-    towgs84: "426.62,142.62,460.09,4.98,4.49,-12.42,-17.1"
-  },
-  EPSG_4265: {
-    towgs84: "-104.1,-49.1,-9.9,0.971,-2.917,0.714,-11.68"
-  },
-  EPSG_4263: {
-    towgs84: "-111.92,-87.85,114.5,1.875,0.202,0.219,0.032"
-  },
-  EPSG_4298: {
-    towgs84: "-689.5937,623.84046,-65.93566,-0.02331,1.17094,-0.80054,5.88536"
-  },
-  EPSG_4270: {
-    towgs84: "-253.4392,-148.452,386.5267,0.15605,0.43,-0.1013,-0.0424"
-  },
-  EPSG_4229: {
-    towgs84: "-121.8,98.1,-10.7"
-  },
-  EPSG_4220: {
-    towgs84: "-55.5,-348,-229.2"
-  },
-  EPSG_4214: {
-    towgs84: "12.646,-155.176,-80.863"
-  },
-  EPSG_4232: {
-    towgs84: "-345,3,223"
-  },
-  EPSG_4238: {
-    towgs84: "-1.977,-13.06,-9.993,0.364,0.254,0.689,-1.037"
-  },
-  EPSG_4168: {
-    towgs84: "-170,33,326"
-  },
-  EPSG_4131: {
-    towgs84: "199,931,318.9"
-  },
-  EPSG_4152: {
-    towgs84: "-0.9102,2.0141,0.5602,0.029039,0.010065,0.010101,0"
-  },
-  EPSG_5228: {
-    towgs84: "572.213,85.334,461.94,4.9732,1.529,5.2484,3.5378"
-  },
-  EPSG_8351: {
-    towgs84: "485.021,169.465,483.839,7.786342,4.397554,4.102655,0"
-  },
-  EPSG_4683: {
-    towgs84: "-127.62,-67.24,-47.04,-3.068,4.903,1.578,-1.06"
-  },
-  EPSG_4133: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7373: {
-    towgs84: "0.819,-0.5762,-1.6446,-0.00378,-0.03317,0.00318,0.0693"
-  },
-  EPSG_9075: {
-    towgs84: "-0.9102,2.0141,0.5602,0.029039,0.010065,0.010101,0"
-  },
-  EPSG_9072: {
-    towgs84: "-0.9102,2.0141,0.5602,0.029039,0.010065,0.010101,0"
-  },
-  EPSG_9294: {
-    towgs84: "1.16835,-1.42001,-2.24431,-0.00822,-0.05508,0.01818,0.23388"
-  },
-  EPSG_4212: {
-    towgs84: "-267.434,173.496,181.814,-13.4704,8.7154,7.3926,14.7492"
-  },
-  EPSG_4191: {
-    towgs84: "-44.183,-0.58,-38.489,2.3867,2.7072,-3.5196,-8.2703"
-  },
-  EPSG_4237: {
-    towgs84: "52.684,-71.194,-13.975,-0.312,-0.1063,-0.3729,1.0191"
-  },
-  EPSG_4740: {
-    towgs84: "-1.08,-0.27,-0.9"
-  },
-  EPSG_4124: {
-    towgs84: "419.3836,99.3335,591.3451,0.850389,1.817277,-7.862238,-0.99496"
-  },
-  EPSG_5681: {
-    towgs84: "584.9636,107.7175,413.8067,1.1155,0.2824,-3.1384,7.9922"
-  },
-  EPSG_4141: {
-    towgs84: "23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262"
-  },
-  EPSG_4204: {
-    towgs84: "-85.645,-273.077,-79.708,2.289,-1.421,2.532,3.194"
-  },
-  EPSG_4319: {
-    towgs84: "226.702,-193.337,-35.371,-2.229,-4.391,9.238,0.9798"
-  },
-  EPSG_4200: {
-    towgs84: "24.82,-131.21,-82.66"
-  },
-  EPSG_4130: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4127: {
-    towgs84: "-82.875,-57.097,-156.768,-2.158,1.524,-0.982,-0.359"
-  },
-  EPSG_4149: {
-    towgs84: "674.374,15.056,405.346"
-  },
-  EPSG_4617: {
-    towgs84: "-0.991,1.9072,0.5129,0.02579,0.00965,0.01166,0"
-  },
-  EPSG_4663: {
-    towgs84: "-210.502,-66.902,-48.476,2.094,-15.067,-5.817,0.485"
-  },
-  EPSG_4664: {
-    towgs84: "-211.939,137.626,58.3,-0.089,0.251,0.079,0.384"
-  },
-  EPSG_4665: {
-    towgs84: "-105.854,165.589,-38.312,-0.003,-0.026,0.024,-0.048"
-  },
-  EPSG_4666: {
-    towgs84: "631.392,-66.551,481.442,1.09,-4.445,-4.487,-4.43"
-  },
-  EPSG_4756: {
-    towgs84: "-192.873,-39.382,-111.202,-0.00205,-0.0005,0.00335,0.0188"
-  },
-  EPSG_4723: {
-    towgs84: "-179.483,-69.379,-27.584,-7.862,8.163,6.042,-13.925"
-  },
-  EPSG_4726: {
-    towgs84: "8.853,-52.644,180.304,-0.393,-2.323,2.96,-24.081"
-  },
-  EPSG_4267: {
-    towgs84: "-8.0,160.0,176.0"
-  },
-  EPSG_5365: {
-    towgs84: "-0.16959,0.35312,0.51846,0.03385,-0.16325,0.03446,0.03693"
-  },
-  EPSG_4218: {
-    towgs84: "304.5,306.5,-318.1"
-  },
-  EPSG_4242: {
-    towgs84: "-33.722,153.789,94.959,-8.581,-4.478,4.54,8.95"
-  },
-  EPSG_4216: {
-    towgs84: "-292.295,248.758,429.447,4.9971,2.99,6.6906,1.0289"
-  },
-  ESRI_104105: {
-    towgs84: "631.392,-66.551,481.442,1.09,-4.445,-4.487,-4.43"
-  },
-  ESRI_104129: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4673: {
-    towgs84: "174.05,-25.49,112.57"
-  },
-  EPSG_4202: {
-    towgs84: "-124,-60,154"
-  },
-  EPSG_4203: {
-    towgs84: "-117.763,-51.51,139.061,0.292,0.443,0.277,-0.191"
-  },
-  EPSG_3819: {
-    towgs84: "595.48,121.69,515.35,4.115,-2.9383,0.853,-3.408"
-  },
-  EPSG_8694: {
-    towgs84: "-93.799,-132.737,-219.073,-1.844,0.648,-6.37,-0.169"
-  },
-  EPSG_4145: {
-    towgs84: "275.57,676.78,229.6"
-  },
-  EPSG_4283: {
-    towgs84: "0.06155,-0.01087,-0.04019,0.039492,0.032722,0.032898,-0.009994"
-  },
-  EPSG_4317: {
-    towgs84: "2.3287,-147.0425,-92.0802,-0.309248,0.324822,0.497299,5.689063"
-  },
-  EPSG_4272: {
-    towgs84: "59.47,-5.04,187.44,0.47,-0.1,1.024,-4.5993"
-  },
-  EPSG_4248: {
-    towgs84: "-307.7,265.3,-363.5"
-  },
-  EPSG_5561: {
-    towgs84: "24,-121,-76"
-  },
-  EPSG_5233: {
-    towgs84: "-0.293,766.95,87.713,0.195704,1.695068,3.473016,-0.039338"
-  },
-  ESRI_104130: {
-    towgs84: "-86,-98,-119"
-  },
-  ESRI_104102: {
-    towgs84: "682,-203,480"
-  },
-  ESRI_37207: {
-    towgs84: "7,-10,-26"
-  },
-  EPSG_4675: {
-    towgs84: "59.935,118.4,-10.871"
-  },
-  ESRI_104109: {
-    towgs84: "-89.121,-348.182,260.871"
-  },
-  ESRI_104112: {
-    towgs84: "-185.583,-230.096,281.361"
-  },
-  ESRI_104113: {
-    towgs84: "25.1,-275.6,222.6"
-  },
-  IGNF_WGS72G: {
-    towgs84: "0,12,6"
-  },
-  IGNF_NTFG: {
-    towgs84: "-168,-60,320"
-  },
-  IGNF_EFATE57G: {
-    towgs84: "-127,-769,472"
-  },
-  IGNF_PGP50G: {
-    towgs84: "324.8,153.6,172.1"
-  },
-  IGNF_REUN47G: {
-    towgs84: "94,-948,-1262"
-  },
-  IGNF_CSG67G: {
-    towgs84: "-186,230,110"
-  },
-  IGNF_GUAD48G: {
-    towgs84: "-467,-16,-300"
-  },
-  IGNF_TAHI51G: {
-    towgs84: "162,117,154"
-  },
-  IGNF_TAHAAG: {
-    towgs84: "65,342,77"
-  },
-  IGNF_NUKU72G: {
-    towgs84: "84,274,65"
-  },
-  IGNF_PETRELS72G: {
-    towgs84: "365,194,166"
-  },
-  IGNF_WALL78G: {
-    towgs84: "253,-133,-127"
-  },
-  IGNF_MAYO50G: {
-    towgs84: "-382,-59,-262"
-  },
-  IGNF_TANNAG: {
-    towgs84: "-139,-967,436"
-  },
-  IGNF_IGN72G: {
-    towgs84: "-13,-348,292"
-  },
-  IGNF_ATIGG: {
-    towgs84: "1118,23,66"
-  },
-  IGNF_FANGA84G: {
-    towgs84: "150.57,158.33,118.32"
-  },
-  IGNF_RUSAT84G: {
-    towgs84: "202.13,174.6,-15.74"
-  },
-  IGNF_KAUE70G: {
-    towgs84: "126.74,300.1,-75.49"
-  },
-  IGNF_MOP90G: {
-    towgs84: "-10.8,-1.8,12.77"
-  },
-  IGNF_MHPF67G: {
-    towgs84: "338.08,212.58,-296.17"
-  },
-  IGNF_TAHI79G: {
-    towgs84: "160.61,116.05,153.69"
-  },
-  IGNF_ANAA92G: {
-    towgs84: "1.5,3.84,4.81"
-  },
-  IGNF_MARQUI72G: {
-    towgs84: "330.91,-13.92,58.56"
-  },
-  IGNF_APAT86G: {
-    towgs84: "143.6,197.82,74.05"
-  },
-  IGNF_TUBU69G: {
-    towgs84: "237.17,171.61,-77.84"
-  },
-  IGNF_STPM50G: {
-    towgs84: "11.363,424.148,373.13"
-  },
-  EPSG_4150: {
-    towgs84: "674.374,15.056,405.346"
-  },
-  EPSG_4754: {
-    towgs84: "-208.4058,-109.8777,-2.5764"
-  },
-  ESRI_104101: {
-    towgs84: "372.87,149.23,585.29"
-  },
-  EPSG_4693: {
-    towgs84: "0,-0.15,0.68"
-  },
-  EPSG_6207: {
-    towgs84: "293.17,726.18,245.36"
-  },
-  EPSG_4153: {
-    towgs84: "-133.63,-157.5,-158.62"
-  },
-  EPSG_4132: {
-    towgs84: "-241.54,-163.64,396.06"
-  },
-  EPSG_4221: {
-    towgs84: "-154.5,150.7,100.4"
-  },
-  EPSG_4266: {
-    towgs84: "-80.7,-132.5,41.1"
-  },
-  EPSG_4193: {
-    towgs84: "-70.9,-151.8,-41.4"
-  },
-  EPSG_5340: {
-    towgs84: "-0.41,0.46,-0.35"
-  },
-  EPSG_4246: {
-    towgs84: "-294.7,-200.1,525.5"
-  },
-  EPSG_4318: {
-    towgs84: "-3.2,-5.7,2.8"
-  },
-  EPSG_4121: {
-    towgs84: "-199.87,74.79,246.62"
-  },
-  EPSG_4223: {
-    towgs84: "-260.1,5.5,432.2"
-  },
-  EPSG_4158: {
-    towgs84: "-0.465,372.095,171.736"
-  },
-  EPSG_4285: {
-    towgs84: "-128.16,-282.42,21.93"
-  },
-  EPSG_4613: {
-    towgs84: "-404.78,685.68,45.47"
-  },
-  EPSG_4607: {
-    towgs84: "195.671,332.517,274.607"
-  },
-  EPSG_4475: {
-    towgs84: "-381.788,-57.501,-256.673"
-  },
-  EPSG_4208: {
-    towgs84: "-157.84,308.54,-146.6"
-  },
-  EPSG_4743: {
-    towgs84: "70.995,-335.916,262.898"
-  },
-  EPSG_4710: {
-    towgs84: "-323.65,551.39,-491.22"
-  },
-  EPSG_7881: {
-    towgs84: "-0.077,0.079,0.086"
-  },
-  EPSG_4682: {
-    towgs84: "283.729,735.942,261.143"
-  },
-  EPSG_4739: {
-    towgs84: "-156,-271,-189"
-  },
-  EPSG_4679: {
-    towgs84: "-80.01,253.26,291.19"
-  },
-  EPSG_4750: {
-    towgs84: "-56.263,16.136,-22.856"
-  },
-  EPSG_4644: {
-    towgs84: "-10.18,-350.43,291.37"
-  },
-  EPSG_4695: {
-    towgs84: "-103.746,-9.614,-255.95"
-  },
-  EPSG_4292: {
-    towgs84: "-355,21,72"
-  },
-  EPSG_4302: {
-    towgs84: "-61.702,284.488,472.052"
-  },
-  EPSG_4143: {
-    towgs84: "-124.76,53,466.79"
-  },
-  EPSG_4606: {
-    towgs84: "-153,153,307"
-  },
-  EPSG_4699: {
-    towgs84: "-770.1,158.4,-498.2"
-  },
-  EPSG_4247: {
-    towgs84: "-273.5,110.6,-357.9"
-  },
-  EPSG_4160: {
-    towgs84: "8.88,184.86,106.69"
-  },
-  EPSG_4161: {
-    towgs84: "-233.43,6.65,173.64"
-  },
-  EPSG_9251: {
-    towgs84: "-9.5,122.9,138.2"
-  },
-  EPSG_9253: {
-    towgs84: "-78.1,101.6,133.3"
-  },
-  EPSG_4297: {
-    towgs84: "-198.383,-240.517,-107.909"
-  },
-  EPSG_4269: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4301: {
-    towgs84: "-147,506,687"
-  },
-  EPSG_4618: {
-    towgs84: "-59,-11,-52"
-  },
-  EPSG_4612: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4678: {
-    towgs84: "44.585,-131.212,-39.544"
-  },
-  EPSG_4250: {
-    towgs84: "-130,29,364"
-  },
-  EPSG_4144: {
-    towgs84: "214,804,268"
-  },
-  EPSG_4147: {
-    towgs84: "-17.51,-108.32,-62.39"
-  },
-  EPSG_4259: {
-    towgs84: "-254.1,-5.36,-100.29"
-  },
-  EPSG_4164: {
-    towgs84: "-76,-138,67"
-  },
-  EPSG_4211: {
-    towgs84: "-378.873,676.002,-46.255"
-  },
-  EPSG_4182: {
-    towgs84: "-422.651,-172.995,84.02"
-  },
-  EPSG_4224: {
-    towgs84: "-143.87,243.37,-33.52"
-  },
-  EPSG_4225: {
-    towgs84: "-205.57,168.77,-4.12"
-  },
-  EPSG_5527: {
-    towgs84: "-67.35,3.88,-38.22"
-  },
-  EPSG_4752: {
-    towgs84: "98,390,-22"
-  },
-  EPSG_4310: {
-    towgs84: "-30,190,89"
-  },
-  EPSG_9248: {
-    towgs84: "-192.26,65.72,132.08"
-  },
-  EPSG_4680: {
-    towgs84: "124.5,-63.5,-281"
-  },
-  EPSG_4701: {
-    towgs84: "-79.9,-158,-168.9"
-  },
-  EPSG_4706: {
-    towgs84: "-146.21,112.63,4.05"
-  },
-  EPSG_4805: {
-    towgs84: "682,-203,480"
-  },
-  EPSG_4201: {
-    towgs84: "-165,-11,206"
-  },
-  EPSG_4210: {
-    towgs84: "-157,-2,-299"
-  },
-  EPSG_4183: {
-    towgs84: "-104,167,-38"
-  },
-  EPSG_4139: {
-    towgs84: "11,72,-101"
-  },
-  EPSG_4668: {
-    towgs84: "-86,-98,-119"
-  },
-  EPSG_4717: {
-    towgs84: "-2,151,181"
-  },
-  EPSG_4732: {
-    towgs84: "102,52,-38"
-  },
-  EPSG_4280: {
-    towgs84: "-377,681,-50"
-  },
-  EPSG_4209: {
-    towgs84: "-138,-105,-289"
-  },
-  EPSG_4261: {
-    towgs84: "31,146,47"
-  },
-  EPSG_4658: {
-    towgs84: "-73,46,-86"
-  },
-  EPSG_4721: {
-    towgs84: "265.025,384.929,-194.046"
-  },
-  EPSG_4222: {
-    towgs84: "-136,-108,-292"
-  },
-  EPSG_4601: {
-    towgs84: "-255,-15,71"
-  },
-  EPSG_4602: {
-    towgs84: "725,685,536"
-  },
-  EPSG_4603: {
-    towgs84: "72,213.7,93"
-  },
-  EPSG_4605: {
-    towgs84: "9,183,236"
-  },
-  EPSG_4621: {
-    towgs84: "137,248,-430"
-  },
-  EPSG_4657: {
-    towgs84: "-28,199,5"
-  },
-  EPSG_4316: {
-    towgs84: "103.25,-100.4,-307.19"
-  },
-  EPSG_4642: {
-    towgs84: "-13,-348,292"
-  },
-  EPSG_4698: {
-    towgs84: "145,-187,103"
-  },
-  EPSG_4192: {
-    towgs84: "-206.1,-174.7,-87.7"
-  },
-  EPSG_4311: {
-    towgs84: "-265,120,-358"
-  },
-  EPSG_4135: {
-    towgs84: "58,-283,-182"
-  },
-  ESRI_104138: {
-    towgs84: "198,-226,-347"
-  },
-  EPSG_4245: {
-    towgs84: "-11,851,5"
-  },
-  EPSG_4142: {
-    towgs84: "-125,53,467"
-  },
-  EPSG_4213: {
-    towgs84: "-106,-87,188"
-  },
-  EPSG_4253: {
-    towgs84: "-133,-77,-51"
-  },
-  EPSG_4129: {
-    towgs84: "-132,-110,-335"
-  },
-  EPSG_4713: {
-    towgs84: "-77,-128,142"
-  },
-  EPSG_4239: {
-    towgs84: "217,823,299"
-  },
-  EPSG_4146: {
-    towgs84: "295,736,257"
-  },
-  EPSG_4155: {
-    towgs84: "-83,37,124"
-  },
-  EPSG_4165: {
-    towgs84: "-173,253,27"
-  },
-  EPSG_4672: {
-    towgs84: "175,-38,113"
-  },
-  EPSG_4236: {
-    towgs84: "-637,-549,-203"
-  },
-  EPSG_4251: {
-    towgs84: "-90,40,88"
-  },
-  EPSG_4271: {
-    towgs84: "-2,374,172"
-  },
-  EPSG_4175: {
-    towgs84: "-88,4,101"
-  },
-  EPSG_4716: {
-    towgs84: "298,-304,-375"
-  },
-  EPSG_4315: {
-    towgs84: "-23,259,-9"
-  },
-  EPSG_4744: {
-    towgs84: "-242.2,-144.9,370.3"
-  },
-  EPSG_4244: {
-    towgs84: "-97,787,86"
-  },
-  EPSG_4293: {
-    towgs84: "616,97,-251"
-  },
-  EPSG_4714: {
-    towgs84: "-127,-769,472"
-  },
-  EPSG_4736: {
-    towgs84: "260,12,-147"
-  },
-  EPSG_6883: {
-    towgs84: "-235,-110,393"
-  },
-  EPSG_6894: {
-    towgs84: "-63,176,185"
-  },
-  EPSG_4205: {
-    towgs84: "-43,-163,45"
-  },
-  EPSG_4256: {
-    towgs84: "41,-220,-134"
-  },
-  EPSG_4262: {
-    towgs84: "639,405,60"
-  },
-  EPSG_4604: {
-    towgs84: "174,359,365"
-  },
-  EPSG_4169: {
-    towgs84: "-115,118,426"
-  },
-  EPSG_4620: {
-    towgs84: "-106,-129,165"
-  },
-  EPSG_4184: {
-    towgs84: "-203,141,53"
-  },
-  EPSG_4616: {
-    towgs84: "-289,-124,60"
-  },
-  EPSG_9403: {
-    towgs84: "-307,-92,127"
-  },
-  EPSG_4684: {
-    towgs84: "-133,-321,50"
-  },
-  EPSG_4708: {
-    towgs84: "-491,-22,435"
-  },
-  EPSG_4707: {
-    towgs84: "114,-116,-333"
-  },
-  EPSG_4709: {
-    towgs84: "145,75,-272"
-  },
-  EPSG_4712: {
-    towgs84: "-205,107,53"
-  },
-  EPSG_4711: {
-    towgs84: "124,-234,-25"
-  },
-  EPSG_4718: {
-    towgs84: "230,-199,-752"
-  },
-  EPSG_4719: {
-    towgs84: "211,147,111"
-  },
-  EPSG_4724: {
-    towgs84: "208,-435,-229"
-  },
-  EPSG_4725: {
-    towgs84: "189,-79,-202"
-  },
-  EPSG_4735: {
-    towgs84: "647,1777,-1124"
-  },
-  EPSG_4722: {
-    towgs84: "-794,119,-298"
-  },
-  EPSG_4728: {
-    towgs84: "-307,-92,127"
-  },
-  EPSG_4734: {
-    towgs84: "-632,438,-609"
-  },
-  EPSG_4727: {
-    towgs84: "912,-58,1227"
-  },
-  EPSG_4729: {
-    towgs84: "185,165,42"
-  },
-  EPSG_4730: {
-    towgs84: "170,42,84"
-  },
-  EPSG_4733: {
-    towgs84: "276,-57,149"
-  },
-  ESRI_37218: {
-    towgs84: "230,-199,-752"
-  },
-  ESRI_37240: {
-    towgs84: "-7,215,225"
-  },
-  ESRI_37221: {
-    towgs84: "252,-209,-751"
-  },
-  ESRI_4305: {
-    towgs84: "-123,-206,219"
-  },
-  ESRI_104139: {
-    towgs84: "-73,-247,227"
-  },
-  EPSG_4748: {
-    towgs84: "51,391,-36"
-  },
-  EPSG_4219: {
-    towgs84: "-384,664,-48"
-  },
-  EPSG_4255: {
-    towgs84: "-333,-222,114"
-  },
-  EPSG_4257: {
-    towgs84: "-587.8,519.75,145.76"
-  },
-  EPSG_4646: {
-    towgs84: "-963,510,-359"
-  },
-  EPSG_6881: {
-    towgs84: "-24,-203,268"
-  },
-  EPSG_6882: {
-    towgs84: "-183,-15,273"
-  },
-  EPSG_4715: {
-    towgs84: "-104,-129,239"
-  },
-  IGNF_RGF93GDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGM04GDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGSPM06GDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGTAAF07GDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGFG95GDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGNCG: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGPFGDD: {
-    towgs84: "0,0,0"
-  },
-  IGNF_ETRS89G: {
-    towgs84: "0,0,0"
-  },
-  IGNF_RGR92GDD: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4173: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4180: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4619: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4667: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4075: {
-    towgs84: "0,0,0"
-  },
-  EPSG_6706: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7798: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4661: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4669: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8685: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4151: {
-    towgs84: "0,0,0"
-  },
-  EPSG_9702: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4758: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4761: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4765: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8997: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4023: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4670: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4694: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4148: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4163: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4167: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4189: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4190: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4176: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4659: {
-    towgs84: "0,0,0"
-  },
-  EPSG_3824: {
-    towgs84: "0,0,0"
-  },
-  EPSG_3889: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4046: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4081: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4558: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4483: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5013: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5264: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5324: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5354: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5371: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5373: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5381: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5393: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5489: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5593: {
-    towgs84: "0,0,0"
-  },
-  EPSG_6135: {
-    towgs84: "0,0,0"
-  },
-  EPSG_6365: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5246: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7886: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8431: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8427: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8699: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8818: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4757: {
-    towgs84: "0,0,0"
-  },
-  EPSG_9140: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8086: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4686: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4737: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4702: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4747: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4749: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4674: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4755: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4759: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4762: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4763: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4764: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4166: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4170: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5546: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7844: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4818: {
-    towgs84: "589,76,480"
-  },
-  EPSG_10328: {
-    towgs84: "0,0,0"
-  },
-  EPSG_9782: {
-    towgs84: "0,0,0"
-  },
-  EPSG_9777: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10690: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10639: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10739: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7686: {
-    towgs84: "0,0,0"
-  },
-  EPSG_8900: {
-    towgs84: "0,0,0"
-  },
-  EPSG_5886: {
-    towgs84: "0,0,0"
-  },
-  EPSG_7683: {
-    towgs84: "0,0,0"
-  },
-  EPSG_6668: {
-    towgs84: "0,0,0"
-  },
-  EPSG_20046: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10299: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10310: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10475: {
-    towgs84: "0,0,0"
-  },
-  EPSG_4742: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10671: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10762: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10725: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10791: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10800: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10305: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10941: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10968: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10875: {
-    towgs84: "0,0,0"
-  },
-  EPSG_6318: {
-    towgs84: "0,0,0"
-  },
-  EPSG_10910: {
-    towgs84: "0,0,0"
-  }
-};
-for (key in datums) {
-  datum = datums[key];
-  if (!datum.datumName) {
-    continue;
-  }
-  datums[datum.datumName] = datum;
-}
-var datum;
-var key;
-var Datum_default = datums;
-
-// node_modules/proj4/lib/datum.js
-function datum2(datumCode, datum_params, a, b, es, ep2, nadgrids) {
-  var out = {};
-  out.datum_type = PJD_NODATUM;
-  if (datum_params) {
-    out.datum_type = PJD_WGS84;
-    out.datum_params = datum_params.map(parseFloat);
-    if (out.datum_params[0] !== 0 || out.datum_params[1] !== 0 || out.datum_params[2] !== 0) {
-      out.datum_type = PJD_3PARAM;
-    }
-    if (out.datum_params.length > 3) {
-      if (out.datum_params[3] !== 0 || out.datum_params[4] !== 0 || out.datum_params[5] !== 0 || out.datum_params[6] !== 0) {
-        out.datum_type = PJD_7PARAM;
-        out.datum_params[3] *= SEC_TO_RAD;
-        out.datum_params[4] *= SEC_TO_RAD;
-        out.datum_params[5] *= SEC_TO_RAD;
-        out.datum_params[6] = out.datum_params[6] / 1e6 + 1;
-      }
-    }
-  }
-  if (nadgrids) {
-    out.datum_type = PJD_GRIDSHIFT;
-    out.grids = nadgrids;
-  }
-  out.a = a;
-  out.b = b;
-  out.es = es;
-  out.ep2 = ep2;
-  return out;
-}
-var datum_default = datum2;
-
-// node_modules/proj4/lib/nadgrid.js
-var loadedNadgrids = {};
-function nadgrid(key2, data, options) {
-  if (data instanceof ArrayBuffer) {
-    return readNTV2Grid(key2, data, options);
-  }
-  return { ready: readGeotiffGrid(key2, data) };
-}
-function readNTV2Grid(key2, data, options) {
-  var includeErrorFields = true;
-  if (options !== void 0 && options.includeErrorFields === false) {
-    includeErrorFields = false;
-  }
-  var view = new DataView(data);
-  var isLittleEndian = detectLittleEndian(view);
-  var header = readHeader(view, isLittleEndian);
-  var subgrids = readSubgrids(view, header, isLittleEndian, includeErrorFields);
-  var nadgrid2 = { header, subgrids };
-  loadedNadgrids[key2] = nadgrid2;
-  return nadgrid2;
-}
-async function readGeotiffGrid(key2, tiff) {
-  var subgrids = [];
-  var subGridCount = await tiff.getImageCount();
-  for (var subgridIndex = subGridCount - 1; subgridIndex >= 0; subgridIndex--) {
-    var image = await tiff.getImage(subgridIndex);
-    var rasters = await image.readRasters();
-    var data = rasters;
-    var lim = [image.getWidth(), image.getHeight()];
-    var imageBBoxRadians = image.getBoundingBox().map(degreesToRadians);
-    var modelPixelScale = typeof image.fileDirectory.getValue === "function" ? image.fileDirectory.getValue("ModelPixelScale") : (
-      /** @type {any} */
-      image.fileDirectory.ModelPixelScale
-    );
-    var del = [modelPixelScale[0], modelPixelScale[1]].map(degreesToRadians);
-    var maxX = imageBBoxRadians[0] + (lim[0] - 1) * del[0];
-    var minY = imageBBoxRadians[3] - (lim[1] - 1) * del[1];
-    var latitudeOffsetBand = data[0];
-    var longitudeOffsetBand = data[1];
-    var nodes = [];
-    for (let i = lim[1] - 1; i >= 0; i--) {
-      for (let j = lim[0] - 1; j >= 0; j--) {
-        var index = i * lim[0] + j;
-        nodes.push([-secondsToRadians(longitudeOffsetBand[index]), secondsToRadians(latitudeOffsetBand[index])]);
-      }
-    }
-    subgrids.push({
-      del,
-      lim,
-      ll: [-maxX, minY],
-      cvs: nodes
-    });
-  }
-  var tifGrid = {
-    header: {
-      nSubgrids: subGridCount
-    },
-    subgrids
-  };
-  loadedNadgrids[key2] = tifGrid;
-  return tifGrid;
-}
-function getNadgrids(nadgrids) {
-  if (nadgrids === void 0) {
-    return null;
-  }
-  var grids = nadgrids.split(",");
-  return grids.map(parseNadgridString);
-}
-function parseNadgridString(value) {
-  if (value.length === 0) {
-    return null;
-  }
-  var optional = value[0] === "@";
-  if (optional) {
-    value = value.slice(1);
-  }
-  if (value === "null") {
-    return { name: "null", mandatory: !optional, grid: null, isNull: true };
-  }
-  return {
-    name: value,
-    mandatory: !optional,
-    grid: loadedNadgrids[value] || null,
-    isNull: false
-  };
-}
-function degreesToRadians(degrees) {
-  return degrees * Math.PI / 180;
-}
-function secondsToRadians(seconds) {
-  return seconds / 3600 * Math.PI / 180;
-}
-function detectLittleEndian(view) {
-  var nFields = view.getInt32(8, false);
-  if (nFields === 11) {
-    return false;
-  }
-  nFields = view.getInt32(8, true);
-  if (nFields !== 11) {
-    console.warn("Failed to detect nadgrid endian-ness, defaulting to little-endian");
-  }
-  return true;
-}
-function readHeader(view, isLittleEndian) {
-  return {
-    nFields: view.getInt32(8, isLittleEndian),
-    nSubgridFields: view.getInt32(24, isLittleEndian),
-    nSubgrids: view.getInt32(40, isLittleEndian),
-    shiftType: decodeString(view, 56, 56 + 8).trim(),
-    fromSemiMajorAxis: view.getFloat64(120, isLittleEndian),
-    fromSemiMinorAxis: view.getFloat64(136, isLittleEndian),
-    toSemiMajorAxis: view.getFloat64(152, isLittleEndian),
-    toSemiMinorAxis: view.getFloat64(168, isLittleEndian)
-  };
-}
-function decodeString(view, start2, end) {
-  return String.fromCharCode.apply(null, new Uint8Array(view.buffer.slice(start2, end)));
-}
-function readSubgrids(view, header, isLittleEndian, includeErrorFields) {
-  var gridOffset = 176;
-  var grids = [];
-  for (var i = 0; i < header.nSubgrids; i++) {
-    var subHeader = readGridHeader(view, gridOffset, isLittleEndian);
-    var nodes = readGridNodes(view, gridOffset, subHeader, isLittleEndian, includeErrorFields);
-    var lngColumnCount = Math.round(
-      1 + (subHeader.upperLongitude - subHeader.lowerLongitude) / subHeader.longitudeInterval
-    );
-    var latColumnCount = Math.round(
-      1 + (subHeader.upperLatitude - subHeader.lowerLatitude) / subHeader.latitudeInterval
-    );
-    grids.push({
-      ll: [secondsToRadians(subHeader.lowerLongitude), secondsToRadians(subHeader.lowerLatitude)],
-      del: [secondsToRadians(subHeader.longitudeInterval), secondsToRadians(subHeader.latitudeInterval)],
-      lim: [lngColumnCount, latColumnCount],
-      count: subHeader.gridNodeCount,
-      cvs: mapNodes(nodes)
-    });
-    var rowSize = 16;
-    if (includeErrorFields === false) {
-      rowSize = 8;
-    }
-    gridOffset += 176 + subHeader.gridNodeCount * rowSize;
-  }
-  return grids;
-}
-function mapNodes(nodes) {
-  return nodes.map(function(r) {
-    return [secondsToRadians(r.longitudeShift), secondsToRadians(r.latitudeShift)];
-  });
-}
-function readGridHeader(view, offset, isLittleEndian) {
-  return {
-    name: decodeString(view, offset + 8, offset + 16).trim(),
-    parent: decodeString(view, offset + 24, offset + 24 + 8).trim(),
-    lowerLatitude: view.getFloat64(offset + 72, isLittleEndian),
-    upperLatitude: view.getFloat64(offset + 88, isLittleEndian),
-    lowerLongitude: view.getFloat64(offset + 104, isLittleEndian),
-    upperLongitude: view.getFloat64(offset + 120, isLittleEndian),
-    latitudeInterval: view.getFloat64(offset + 136, isLittleEndian),
-    longitudeInterval: view.getFloat64(offset + 152, isLittleEndian),
-    gridNodeCount: view.getInt32(offset + 168, isLittleEndian)
-  };
-}
-function readGridNodes(view, offset, gridHeader, isLittleEndian, includeErrorFields) {
-  var nodesOffset = offset + 176;
-  var gridRecordLength = 16;
-  if (includeErrorFields === false) {
-    gridRecordLength = 8;
-  }
-  var gridShiftRecords = [];
-  for (var i = 0; i < gridHeader.gridNodeCount; i++) {
-    var record = {
-      latitudeShift: view.getFloat32(nodesOffset + i * gridRecordLength, isLittleEndian),
-      longitudeShift: view.getFloat32(nodesOffset + i * gridRecordLength + 4, isLittleEndian)
-    };
-    if (includeErrorFields !== false) {
-      record.latitudeAccuracy = view.getFloat32(nodesOffset + i * gridRecordLength + 8, isLittleEndian);
-      record.longitudeAccuracy = view.getFloat32(nodesOffset + i * gridRecordLength + 12, isLittleEndian);
-    }
-    gridShiftRecords.push(record);
-  }
-  return gridShiftRecords;
-}
-
-// node_modules/proj4/lib/Proj.js
-function Projection(srsCode, callback) {
-  if (!(this instanceof Projection)) {
-    return new Projection(srsCode);
-  }
-  this.forward = null;
-  this.inverse = null;
-  this.init = null;
-  this.name;
-  this.axis;
-  this.names = null;
-  this.title;
-  callback = callback || function(error) {
-    if (error) {
-      throw error;
-    }
-  };
-  var json = parseCode_default(srsCode);
-  if (typeof json !== "object") {
-    callback("Could not parse to valid json: " + srsCode);
-    return;
-  }
-  var ourProj = Projection.projections.get(json.projName);
-  if (!ourProj) {
-    callback("Could not get projection name from: " + srsCode);
-    return;
-  }
-  if (json.datumCode && json.datumCode !== "none") {
-    var datumDef = match(Datum_default, json.datumCode);
-    if (datumDef) {
-      json.datum_params = json.datum_params || (datumDef.towgs84 ? datumDef.towgs84.split(",") : null);
-      json.ellps = datumDef.ellipse;
-      json.datumName = datumDef.datumName ? datumDef.datumName : json.datumCode;
-    }
-  }
-  json.axis = json.axis || "enu";
-  json.ellps = json.ellps || "wgs84";
-  json.lat1 = json.lat1 || json.lat0;
-  var sphere_ = sphere(json.a, json.b, json.rf, json.ellps, json.sphere);
-  var ecc = eccentricity(sphere_.a, sphere_.b, sphere_.rf, json.R_A);
-  var nadgrids = getNadgrids(json.nadgrids);
-  var datumObj = json.datum || datum_default(
-    json.datumCode,
-    json.datum_params,
-    sphere_.a,
-    sphere_.b,
-    ecc.es,
-    ecc.ep2,
-    nadgrids
-  );
-  extend_default(this, json);
-  extend_default(this, ourProj);
-  this.a = sphere_.a;
-  this.b = sphere_.b;
-  this.rf = sphere_.rf;
-  this.sphere = sphere_.sphere;
-  this.es = ecc.es;
-  this.e = ecc.e;
-  this.ep2 = ecc.ep2;
-  this.datum = datumObj;
-  if ("init" in this && typeof this.init === "function") {
-    this.init();
-  }
-  if (!this.k0) {
-    this.k0 = 1;
-  }
-  callback(null, this);
-}
-Projection.projections = projections_default;
-Projection.projections.start();
-var Proj_default = Projection;
-
-// node_modules/proj4/lib/datumUtils.js
-function compareDatums(source, dest) {
-  if (source.datum_type !== dest.datum_type) {
-    return false;
-  } else if (source.a !== dest.a || Math.abs(source.es - dest.es) > 5e-11) {
-    return false;
-  } else if (source.datum_type === PJD_3PARAM) {
-    return source.datum_params[0] === dest.datum_params[0] && source.datum_params[1] === dest.datum_params[1] && source.datum_params[2] === dest.datum_params[2];
-  } else if (source.datum_type === PJD_7PARAM) {
-    return source.datum_params[0] === dest.datum_params[0] && source.datum_params[1] === dest.datum_params[1] && source.datum_params[2] === dest.datum_params[2] && source.datum_params[3] === dest.datum_params[3] && source.datum_params[4] === dest.datum_params[4] && source.datum_params[5] === dest.datum_params[5] && source.datum_params[6] === dest.datum_params[6];
-  } else {
-    return true;
-  }
-}
-function geodeticToGeocentric(p, es, a) {
-  var Longitude = p.x;
-  var Latitude = p.y;
-  var Height = p.z ? p.z : 0;
-  var Rn;
-  var Sin_Lat;
-  var Sin2_Lat;
-  var Cos_Lat;
-  if (Latitude < -HALF_PI && Latitude > -1.001 * HALF_PI) {
-    Latitude = -HALF_PI;
-  } else if (Latitude > HALF_PI && Latitude < 1.001 * HALF_PI) {
-    Latitude = HALF_PI;
-  } else if (Latitude < -HALF_PI) {
-    return { x: -Infinity, y: -Infinity, z: p.z };
-  } else if (Latitude > HALF_PI) {
-    return { x: Infinity, y: Infinity, z: p.z };
-  }
-  if (Longitude > Math.PI) {
-    Longitude -= 2 * Math.PI;
-  }
-  Sin_Lat = Math.sin(Latitude);
-  Cos_Lat = Math.cos(Latitude);
-  Sin2_Lat = Sin_Lat * Sin_Lat;
-  Rn = a / Math.sqrt(1 - es * Sin2_Lat);
-  return {
-    x: (Rn + Height) * Cos_Lat * Math.cos(Longitude),
-    y: (Rn + Height) * Cos_Lat * Math.sin(Longitude),
-    z: (Rn * (1 - es) + Height) * Sin_Lat
-  };
-}
-function geocentricToGeodetic(p, es, a, b) {
-  var genau = 1e-12;
-  var genau2 = genau * genau;
-  var maxiter = 30;
-  var P;
-  var RR;
-  var CT;
-  var ST;
-  var RX;
-  var RK;
-  var RN;
-  var CPHI0;
-  var SPHI0;
-  var CPHI;
-  var SPHI;
-  var SDPHI;
-  var iter;
-  var X = p.x;
-  var Y = p.y;
-  var Z2 = p.z ? p.z : 0;
-  var Longitude;
-  var Latitude;
-  var Height;
-  P = Math.sqrt(X * X + Y * Y);
-  RR = Math.sqrt(X * X + Y * Y + Z2 * Z2);
-  if (P / a < genau) {
-    Longitude = 0;
-    if (RR / a < genau) {
-      Latitude = HALF_PI;
-      Height = -b;
-      return {
-        x: p.x,
-        y: p.y,
-        z: p.z
-      };
-    }
-  } else {
-    Longitude = Math.atan2(Y, X);
-  }
-  CT = Z2 / RR;
-  ST = P / RR;
-  RX = 1 / Math.sqrt(1 - es * (2 - es) * ST * ST);
-  CPHI0 = ST * (1 - es) * RX;
-  SPHI0 = CT * RX;
-  iter = 0;
-  do {
-    iter++;
-    RN = a / Math.sqrt(1 - es * SPHI0 * SPHI0);
-    Height = P * CPHI0 + Z2 * SPHI0 - RN * (1 - es * SPHI0 * SPHI0);
-    RK = es * RN / (RN + Height);
-    RX = 1 / Math.sqrt(1 - RK * (2 - RK) * ST * ST);
-    CPHI = ST * (1 - RK) * RX;
-    SPHI = CT * RX;
-    SDPHI = SPHI * CPHI0 - CPHI * SPHI0;
-    CPHI0 = CPHI;
-    SPHI0 = SPHI;
-  } while (SDPHI * SDPHI > genau2 && iter < maxiter);
-  Latitude = Math.atan(SPHI / Math.abs(CPHI));
-  return {
-    x: Longitude,
-    y: Latitude,
-    z: Height
-  };
-}
-function geocentricToWgs84(p, datum_type, datum_params) {
-  if (datum_type === PJD_3PARAM) {
-    return {
-      x: p.x + datum_params[0],
-      y: p.y + datum_params[1],
-      z: p.z + datum_params[2]
-    };
-  } else if (datum_type === PJD_7PARAM) {
-    var Dx_BF = datum_params[0];
-    var Dy_BF = datum_params[1];
-    var Dz_BF = datum_params[2];
-    var Rx_BF = datum_params[3];
-    var Ry_BF = datum_params[4];
-    var Rz_BF = datum_params[5];
-    var M_BF = datum_params[6];
-    return {
-      x: M_BF * (p.x - Rz_BF * p.y + Ry_BF * p.z) + Dx_BF,
-      y: M_BF * (Rz_BF * p.x + p.y - Rx_BF * p.z) + Dy_BF,
-      z: M_BF * (-Ry_BF * p.x + Rx_BF * p.y + p.z) + Dz_BF
-    };
-  }
-}
-function geocentricFromWgs84(p, datum_type, datum_params) {
-  if (datum_type === PJD_3PARAM) {
-    return {
-      x: p.x - datum_params[0],
-      y: p.y - datum_params[1],
-      z: p.z - datum_params[2]
-    };
-  } else if (datum_type === PJD_7PARAM) {
-    var Dx_BF = datum_params[0];
-    var Dy_BF = datum_params[1];
-    var Dz_BF = datum_params[2];
-    var Rx_BF = datum_params[3];
-    var Ry_BF = datum_params[4];
-    var Rz_BF = datum_params[5];
-    var M_BF = datum_params[6];
-    var x_tmp = (p.x - Dx_BF) / M_BF;
-    var y_tmp = (p.y - Dy_BF) / M_BF;
-    var z_tmp = (p.z - Dz_BF) / M_BF;
-    return {
-      x: x_tmp + Rz_BF * y_tmp - Ry_BF * z_tmp,
-      y: -Rz_BF * x_tmp + y_tmp + Rx_BF * z_tmp,
-      z: Ry_BF * x_tmp - Rx_BF * y_tmp + z_tmp
-    };
-  }
-}
-
-// node_modules/proj4/lib/datum_transform.js
-function checkParams(type) {
-  return type === PJD_3PARAM || type === PJD_7PARAM;
-}
-function datum_transform_default(source, dest, point) {
-  if (compareDatums(source, dest)) {
-    return point;
-  }
-  if (source.datum_type === PJD_NODATUM || dest.datum_type === PJD_NODATUM) {
-    return point;
-  }
-  var source_a = source.a;
-  var source_es = source.es;
-  if (source.datum_type === PJD_GRIDSHIFT) {
-    var gridShiftCode = applyGridShift(source, false, point);
-    if (gridShiftCode !== 0) {
-      return void 0;
-    }
-    source_a = SRS_WGS84_SEMIMAJOR;
-    source_es = SRS_WGS84_ESQUARED;
-  }
-  var dest_a = dest.a;
-  var dest_b = dest.b;
-  var dest_es = dest.es;
-  if (dest.datum_type === PJD_GRIDSHIFT) {
-    dest_a = SRS_WGS84_SEMIMAJOR;
-    dest_b = SRS_WGS84_SEMIMINOR;
-    dest_es = SRS_WGS84_ESQUARED;
-  }
-  if (source_es === dest_es && source_a === dest_a && !checkParams(source.datum_type) && !checkParams(dest.datum_type)) {
-    return point;
-  }
-  point = geodeticToGeocentric(point, source_es, source_a);
-  if (checkParams(source.datum_type)) {
-    point = geocentricToWgs84(point, source.datum_type, source.datum_params);
-  }
-  if (checkParams(dest.datum_type)) {
-    point = geocentricFromWgs84(point, dest.datum_type, dest.datum_params);
-  }
-  point = geocentricToGeodetic(point, dest_es, dest_a, dest_b);
-  if (dest.datum_type === PJD_GRIDSHIFT) {
-    var destGridShiftResult = applyGridShift(dest, true, point);
-    if (destGridShiftResult !== 0) {
-      return void 0;
-    }
-  }
-  return point;
-}
-function applyGridShift(source, inverse35, point) {
-  if (source.grids === null || source.grids.length === 0) {
-    console.log("Grid shift grids not found");
-    return -1;
-  }
-  var input = { x: -point.x, y: point.y };
-  var output = { x: Number.NaN, y: Number.NaN };
-  var attemptedGrids = [];
-  outer:
-    for (var i = 0; i < source.grids.length; i++) {
-      var grid = source.grids[i];
-      attemptedGrids.push(grid.name);
-      if (grid.isNull) {
-        output = input;
-        break;
-      }
-      if (grid.grid === null) {
-        if (grid.mandatory) {
-          console.log("Unable to find mandatory grid '" + grid.name + "'");
-          return -1;
+    else
+        Rr(t) && (i = Lt(t));
+else
+    "projName" in t ? i = t : i = Pt(t); return i && Ir(i) ? ht["EPSG:3857"] : i; }
+var xa = Tr;
+function Gi(t, i) { t = t || {}; var a, s; if (!i)
+    return t; for (s in i)
+    a = i[s], a !== void 0 && (t[s] = a); return t; }
+function D(t, i, a) { var s = t * i; return a / Math.sqrt(1 - s * s); }
+function T(t) { return t < 0 ? -1 : 1; }
+function y(t, i) { return i || Math.abs(t) <= R ? t : t - T(t) * lt; }
+function z(t, i, a) { var s = t * a, r = .5 * t; return s = Math.pow((1 - s) / (1 + s), r), Math.tan(.5 * (v - i)) / s; }
+function nt(t, i) { for (var a = .5 * t, s, r, e = v - 2 * Math.atan(i), n = 0; n <= 15; n++)
+    if (s = t * Math.sin(e), r = v - 2 * Math.atan(i * Math.pow((1 - s) / (1 + s), a)) - e, e += r, Math.abs(r) <= 1e-10)
+        return e; return -9999; }
+function Or() { var t = this.b / this.a; this.es = 1 - t * t, this.e = Math.sqrt(this.es), this.lat_ts ? this.sphere ? this.k0 = Math.cos(this.lat_ts) : this.k0 = D(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts)) : this.k0 || (this.k ? this.k0 = this.k : this.k0 = 1); }
+function wr(t) { var i = t.x, a = t.y; if (a * F > 90 && a * F < -90 && i * F > 180 && i * F < -180)
+    return null; var s, r; if (Math.abs(Math.abs(a) - v) <= x)
+    return null; if (this.sphere)
+    s = this.x0 + this.a * this.k0 * y(i - this.long0, this.over), r = this.y0 + this.a * this.k0 * Math.log(Math.tan(P + .5 * a));
+else {
+    var e = Math.sin(a), n = z(this.e, a, e);
+    s = this.x0 + this.a * this.k0 * y(i - this.long0, this.over), r = this.y0 - this.a * this.k0 * Math.log(n);
+} return t.x = s, t.y = r, t; }
+function Lr(t) { var i = t.x - this.x0, a = t.y - this.y0, s, r; if (this.sphere)
+    r = v - 2 * Math.atan(Math.exp(-a / (this.a * this.k0)));
+else {
+    var e = Math.exp(-a / (this.a * this.k0));
+    if (r = nt(this.e, e), r === -9999)
+        return null;
+} return s = y(this.long0 + i / (this.a * this.k0), this.over), t.x = s, t.y = r, t; }
+var Fr = ["Mercator", "Popular Visualisation Pseudo Mercator", "Mercator_1SP", "Mercator_Auxiliary_Sphere", "Mercator_Variant_A", "merc"], pa = { init: Or, forward: wr, inverse: Lr, names: Fr };
+function qr() { }
+function Ea(t) { return t; }
+var Ni = ["longlat", "identity", "lonlat", "latlon", "latlong"], ga = { init: qr, forward: Ea, inverse: Ea, names: Ni };
+var Ur = [pa, ga], dt = {}, Gt = [];
+function Sa(t, i) { var a = Gt.length; return t.names ? (Gt[a] = t, t.names.forEach(function (s) { dt[s.toLowerCase()] = a; }), this) : (console.log(i), !0); }
+function ot(t) { return t.replace(/[-\(\)\s]+/g, " ").trim().replace(/ /g, "_"); }
+function Dr(t) { if (!t)
+    return !1; var i = t.toLowerCase(); if (typeof dt[i] < "u" && Gt[dt[i]] || (i = ot(i), i in dt && Gt[dt[i]]))
+    return Gt[dt[i]]; }
+function jr() { Ur.forEach(Sa); }
+var Pa = { start: jr, add: Sa, get: Dr };
+var kr = { MERIT: { a: 6378137, rf: 298.257, ellipseName: "MERIT 1983" }, SGS85: { a: 6378136, rf: 298.257, ellipseName: "Soviet Geodetic System 85" }, GRS80: { a: 6378137, rf: 298.257222101, ellipseName: "GRS 1980(IUGG, 1980)" }, IAU76: { a: 6378140, rf: 298.257, ellipseName: "IAU 1976" }, airy: { a: 6377563396e-3, b: 635625691e-2, ellipseName: "Airy 1830" }, "APL4.9": { a: 6378137, rf: 298.25, ellipseName: "Appl. Physics. 1965" }, NWL9D: { a: 6378145, rf: 298.25, ellipseName: "Naval Weapons Lab., 1965" }, mod_airy: { a: 6377340189e-3, b: 6356034446e-3, ellipseName: "Modified Airy" }, andrae: { a: 637710443e-2, rf: 300, ellipseName: "Andrae 1876 (Den., Iclnd.)" }, danish: { a: 63770192563e-4, rf: 300, ellipseName: "Andrae 1876 (Denmark, Iceland)" }, aust_SA: { a: 6378160, rf: 298.25, ellipseName: "Australian Natl & S. Amer. 1969" }, GRS67: { a: 6378160, rf: 298.247167427, ellipseName: "GRS 67(IUGG 1967)" }, GSK2011: { a: 63781365e-1, rf: 298.2564151, ellipseName: "GSK-2011" }, bessel: { a: 6377397155e-3, rf: 299.1528128, ellipseName: "Bessel 1841" }, bess_nam: { a: 6377483865e-3, rf: 299.1528128, ellipseName: "Bessel 1841 (Namibia)" }, clrk66: { a: 63782064e-1, b: 63565838e-1, ellipseName: "Clarke 1866" }, clrk80: { a: 6378249145e-3, rf: 293.4663, ellipseName: "Clarke 1880 mod." }, clrk80ign: { a: 63782492e-1, b: 6356515, rf: 293.4660213, ellipseName: "Clarke 1880 (IGN)" }, clrk58: { a: 6378293645208759e-9, rf: 294.2606763692654, ellipseName: "Clarke 1858" }, CPM: { a: 63757387e-1, rf: 334.29, ellipseName: "Comm. des Poids et Mesures 1799" }, delmbr: { a: 6376428, rf: 311.5, ellipseName: "Delambre 1810 (Belgium)" }, engelis: { a: 637813605e-2, rf: 298.2566, ellipseName: "Engelis 1985" }, evrst30: { a: 6377276345e-3, rf: 300.8017, ellipseName: "Everest 1830" }, evrst48: { a: 6377304063e-3, rf: 300.8017, ellipseName: "Everest 1948" }, evrst56: { a: 6377301243e-3, rf: 300.8017, ellipseName: "Everest 1956" }, evrst69: { a: 6377295664e-3, rf: 300.8017, ellipseName: "Everest 1969" }, evrstSS: { a: 6377298556e-3, rf: 300.8017, ellipseName: "Everest (Sabah & Sarawak)" }, fschr60: { a: 6378166, rf: 298.3, ellipseName: "Fischer (Mercury Datum) 1960" }, fschr60m: { a: 6378155, rf: 298.3, ellipseName: "Fischer 1960" }, fschr68: { a: 6378150, rf: 298.3, ellipseName: "Fischer 1968" }, helmert: { a: 6378200, rf: 298.3, ellipseName: "Helmert 1906" }, hough: { a: 6378270, rf: 297, ellipseName: "Hough" }, intl: { a: 6378388, rf: 297, ellipseName: "International 1909 (Hayford)" }, kaula: { a: 6378163, rf: 298.24, ellipseName: "Kaula 1961" }, lerch: { a: 6378139, rf: 298.257, ellipseName: "Lerch 1979" }, mprts: { a: 6397300, rf: 191, ellipseName: "Maupertius 1738" }, new_intl: { a: 63781575e-1, b: 63567722e-1, ellipseName: "New International 1967" }, plessis: { a: 6376523, b: 6355863, ellipseName: "Plessis 1817 (France)" }, PZ90: { a: 6378136, rf: 298.25784, ellipseName: "PZ-90" }, krass: { a: 6378245, rf: 298.3, ellipseName: "Krassovsky, 1942" }, SEasia: { a: 6378155, b: 63567733205e-4, ellipseName: "Southeast Asia" }, walbeck: { a: 6376896, b: 63558348467e-4, ellipseName: "Walbeck" }, WGS60: { a: 6378165, rf: 298.3, ellipseName: "WGS 60" }, WGS66: { a: 6378145, rf: 298.25, ellipseName: "WGS 66" }, WGS72: { a: 6378135, rf: 298.26, ellipseName: "WGS 72" }, WGS84: { a: 6378137, rf: 298.257223563, ellipseName: "WGS 84" }, sphere: { a: 6370997, b: 6370997, ellipseName: "Normal Sphere (r=6370997)" } }, Ai = kr;
+var zr = Ai.WGS84;
+function Ga(t, i, a, s) { var r = t * t, e = i * i, n = (r - e) / r, h = 0; s ? (t *= 1 - n * (Xi + n * (Zi + n * Yi)), r = t * t, n = 0) : h = Math.sqrt(n); var o = (r - e) / e; return { es: n, e: h, ep2: o }; }
+function Na(t, i, a, s, r) { if (!t) {
+    var e = K(Ai, s);
+    e || (e = zr), t = e.a, i = e.b, a = e.rf;
+} return a && !i && (i = (1 - 1 / a) * t), (a === 0 || Math.abs(t - i) < x) && (r = !0, i = t), { a: t, b: i, rf: a, sphere: r }; }
+var qt = { wgs84: { towgs84: "0,0,0", ellipse: "WGS84", datumName: "WGS84" }, ch1903: { towgs84: "674.374,15.056,405.346", ellipse: "bessel", datumName: "swiss" }, ggrs87: { towgs84: "-199.87,74.79,246.62", ellipse: "GRS80", datumName: "Greek_Geodetic_Reference_System_1987" }, nad83: { towgs84: "0,0,0", ellipse: "GRS80", datumName: "North_American_Datum_1983" }, nad27: { nadgrids: "@conus,@alaska,@ntv2_0.gsb,@ntv1_can.dat", ellipse: "clrk66", datumName: "North_American_Datum_1927" }, potsdam: { towgs84: "598.1,73.7,418.2,0.202,0.045,-2.455,6.7", ellipse: "bessel", datumName: "Potsdam Rauenberg 1950 DHDN" }, carthage: { towgs84: "-263.0,6.0,431.0", ellipse: "clrk80ign", datumName: "Carthage 1934 Tunisia" }, hermannskogel: { towgs84: "577.326,90.129,463.919,5.137,1.474,5.297,2.4232", ellipse: "bessel", datumName: "Hermannskogel" }, mgi: { towgs84: "577.326,90.129,463.919,5.137,1.474,5.297,2.4232", ellipse: "bessel", datumName: "Militar-Geographische Institut" }, osni52: { towgs84: "482.530,-130.596,564.557,-1.042,-0.214,-0.631,8.15", ellipse: "airy", datumName: "Irish National" }, ire65: { towgs84: "482.530,-130.596,564.557,-1.042,-0.214,-0.631,8.15", ellipse: "mod_airy", datumName: "Ireland 1965" }, rassadiran: { towgs84: "-133.63,-157.5,-158.62", ellipse: "intl", datumName: "Rassadiran" }, nzgd49: { towgs84: "59.47,-5.04,187.44,0.47,-0.1,1.024,-4.5993", ellipse: "intl", datumName: "New Zealand Geodetic Datum 1949" }, osgb36: { towgs84: "446.448,-125.157,542.060,0.1502,0.2470,0.8421,-20.4894", ellipse: "airy", datumName: "Ordnance Survey of Great Britain 1936" }, s_jtsk: { towgs84: "589,76,480", ellipse: "bessel", datumName: "S-JTSK (Ferro)" }, beduaram: { towgs84: "-106,-87,188", ellipse: "clrk80", datumName: "Beduaram" }, gunung_segara: { towgs84: "-403,684,41", ellipse: "bessel", datumName: "Gunung Segara Jakarta" }, rnb72: { towgs84: "106.869,-52.2978,103.724,-0.33657,0.456955,-1.84218,1", ellipse: "intl", datumName: "Reseau National Belge 1972" }, amersfoort: { towgs84: "565.7381,50.4018,465.2904,-0.395026,0.330772,-1.876073,4.07244", ellipse: "bessel", datumName: "Amersfoort" } }, Aa = { "213.11,9.37,-74.95": "EPSG_5451", "-192.986,13.673,-39.309,-0.4099,-2.9332,2.6881,0.43": "IGNF_LURESG IGNF_LUREF IGNF_LURES IGNF_LUXGEO", "-119.4248,-303.65872,-11.00061,1.164298,0.174458,1.096259,3.657065": "EPSG_4614", "-499,-249,314": "EPSG_4615", "-76.822,257.457,-12.817,2.136,-0.033,-2.392,-0.031": "ESRI_37241", "-440.296,58.548,296.265,1.128,10.202,4.559,-0.438": "ESRI_37249", "-511.151,-181.269,139.609,1.05,2.703,1.798,3.071": "ESRI_37245", "24.9,-126.4,-93.2,-0.063,-0.247,-0.041,1.01": "EPSG_4178", "-472.29,-5.63,-304.12,0.4362,-0.8374,0.2563,1.8984": "EPSG_4622", "126.93,547.94,130.41,-2.7867,5.1612,-0.8584,13.8227": "EPSG_4625 IGNF_MART38 IGNF_MART38G IGNF_MART38GEO IGNF_MARTFD IGNF_MARTFDG", "0.023,0.036,-0.068,0.00176,0.00912,-0.01136,0.00439": "EPSG_5252 EPSG_5250 EPSG_5251", "597.1,71.4,412.1,0.894,0.068,-1.563,7.58": "EPSG_4314", "-178.3,-316.7,-131.5,5.278,6.077,10.979,19.166": "EPSG_4282", "-83.11,-97.38,-117.22,0.005693,-0.044698,0.044285,0.1218": "EPSG_4231", "-239.749,88.181,30.488,0.263,0.082,1.211,2.229": "EPSG_4274", "-180.624,-225.516,173.919,-0.81,-1.898,8.336,16.71006": "EPSG_4134", "18.38,192.45,96.82,0.056,-0.142,-0.2,-0.0013": "EPSG_4254", "-194.513,-63.978,-25.759,-3.4027,3.756,-3.352,-0.9175": "EPSG_4159", "0.072,-0.507,-0.245,0.0183,-0.0003,0.007,-0.0093": "EPSG_4687 EPSG_4998 EPSG_4999", "-83.58,-397.54,458.78,-17.595,-2.847,4.256,3.225": "EPSG_4227", "599.4,72.4,419.2,-0.062,-0.022,-2.723,6.46": "EPSG_4746", "612.4,77,440.2,-0.054,0.057,-2.797,2.55": "EPSG_4745", "8.846,-4.394,-1.122,-0.00237,-0.146528,0.130428,0.783926": "EPSG_6311 EPSG_6309 EPSG_6310", "565.7381,50.4018,465.2904,-0.395026,0.330772,-1.876073,4.07244": "EPSG_4289", "-89.5,-93.8,-123.1,0,0,-0.156,1.2": "EPSG_4230", "-123.02,-158.95,-168.47": "EPSG_4154", "570.8,85.7,462.8,4.998,1.587,5.261,3.56": "EPSG_4156", "482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15": "EPSG_4299 EPSG_4300 EPSG_4188", "33.4,-146.6,-76.3,-0.359,-0.053,0.844,-0.84": "EPSG_4179", "-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747": "EPSG_4313", "163.511,127.533,-159.789,0,0,0.814,-0.6": "EPSG_4194", "105,326,-102.5,0,0,0.814,-0.6": "EPSG_4195", "-45,417,-3.5,0,0,0.814,-0.6": "EPSG_4196", "-162.619,-276.959,-161.764,0.067753,-2.243648,-1.158828,-1.094246": "EPSG_4611", "137.092,131.66,91.475,-1.9436,-11.5993,-4.3321,-7.4824": "EPSG_4633 IGNF_LIFOU56 IGNF_LIFOU56G", "-408.809,366.856,-412.987,1.8842,-0.5308,2.1655,-121.0993": "EPSG_4641 IGNF_MARE53 IGNF_MARE53G", "-480.26,-438.32,-643.429,16.3119,20.1721,-4.0349,-111.7002": "EPSG_4643", "982.6087,552.753,-540.873,6.681627,-31.611492,-19.848161,16.805": "EPSG_4660", "97.295,-263.247,310.882,-1.5999,0.8386,3.1409,13.3259": "EPSG_4662", "577.88891,165.22205,391.18289,4.9145,-0.94729,-13.05098,7.78664": "EPSG_3906", "-209.3622,-87.8162,404.6198,0.0046,3.4784,0.5805,-1.4547": "EPSG_4307", "-76.269,-16.683,68.562,-6.275,10.536,-4.286,-13.686": "EPSG_6892", "221.597,152.441,176.523,2.403,1.3893,0.884,11.4648": "EPSG_4690", "218.769,150.75,176.75,3.5231,2.0037,1.288,10.9817": "EPSG_4691 IGNF_MOOREA87 IGNF_MOOREA87G IGNF_MOOREA87GEO", "72.51,345.411,79.241,-1.5862,-0.8826,-0.5495,1.3653": "EPSG_4629", "165.804,216.213,180.26,-0.6251,-0.4515,-0.0721,7.4111": "EPSG_4630", "217.109,86.452,23.711,0.0183,-0.0003,0.007,-0.0093": "EPSG_4692", "0,0,0,-0.008393,0.000749,-0.010276,0": "EPSG_9333 EPSG_9331 EPSG_9332", "601.705,84.263,485.227,4.7354,1.3145,5.393,-2.3887": "EPSG_4312 EPSG_9266 EPSG_9267", "-96.062,-82.428,-121.753,4.801,0.345,-1.376,1.496": "EPSG_4123", "-124.45,183.74,44.64,-0.4384,0.5446,-0.9706,-2.1365": "EPSG_4309", "-283.088,-70.693,117.445,-1.157,0.059,-0.652,-4.058": "ESRI_104106", "-275.7224,94.7824,340.8944,-8.001,-4.42,-11.821,1": "EPSG_4281", "0,0,4.5,0,0,0.554,0.2263": "EPSG_4322 EPSG_4720 EPSG_4984 EPSG_4985", "0,0,1.9,0,0,0.814,-0.38": "EPSG_4324 EPSG_4986 EPSG_4987", "43.822,-108.842,-119.585,1.455,-0.761,0.737,0.549": "EPSG_4284 ESRI_104135", "446.448,-125.157,542.06,0.15,0.247,0.842,-20.489": "EPSG_4277", "-282.1,-72.2,120,-1.529,0.145,-0.89,-4.46": "EPSG_4207 EPSG_4803", "347.175,1077.618,2623.677,33.9058,-70.6776,9.4013,186.0647": "EPSG_4688", "410.793,54.542,80.501,-2.5596,-2.3517,-0.6594,17.3218": "EPSG_4689", "278.3,93,474.5,7.889,0.05,-6.61,6.21": "EPSG_4273 EPSG_4817", "204.64,834.74,293.8": "EPSG_4240", "426.62,142.62,460.09,4.98,4.49,-12.42,-17.1": "ESRI_104131", "-104.1,-49.1,-9.9,0.971,-2.917,0.714,-11.68": "EPSG_4265 EPSG_4806", "-111.92,-87.85,114.5,1.875,0.202,0.219,0.032": "EPSG_4263", "-689.5937,623.84046,-65.93566,-0.02331,1.17094,-0.80054,5.88536": "EPSG_4298", "-253.4392,-148.452,386.5267,0.15605,0.43,-0.1013,-0.0424": "EPSG_4270", "-130,110,-13": "EPSG_4229", "-55.5,-348,-229.2": "EPSG_4220", "12.646,-155.176,-80.863": "EPSG_4214", "-345,3,223": "EPSG_4232", "-1.977,-13.06,-9.993,0.364,0.254,0.689,-1.037": "EPSG_4238", "-170,33,326": "EPSG_4168", "198,881,317": "EPSG_4131", "-0.9738,1.9453,0.5486,0.027551,0.010049,0.011359,0": "EPSG_4152 EPSG_4956 EPSG_4957", "-0.9102,2.0141,0.5602,0.029039,0.010065,0.010101,0": "EPSG_9075 EPSG_9072 EPSG_9073 EPSG_9074 EPSG_9070 EPSG_9071", "572.213,85.334,461.94,4.9732,1.529,5.2484,3.5378": "EPSG_5228 ESRI_104696 ESRI_104697 EPSG_5229", "485.021,169.465,483.839,7.786342,4.397554,4.102655,0": "EPSG_8351 ESRI_104648", "-127.62,-67.24,-47.04,-3.068,4.903,1.578,-1.06": "EPSG_4683 EPSG_4994 EPSG_4995", "1.16835,-1.42001,-2.24431,-0.00822,-0.05508,0.01818,0.23388": "EPSG_9294 EPSG_9292 EPSG_9293", "31.95,300.99,419.19": "EPSG_4212", "-44.183,-0.58,-38.489,2.3867,2.7072,-3.5196,-8.2703": "EPSG_4191", "52.684,-71.194,-13.975,-0.312,-0.1063,-0.3729,1.0191": "EPSG_4237", "-1.08,-0.27,-0.9,0,0,0.16,-0.12": "EPSG_4740 EPSG_4922 EPSG_4923", "419.3836,99.3335,591.3451,0.850389,1.817277,-7.862238,-0.99496": "EPSG_4124", "584.9636,107.7175,413.8067,1.1155,0.2824,-3.1384,7.9922": "EPSG_5681 EPSG_5828 EPSG_5830", "23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262": "EPSG_4141", "-85.645,-273.077,-79.708,2.289,-1.421,2.532,3.194": "EPSG_4204", "226.702,-193.337,-35.371,-2.229,-4.391,9.238,0.9798": "EPSG_4319", "24.82,-131.21,-82.66,0,0,0.16,-0.12": "EPSG_4200", "-82.875,-57.097,-156.768,-2.158,1.524,-0.982,-0.359": "EPSG_4127", "674.374,15.056,405.346": "EPSG_4149 EPSG_4150 EPSG_4801", "-0.991,1.9072,0.5129,0.02579,0.00965,0.01166,0": "EPSG_4617 EPSG_4954 EPSG_4955", "-210.502,-66.902,-48.476,2.094,-15.067,-5.817,0.485": "EPSG_4663", "-211.939,137.626,58.3,-0.089,0.251,0.079,0.384": "EPSG_4664", "-105.854,165.589,-38.312,-0.003,-0.026,0.024,-0.048": "EPSG_4665", "631.392,-66.551,481.442,1.09,-4.445,-4.487,-4.43": "EPSG_4666 ESRI_104105 EPSG_4904", "-192.873,-39.382,-111.202,-0.00205,-0.0005,0.00335,0.0188": "EPSG_4756", "-179.483,-69.379,-27.584,-7.862,8.163,6.042,-13.925": "EPSG_4723", "8.853,-52.644,180.304,-0.393,-2.323,2.96,-24.081": "EPSG_4726", "-8.0,160.0,176.0": "EPSG_4267 OGC_CRS27", "-0.16959,0.35312,0.51846,0.03385,-0.16325,0.03446,0.03693": "EPSG_5365 EPSG_5363 EPSG_5364", "304.5,306.5,-318.1": "EPSG_4218 EPSG_4802", "-33.722,153.789,94.959,-8.581,-4.478,4.54,8.95": "EPSG_4242", "-292.295,248.758,429.447,4.9971,2.99,6.6906,1.0289": "EPSG_4216", "174.05,-25.49,112.57,0,0,0.554,0.2263": "EPSG_4673", "-124,-60,154": "EPSG_4202", "-117.763,-51.51,139.061,0.292,0.443,0.277,-0.191": "EPSG_4203", "595.48,121.69,515.35,4.115,-2.9383,0.853,-3.408": "EPSG_3819", "-93.799,-132.737,-219.073,-1.844,0.648,-6.37,-0.169": "EPSG_8694", "275.57,676.78,229.6": "EPSG_4145", "0.06155,-0.01087,-0.04019,0.039492,0.032722,0.032898,-0.009994": "EPSG_4283 EPSG_4938 EPSG_4939", "2.3287,-147.0425,-92.0802,-0.309248,0.324822,0.497299,5.689063": "EPSG_4317", "59.47,-5.04,187.44,0.47,-0.1,1.024,-4.5993": "EPSG_4272", "-307.7,265.3,-363.5": "EPSG_4248", "24,-121,-76": "EPSG_5561 EPSG_5558 EPSG_5560", "-0.293,766.95,87.713,0.195704,1.695068,3.473016,-0.039338": "EPSG_5233 ESRI_104693", "-86,-98,-119": "ESRI_104130 EPSG_4668", "682,-203,480": "ESRI_104102 EPSG_4805", "7,-10,-26": "ESRI_37207", "-100,-248,259": "EPSG_4675", "-89.121,-348.182,260.871": "ESRI_104109", "-185.583,-230.096,281.361": "ESRI_104112", "25.1,-275.6,222.6": "ESRI_104113", "0,12,6": "IGNF_WGS72G IGNF_WGS72 IGNF_WGS72GEO", "-168,-60,320": "IGNF_NTFG IGNF_NTF EPSG_4275 EPSG_4807 IGNF_NTFPGRAD IGNF_NTFP", "-127,-769,472": "IGNF_EFATE57G EPSG_4714 IGNF_EFATE57 IGNF_EFATE57GEO", "324.8,153.6,172.1": "IGNF_PGP50G IGNF_PGP50 IGNF_TERA50 IGNF_TERA50GEO IGNF_TERA50G", "94,-948,-1262": "IGNF_REUN47G IGNF_REUN47 IGNF_REUN47GEO IGNF_REUN49 IGNF_REUN49G EPSG_4626", "-186,230,110": "IGNF_CSG67G IGNF_CSG67 IGNF_CSG67GEO EPSG_4623", "-467,-16,-300": "IGNF_GUAD48G IGNF_GUAD48 IGNF_GUAD48GEO IGNF_GUADANN IGNF_GUADANNG", "162,117,154": "IGNF_TAHI51G IGNF_TAHI51 EPSG_4628", "65,342,77": "IGNF_TAHAAG IGNF_TAHAA IGNF_TAHAAGEO", "84,274,65": "IGNF_NUKU72G IGNF_NUKU72 IGNF_NUKU72GEO", "365,194,166": "IGNF_PETRELS72G IGNF_PETRELS72 EPSG_4636", "253,-133,-127": "IGNF_WALL78G IGNF_WALL78 IGNF_WALL78GEO", "-382,-59,-262": "IGNF_MAYO50G IGNF_MAYO50 IGNF_MAYO50GEO EPSG_4632", "-139,-967,436": "IGNF_TANNAG IGNF_TANNA", "-13,-348,292": "IGNF_IGN72G EPSG_4642 IGNF_IGN72 IGNF_IGN72GEO IGNF_OUVE72 IGNF_OUVE72G IGNF_OUVEA72 IGNF_OUVEA72G", "1118,23,66": "IGNF_ATIGG EPSG_4901 IGNF_ATI IGNF_ATIG", "150.57,158.33,118.32": "IGNF_FANGA84G IGNF_FANGA84", "202.13,174.6,-15.74": "IGNF_RUSAT84G IGNF_RUSAT84 IGNF_SAT84 IGNF_SAT84G", "126.74,300.1,-75.49": "IGNF_KAUE70G IGNF_KAUE70", "-10.8,-1.8,12.77": "IGNF_MOP90G IGNF_MOP90 IGNF_TETIA90 IGNF_TETIA90G", "338.08,212.58,-296.17": "IGNF_MHPF67G IGNF_MHPF67", "160.61,116.05,153.69": "IGNF_TAHI79G IGNF_TAHI79 IGNF_TAHI79GEO", "1.5,3.84,4.81": "IGNF_ANAA92G IGNF_ANAA92 IGNF_ANAA92GEO", "330.91,-13.92,58.56": "IGNF_MARQUI72G IGNF_MARQUI72", "143.6,197.82,74.05": "IGNF_APAT86G IGNF_APAT86 IGNF_TUAM86 IGNF_TUAM86G", "237.17,171.61,-77.84": "IGNF_TUBU69G IGNF_TUBU69", "11.363,424.148,373.13": "IGNF_STPM50G IGNF_STPM50 IGNF_STPM50GEO EPSG_4638", "-208.4058,-109.8777,-2.5764": "EPSG_4754 EPSG_4899 EPSG_4900", "372.87,149.23,585.29": "ESRI_104101", "0,-0.15,0.68": "EPSG_4693", "293.17,726.18,245.36": "EPSG_6207", "-133.63,-157.5,-158.62": "EPSG_4153", "-241.54,-163.64,396.06": "EPSG_4132", "-154.5,150.7,100.4": "EPSG_4221", "-80.7,-132.5,41.1": "EPSG_4266", "-70.9,-151.8,-41.4": "EPSG_4193", "-0.41,0.46,-0.35": "EPSG_5340 EPSG_5341 EPSG_5342", "-294.7,-200.1,525.5": "EPSG_4246", "-3.2,-5.7,2.8": "EPSG_4318", "-199.87,74.79,246.62": "EPSG_4121", "-260.1,5.5,432.2": "EPSG_4223 ESRI_37225 EPSG_4816", "-0.465,372.095,171.736": "EPSG_4158", "-128.16,-282.42,21.93": "EPSG_4285", "-404.78,685.68,45.47": "EPSG_4613 EPSG_4820", "195.671,332.517,274.607": "EPSG_4607", "-381.788,-57.501,-256.673": "EPSG_4475 EPSG_4472 EPSG_4473", "-157.84,308.54,-146.6": "EPSG_4208", "70.995,-335.916,262.898": "EPSG_4743", "-323.65,551.39,-491.22": "EPSG_4710", "-0.077,0.079,0.086": "EPSG_7881 EPSG_7879 EPSG_7880", "283.729,735.942,261.143": "EPSG_4682", "-156,-271,-189": "EPSG_4739", "-80.01,253.26,291.19": "EPSG_4679", "-56.263,16.136,-22.856": "EPSG_4750", "-10.18,-350.43,291.37": "EPSG_4644", "-103.746,-9.614,-255.95": "EPSG_4695", "-355,21,72": "EPSG_4292", "-61.702,284.488,472.052": "EPSG_4302", "-124.76,53,466.79": "EPSG_4143", "-153,153,307": "EPSG_4606", "-770.1,158.4,-498.2": "EPSG_4699", "-273.5,110.6,-357.9": "EPSG_4247", "8.88,184.86,106.69": "EPSG_4160", "-233.43,6.65,173.64": "EPSG_4161", "-9.5,122.9,138.2": "EPSG_9251", "-78.1,101.6,133.3": "EPSG_9253", "-198.383,-240.517,-107.909": "EPSG_4297 EPSG_4810", "-147,506,687": "EPSG_4301", "-59,-11,-52": "EPSG_4618", "44.585,-131.212,-39.544": "EPSG_4678 EPSG_4992 EPSG_4993", "-130,29,364": "EPSG_4250", "214,804,268": "EPSG_4144", "-17.51,-108.32,-62.39": "EPSG_4147", "-254.1,-5.36,-100.29": "EPSG_4259", "-76,-138,67": "EPSG_4164", "-378.873,676.002,-46.255": "EPSG_4211 EPSG_4813", "-422.651,-172.995,84.02": "EPSG_4182", "-143.87,243.37,-33.52": "EPSG_4224", "-205.57,168.77,-4.12": "EPSG_4225", "-67.35,3.88,-38.22": "EPSG_5527", "98,390,-22": "EPSG_4752", "-30,190,89": "EPSG_4310", "-192.26,65.72,132.08": "EPSG_9248", "124.5,-63.5,-281": "EPSG_4680", "-79.9,-158,-168.9": "EPSG_4701", "-146.21,112.63,4.05": "EPSG_4706", "-165,-11,206": "EPSG_4201", "-157,-2,-299": "EPSG_4210", "-104,167,-38": "EPSG_4183", "11,72,-101": "EPSG_4139", "-2,151,181": "EPSG_4717", "102,52,-38": "EPSG_4732", "-377,681,-50": "EPSG_4280", "-138,-105,-289": "EPSG_4209", "31,146,47": "EPSG_4261", "-73,46,-86": "EPSG_4658", "265.025,384.929,-194.046": "EPSG_4721", "-136,-108,-292": "EPSG_4222", "-255,-15,71": "EPSG_4601", "725,685,536": "EPSG_4602", "72,213.7,93": "EPSG_4603", "9,183,236": "EPSG_4605", "137,248,-430": "EPSG_4621", "-28,199,5": "EPSG_4657", "103.25,-100.4,-307.19": "EPSG_4316", "145,-187,103": "EPSG_4698", "-206.1,-174.7,-87.7": "EPSG_4192", "-265,120,-358": "EPSG_4311", "58,-283,-182": "EPSG_4135", "198,-226,-347": "ESRI_104138", "-11,851,5": "EPSG_4245", "-125,53,467": "EPSG_4142", "-106,-87,188": "EPSG_4213", "-133,-77,-51": "EPSG_4253", "-132,-110,-335": "EPSG_4129", "-77,-128,142": "EPSG_4713", "217,823,299": "EPSG_4239", "295,736,257": "EPSG_4146", "-83,37,124": "EPSG_4155", "-173,253,27": "EPSG_4165", "175,-38,113": "EPSG_4672", "-637,-549,-203": "EPSG_4236", "-90,40,88": "EPSG_4251", "-2,374,172": "EPSG_4271", "-88,4,101": "EPSG_4175", "298,-304,-375": "EPSG_4716", "-23,259,-9": "EPSG_4315", "-242.2,-144.9,370.3": "EPSG_4744", "-97,787,86": "EPSG_4244", "616,97,-251": "EPSG_4293", "260,12,-147": "EPSG_4736", "-235,-110,393": "EPSG_6883", "-63,176,185": "EPSG_6894", "-43,-163,45": "EPSG_4205", "41,-220,-134": "EPSG_4256", "639,405,60": "EPSG_4262", "174,359,365": "EPSG_4604", "-115,118,426": "EPSG_4169", "-106,-129,165": "EPSG_4620", "-203,141,53": "EPSG_4184", "-289,-124,60": "EPSG_4616", "-307,-92,127": "EPSG_9403 EPSG_4728", "-133,-321,50": "EPSG_4684", "-491,-22,435": "EPSG_4708", "114,-116,-333": "EPSG_4707", "145,75,-272": "EPSG_4709", "-205,107,53": "EPSG_4712", "124,-234,-25": "EPSG_4711", "230,-199,-752": "EPSG_4718 ESRI_37218", "211,147,111": "EPSG_4719", "208,-435,-229": "EPSG_4724", "189,-79,-202": "EPSG_4725", "647,1777,-1124": "EPSG_4735", "-794,119,-298": "EPSG_4722", "-632,438,-609": "EPSG_4734", "912,-58,1227": "EPSG_4727", "185,165,42": "EPSG_4729", "170,42,84": "EPSG_4730", "276,-57,149": "EPSG_4733", "-7,215,225": "ESRI_37240", "252,-209,-751": "ESRI_37221", "-123,-206,219": "ESRI_4305", "-73,-247,227": "ESRI_104139 EPSG_4304 EPSG_4811", "51,391,-36": "EPSG_4748", "-384,664,-48": "EPSG_4219", "-333,-222,114": "EPSG_4255", "-587.8,519.75,145.76": "EPSG_4257 EPSG_4804", "-963,510,-359": "EPSG_4646", "-24,-203,268": "EPSG_6881", "-183,-15,273": "EPSG_6882", "-104,-129,239": "EPSG_4715", "0,0,0": "IGNF_RGNCG EPSG_7683 IGNF_RGNC IGNF_RGNCGEO IGNF_RGNCGEODD EPSG_7681 EPSG_7682", "589,76,480": "EPSG_4818", "-189.6806,18.3463,-42.7695,-0.33746,-3.09264,2.53861,0.4598": "EPSG_9892 EPSG_9893 EPSG_4181", "-84,-97,-117": "IGNF_ED50 IGNF_ED50GEO IGNF_ED50G", "325,154,172": "EPSG_4637", "253,-132,-127": "EPSG_4639" };
+for (bi in Aa)
+    for (Ii = Aa[bi].split(" "), ti = 0; ti < Ii.length; ti++)
+        qt[Ii[ti]] = { towgs84: bi };
+var Ii, ti, bi;
+for (ba in qt)
+    ii = qt[ba], ii.datumName && (qt[ii.datumName] = ii);
+var ii, ba, Ia = qt;
+function Br(t, i, a, s, r, e, n) { var h = {}; return h.datum_type = wt, i && (h.datum_type = Ji, h.datum_params = i.map(parseFloat), (h.datum_params[0] !== 0 || h.datum_params[1] !== 0 || h.datum_params[2] !== 0) && (h.datum_type = $), h.datum_params.length > 3 && (h.datum_params[3] !== 0 || h.datum_params[4] !== 0 || h.datum_params[5] !== 0 || h.datum_params[6] !== 0) && (h.datum_type = tt, h.datum_params[3] *= Mt, h.datum_params[4] *= Mt, h.datum_params[5] *= Mt, h.datum_params[6] = h.datum_params[6] / 1e6 + 1)), n && (h.datum_type = rt, h.grids = n), h.a = a, h.b = s, h.es = r, h.ep2 = e, h; }
+var Ca = Br;
+var Ri = {};
+function Ti(t, i, a) { return i instanceof ArrayBuffer ? Hr(t, i, a) : { ready: Wr(t, i) }; }
+function Hr(t, i, a) { var s = !0; a !== void 0 && a.includeErrorFields === !1 && (s = !1); var r = new DataView(i), e = Vr(r), n = Jr(r, e), h = Kr(r, n, e, s), o = { header: n, subgrids: h }; return Ri[t] = o, o; }
+async function Wr(t, i) { for (var a = [], s = await i.getImageCount(), r = s - 1; r >= 0; r--) {
+    var e = await i.getImage(r), n = await e.readRasters(), h = n, o = [e.getWidth(), e.getHeight()], f = e.getBoundingBox().map(Ra), m = typeof e.fileDirectory.getValue == "function" ? e.fileDirectory.getValue("ModelPixelScale") : e.fileDirectory.ModelPixelScale, l = [m[0], m[1]].map(Ra), c = f[0] + (o[0] - 1) * l[0], u = f[3] - (o[1] - 1) * l[1], M = h[0], _ = h[1], d = [];
+    for (let g = o[1] - 1; g >= 0; g--)
+        for (let S = o[0] - 1; S >= 0; S--) {
+            var p = g * o[0] + S;
+            d.push([-mt(_[p]), mt(M[p])]);
         }
+    a.push({ del: l, lim: o, ll: [-c, u], cvs: d });
+} var E = { header: { nSubgrids: s }, subgrids: a }; return Ri[t] = E, E; }
+function Ta(t) { if (t === void 0)
+    return null; var i = t.split(","); return i.map(Qr); }
+function Qr(t) { if (t.length === 0)
+    return null; var i = t[0] === "@"; return i && (t = t.slice(1)), t === "null" ? { name: "null", mandatory: !i, grid: null, isNull: !0 } : { name: t, mandatory: !i, grid: Ri[t] || null, isNull: !1 }; }
+function Ra(t) { return t * Math.PI / 180; }
+function mt(t) { return t / 3600 * Math.PI / 180; }
+function Vr(t) { var i = t.getInt32(8, !1); return i === 11 ? !1 : (i = t.getInt32(8, !0), i !== 11 && console.warn("Failed to detect nadgrid endian-ness, defaulting to little-endian"), !0); }
+function Jr(t, i) { return { nFields: t.getInt32(8, i), nSubgridFields: t.getInt32(24, i), nSubgrids: t.getInt32(40, i), shiftType: Ci(t, 56, 64).trim(), fromSemiMajorAxis: t.getFloat64(120, i), fromSemiMinorAxis: t.getFloat64(136, i), toSemiMajorAxis: t.getFloat64(152, i), toSemiMinorAxis: t.getFloat64(168, i) }; }
+function Ci(t, i, a) { return String.fromCharCode.apply(null, new Uint8Array(t.buffer.slice(i, a))); }
+function Kr(t, i, a, s) { for (var r = 176, e = [], n = 0; n < i.nSubgrids; n++) {
+    var h = Zr(t, r, a), o = Yr(t, r, h, a, s), f = Math.round(1 + (h.upperLongitude - h.lowerLongitude) / h.longitudeInterval), m = Math.round(1 + (h.upperLatitude - h.lowerLatitude) / h.latitudeInterval);
+    e.push({ ll: [mt(h.lowerLongitude), mt(h.lowerLatitude)], del: [mt(h.longitudeInterval), mt(h.latitudeInterval)], lim: [f, m], count: h.gridNodeCount, cvs: Xr(o) });
+    var l = 16;
+    s === !1 && (l = 8), r += 176 + h.gridNodeCount * l;
+} return e; }
+function Xr(t) { return t.map(function (i) { return [mt(i.longitudeShift), mt(i.latitudeShift)]; }); }
+function Zr(t, i, a) { return { name: Ci(t, i + 8, i + 16).trim(), parent: Ci(t, i + 24, i + 24 + 8).trim(), lowerLatitude: t.getFloat64(i + 72, a), upperLatitude: t.getFloat64(i + 88, a), lowerLongitude: t.getFloat64(i + 104, a), upperLongitude: t.getFloat64(i + 120, a), latitudeInterval: t.getFloat64(i + 136, a), longitudeInterval: t.getFloat64(i + 152, a), gridNodeCount: t.getInt32(i + 168, a) }; }
+function Yr(t, i, a, s, r) { var e = i + 176, n = 16; r === !1 && (n = 8); for (var h = [], o = 0; o < a.gridNodeCount; o++) {
+    var f = { latitudeShift: t.getFloat32(e + o * n, s), longitudeShift: t.getFloat32(e + o * n + 4, s) };
+    r !== !1 && (f.latitudeAccuracy = t.getFloat32(e + o * n + 8, s), f.longitudeAccuracy = t.getFloat32(e + o * n + 12, s)), h.push(f);
+} return h; }
+function Nt(t, i) { if (!(this instanceof Nt))
+    return new Nt(t); this.forward = null, this.inverse = null, this.init = null, this.name, this.axis, this.names = null, this.title, i = i || function (f) { if (f)
+    throw f; }; var a = xa(t); if (typeof a != "object") {
+    i("Could not parse to valid json: " + t);
+    return;
+} var s = Nt.projections.get(a.projName); if (!s) {
+    i("Could not get projection name from: " + t);
+    return;
+} if (a.datumCode && a.datumCode !== "none") {
+    var r = K(Ia, a.datumCode);
+    r && (a.datum_params = a.datum_params || (r.towgs84 ? r.towgs84.split(",") : null), a.ellps = r.ellipse, a.datumName = r.datumName ? r.datumName : a.datumCode);
+} a.axis = a.axis || "enu", a.ellps = a.ellps || "wgs84", a.lat1 = a.lat1 || a.lat0, a.x0 = a.x0 || 0, a.y0 = a.y0 || 0, a.lat0 = a.lat0 || 0, a.long0 = a.long0 || 0; var e = Na(a.a, a.b, a.rf, a.ellps, a.sphere), n = Ga(e.a, e.b, e.rf, a.R_A), h = Ta(a.nadgrids), o = a.datum || Ca(a.datumCode, a.datum_params, e.a, e.b, n.es, n.ep2, h); Gi(this, a), Gi(this, s), this.a = e.a, this.b = e.b, this.rf = e.rf, this.sphere = e.sphere, this.es = n.es, this.e = n.e, this.ep2 = n.ep2, this.datum = o, "init" in this && typeof this.init == "function" && this.init(), this.k0 || (this.k0 = 1), i(null, this); }
+Nt.projections = Pa;
+Nt.projections.start();
+var it = Nt;
+function Oa(t, i) { return t.datum_type !== i.datum_type || t.a !== i.a || Math.abs(t.es - i.es) > 5e-11 ? !1 : t.datum_type === $ ? t.datum_params[0] === i.datum_params[0] && t.datum_params[1] === i.datum_params[1] && t.datum_params[2] === i.datum_params[2] : t.datum_type === tt ? t.datum_params[0] === i.datum_params[0] && t.datum_params[1] === i.datum_params[1] && t.datum_params[2] === i.datum_params[2] && t.datum_params[3] === i.datum_params[3] && t.datum_params[4] === i.datum_params[4] && t.datum_params[5] === i.datum_params[5] && t.datum_params[6] === i.datum_params[6] : !0; }
+function ai(t, i, a) { var s = t.x, r = t.y, e = t.z ? t.z : 0, n, h, o, f; if (r < -v && r > -1.001 * v)
+    r = -v;
+else if (r > v && r < 1.001 * v)
+    r = v;
+else {
+    if (r < -v)
+        return { x: -1 / 0, y: -1 / 0, z: t.z };
+    if (r > v)
+        return { x: 1 / 0, y: 1 / 0, z: t.z };
+} return s > Math.PI && (s -= 2 * Math.PI), h = Math.sin(r), f = Math.cos(r), o = h * h, n = a / Math.sqrt(1 - i * o), { x: (n + e) * f * Math.cos(s), y: (n + e) * f * Math.sin(s), z: (n * (1 - i) + e) * h }; }
+function si(t, i, a, s) { var r = 1e-12, e = r * r, n = 30, h, o, f, m, l, c, u, M, _, d, p, E, g, S = t.x, G = t.y, N = t.z ? t.z : 0, I, w, C; if (h = Math.sqrt(S * S + G * G), o = Math.sqrt(S * S + G * G + N * N), h / a < r) {
+    if (I = 0, o / a < r)
+        return w = v, C = -s, { x: I, y: w, z: C };
+}
+else
+    I = Math.atan2(G, S); f = N / o, m = h / o, l = 1 / Math.sqrt(1 - i * (2 - i) * m * m), M = m * (1 - i) * l, _ = f * l, g = 0; do
+    g++, u = a / Math.sqrt(1 - i * _ * _), C = h * M + N * _ - u * (1 - i * _ * _), c = i * u / (u + C), l = 1 / Math.sqrt(1 - c * (2 - c) * m * m), d = m * (1 - c) * l, p = f * l, E = p * M - d * _, M = d, _ = p;
+while (E * E > e && g < n); return w = Math.atan(p / Math.abs(d)), { x: I, y: w, z: C }; }
+function wa(t, i, a) { if (i === $)
+    return { x: t.x + a[0], y: t.y + a[1], z: t.z + a[2] }; if (i === tt) {
+    var s = a[0], r = a[1], e = a[2], n = a[3], h = a[4], o = a[5], f = a[6];
+    return { x: f * (t.x - o * t.y + h * t.z) + s, y: f * (o * t.x + t.y - n * t.z) + r, z: f * (-h * t.x + n * t.y + t.z) + e };
+} }
+function La(t, i, a) { if (i === $)
+    return { x: t.x - a[0], y: t.y - a[1], z: t.z - a[2] }; if (i === tt) {
+    var s = a[0], r = a[1], e = a[2], n = a[3], h = a[4], o = a[5], f = a[6], m = (t.x - s) / f, l = (t.y - r) / f, c = (t.z - e) / f;
+    return { x: m + o * l - h * c, y: -o * m + l + n * c, z: h * m - n * l + c };
+} }
+function ri(t) { return t === $ || t === tt; }
+function Ua(t, i, a) { if (Oa(t, i) || t.datum_type === wt || i.datum_type === wt)
+    return a; var s = t.a, r = t.es; if (t.datum_type === rt) {
+    var e = Fa(t, !1, a);
+    if (e !== 0)
+        return;
+    s = di, r = yi;
+} var n = i.a, h = i.b, o = i.es; if (i.datum_type === rt && (n = di, h = Ki, o = yi), r === o && s === n && !ri(t.datum_type) && !ri(i.datum_type))
+    return a; if (a = ai(a, r, s), ri(t.datum_type) && (a = wa(a, t.datum_type, t.datum_params)), ri(i.datum_type) && (a = La(a, i.datum_type, i.datum_params)), a = si(a, o, n, h), i.datum_type === rt) {
+    var f = Fa(i, !0, a);
+    if (f !== 0)
+        return;
+} return a; }
+function Fa(t, i, a) { if (t.grids === null || t.grids.length === 0)
+    return console.log("Grid shift grids not found"), -1; var s = { x: -a.x, y: a.y }, r = { x: Number.NaN, y: Number.NaN }, e = []; t: for (var n = 0; n < t.grids.length; n++) {
+    var h = t.grids[n];
+    if (e.push(h.name), h.isNull) {
+        r = s;
+        break;
+    }
+    if (h.grid === null) {
+        if (h.mandatory)
+            return console.log("Unable to find mandatory grid '" + h.name + "'"), -1;
         continue;
-      }
-      var subgrids = grid.grid.subgrids;
-      for (var j = 0, jj = subgrids.length; j < jj; j++) {
-        var subgrid = subgrids[j];
-        var epsilon = (Math.abs(subgrid.del[1]) + Math.abs(subgrid.del[0])) / 1e4;
-        var minX = subgrid.ll[0] - epsilon;
-        var minY = subgrid.ll[1] - epsilon;
-        var maxX = subgrid.ll[0] + (subgrid.lim[0] - 1) * subgrid.del[0] + epsilon;
-        var maxY = subgrid.ll[1] + (subgrid.lim[1] - 1) * subgrid.del[1] + epsilon;
-        if (minY > input.y || minX > input.x || maxY < input.y || maxX < input.x) {
-          continue;
-        }
-        output = applySubgridShift(input, inverse35, subgrid);
-        if (!isNaN(output.x)) {
-          break outer;
-        }
-      }
     }
-  if (isNaN(output.x)) {
-    console.log("Failed to find a grid shift table for location '" + -input.x * R2D + " " + input.y * R2D + " tried: '" + attemptedGrids + "'");
-    return -1;
-  }
-  point.x = -output.x;
-  point.y = output.y;
-  return 0;
-}
-function applySubgridShift(pin, inverse35, ct) {
-  var val = { x: Number.NaN, y: Number.NaN };
-  if (isNaN(pin.x)) {
-    return val;
-  }
-  var tb = { x: pin.x, y: pin.y };
-  tb.x -= ct.ll[0];
-  tb.y -= ct.ll[1];
-  tb.x = adjust_lon_default(tb.x - Math.PI) + Math.PI;
-  var t = nadInterpolate(tb, ct);
-  if (inverse35) {
-    if (isNaN(t.x)) {
-      return val;
+    for (var o = h.grid.subgrids, f = 0, m = o.length; f < m; f++) {
+        var l = o[f], c = (Math.abs(l.del[1]) + Math.abs(l.del[0])) / 1e4, u = l.ll[0] - c, M = l.ll[1] - c, _ = l.ll[0] + (l.lim[0] - 1) * l.del[0] + c, d = l.ll[1] + (l.lim[1] - 1) * l.del[1] + c;
+        if (!(M > s.y || u > s.x || d < s.y || _ < s.x) && (r = $r(s, i, l), !isNaN(r.x)))
+            break t;
     }
-    t.x = tb.x - t.x;
-    t.y = tb.y - t.y;
-    var i = 9, tol = 1e-12;
-    var dif, del;
+} return isNaN(r.x) ? (console.log("Failed to find a grid shift table for location '" + -s.x * F + " " + s.y * F + " tried: '" + e + "'"), -1) : (a.x = -r.x, a.y = r.y, 0); }
+function $r(t, i, a) { var s = { x: Number.NaN, y: Number.NaN }; if (isNaN(t.x))
+    return s; var r = { x: t.x, y: t.y }; r.x -= a.ll[0], r.y -= a.ll[1], r.x = y(r.x - Math.PI) + Math.PI; var e = qa(r, a); if (i) {
+    if (isNaN(e.x))
+        return s;
+    e.x = r.x - e.x, e.y = r.y - e.y;
+    var n = 9, h = 1e-12, o, f;
     do {
-      del = nadInterpolate(t, ct);
-      if (isNaN(del.x)) {
-        console.log("Inverse grid shift iteration failed, presumably at grid edge.  Using first approximation.");
-        break;
-      }
-      dif = { x: tb.x - (del.x + t.x), y: tb.y - (del.y + t.y) };
-      t.x += dif.x;
-      t.y += dif.y;
-    } while (i-- && Math.abs(dif.x) > tol && Math.abs(dif.y) > tol);
-    if (i < 0) {
-      console.log("Inverse grid shift iterator failed to converge.");
-      return val;
-    }
-    val.x = adjust_lon_default(t.x + ct.ll[0]);
-    val.y = t.y + ct.ll[1];
-  } else {
-    if (!isNaN(t.x)) {
-      val.x = pin.x + t.x;
-      val.y = pin.y + t.y;
-    }
-  }
-  return val;
-}
-function nadInterpolate(pin, ct) {
-  var t = { x: pin.x / ct.del[0], y: pin.y / ct.del[1] };
-  var indx = { x: Math.floor(t.x), y: Math.floor(t.y) };
-  var frct = { x: t.x - 1 * indx.x, y: t.y - 1 * indx.y };
-  var val = { x: Number.NaN, y: Number.NaN };
-  var inx;
-  if (indx.x < 0 || indx.x >= ct.lim[0]) {
-    return val;
-  }
-  if (indx.y < 0 || indx.y >= ct.lim[1]) {
-    return val;
-  }
-  inx = indx.y * ct.lim[0] + indx.x;
-  var f00 = { x: ct.cvs[inx][0], y: ct.cvs[inx][1] };
-  inx++;
-  var f10 = { x: ct.cvs[inx][0], y: ct.cvs[inx][1] };
-  inx += ct.lim[0];
-  var f11 = { x: ct.cvs[inx][0], y: ct.cvs[inx][1] };
-  inx--;
-  var f01 = { x: ct.cvs[inx][0], y: ct.cvs[inx][1] };
-  var m11 = frct.x * frct.y, m10 = frct.x * (1 - frct.y), m00 = (1 - frct.x) * (1 - frct.y), m01 = (1 - frct.x) * frct.y;
-  val.x = m00 * f00.x + m10 * f10.x + m01 * f01.x + m11 * f11.x;
-  val.y = m00 * f00.y + m10 * f10.y + m01 * f01.y + m11 * f11.y;
-  return val;
-}
-
-// node_modules/proj4/lib/adjust_axis.js
-var order = ["x", "y", "z"];
-function adjustAxisToEnu(crs, point) {
-  const out = {};
-  for (let i = 0, ii = crs.axis.length; i < ii; i++) {
-    if (i === 2 && point.z === void 0) {
-      continue;
-    }
-    let v = point[order[i]];
-    switch (crs.axis[i]) {
-      case "e":
-        out.x = v;
-        break;
-      case "w":
-        out.x = -v;
-        break;
-      case "n":
-        out.y = v;
-        break;
-      case "s":
-        out.y = -v;
-        break;
-      case "u":
-        out.z = v;
-        break;
-      case "d":
-        out.z = -v;
-        break;
-      default:
-        return null;
-    }
-  }
-  return out;
-}
-function adjustAxisFromEnu(crs, point) {
-  const out = (
-    /** @type {import("./core").InterfaceCoordinates} */
-    {}
-  );
-  for (let i = 0, ii = crs.axis.length; i < ii; i++) {
-    if (i === 2 && point.z === void 0) {
-      continue;
-    }
-    switch (crs.axis[i]) {
-      case "e":
-        out[order[i]] = point.x;
-        break;
-      case "w":
-        out[order[i]] = -point.x;
-        break;
-      case "n":
-        out[order[i]] = point.y;
-        break;
-      case "s":
-        out[order[i]] = -point.y;
-        break;
-      case "u":
-        out[order[i]] = point.z;
-        break;
-      case "d":
-        out[order[i]] = -point.z;
-        break;
-      default:
-        return null;
-    }
-  }
-  return out;
-}
-
-// node_modules/proj4/lib/common/toPoint.js
-function toPoint_default(array) {
-  var out = {
-    x: array[0],
-    y: array[1]
-  };
-  if (array.length > 2) {
-    out.z = array[2];
-  }
-  if (array.length > 3) {
-    out.m = array[3];
-  }
-  return out;
-}
-
-// node_modules/proj4/lib/checkSanity.js
-function checkSanity_default(point) {
-  checkCoord(point.x);
-  checkCoord(point.y);
-}
-function checkCoord(num) {
-  if (typeof Number.isFinite === "function") {
-    if (Number.isFinite(num)) {
-      return;
-    }
-    throw new TypeError("coordinates must be finite numbers");
-  }
-  if (typeof num !== "number" || num !== num || !isFinite(num)) {
-    throw new TypeError("coordinates must be finite numbers");
-  }
-}
-
-// node_modules/proj4/lib/transform.js
-function checkNotWGS(source, dest) {
-  return (source.datum.datum_type === PJD_3PARAM || source.datum.datum_type === PJD_7PARAM || source.datum.datum_type === PJD_GRIDSHIFT) && dest.datumCode !== "WGS84" || (dest.datum.datum_type === PJD_3PARAM || dest.datum.datum_type === PJD_7PARAM || dest.datum.datum_type === PJD_GRIDSHIFT) && source.datumCode !== "WGS84";
-}
-function transformInternal(source, dest, point, enforceAxis) {
-  var wgs842;
-  var hasZ = point.z !== void 0;
-  checkSanity_default(point);
-  if (source.datum && dest.datum && checkNotWGS(source, dest)) {
-    wgs842 = new Proj_default("WGS84");
-    point = transformInternal(source, wgs842, point, enforceAxis);
-    source = wgs842;
-  }
-  if (enforceAxis && source.axis !== "enu") {
-    point = adjustAxisToEnu(source, point);
-  }
-  if (source.projName === "longlat") {
-    point = {
-      x: point.x * D2R,
-      y: point.y * D2R,
-      z: point.z || 0
-    };
-  } else {
-    if (source.to_meter) {
-      point = {
-        x: point.x * source.to_meter,
-        y: point.y * source.to_meter,
-        z: point.z || 0
-      };
-    }
-    point = source.inverse(point);
-    if (!point) {
-      return;
-    }
-  }
-  if (source.from_greenwich) {
-    point.x += source.from_greenwich;
-  }
-  point = datum_transform_default(source.datum, dest.datum, point);
-  if (!point) {
-    return;
-  }
-  point = /** @type {import('./core').InterfaceCoordinates} */
-  point;
-  if (dest.from_greenwich) {
-    point = {
-      x: point.x - dest.from_greenwich,
-      y: point.y,
-      z: point.z || 0
-    };
-  }
-  if (dest.projName === "longlat") {
-    if (dest.long_wrap !== void 0) {
-      point.x = dest.long_wrap + adjust_lon_default(point.x - dest.long_wrap);
-    }
-    point = {
-      x: point.x * R2D,
-      y: point.y * R2D,
-      z: point.z || 0
-    };
-  } else {
-    point = dest.forward(point);
-    if (dest.to_meter) {
-      point = {
-        x: point.x / dest.to_meter,
-        y: point.y / dest.to_meter,
-        z: point.z || 0
-      };
-    }
-  }
-  if (enforceAxis && dest.axis !== "enu") {
-    return adjustAxisFromEnu(dest, point);
-  }
-  if (point && !hasZ && dest.projName !== "geocent") {
-    delete point.z;
-  }
-  return point;
-}
-function transform(source, dest, point, enforceAxis) {
-  var pt;
-  if (Array.isArray(point)) {
-    pt = toPoint_default(point);
-  } else {
-    pt = { x: point.x, y: point.y, z: point.z, m: point.m };
-  }
-  return transformInternal(source, dest, pt, enforceAxis);
-}
-
-// node_modules/proj4/lib/core.js
-var wgs84 = Proj_default("WGS84");
-function transformer(from, to, coords, enforceAxis) {
-  var out, geocent, keys;
-  if (Array.isArray(coords)) {
-    out = transformInternal(from, to, toPoint_default(coords), enforceAxis) || { x: NaN, y: NaN };
-    if (coords.length > 2) {
-      geocent = typeof from.name !== "undefined" && from.name === "geocent" || typeof to.name !== "undefined" && to.name === "geocent";
-      if (geocent) {
-        if (typeof out.z === "number") {
-          return (
-            /** @type {T} */
-            [out.x, out.y, out.z].concat(coords.slice(3))
-          );
+        if (f = qa(e, a), isNaN(f.x)) {
+            console.log("Inverse grid shift iteration failed, presumably at grid edge.  Using first approximation.");
+            break;
         }
-        return (
-          /** @type {T} */
-          [out.x, out.y, coords[2]].concat(coords.slice(3))
-        );
-      }
-      if (enforceAxis && typeof out.z === "number") {
-        return (
-          /** @type {T} */
-          [out.x, out.y, out.z].concat(coords.slice(3))
-        );
-      }
-      return (
-        /** @type {T} */
-        [out.x, out.y].concat(coords.slice(2))
-      );
+        o = { x: r.x - (f.x + e.x), y: r.y - (f.y + e.y) }, e.x += o.x, e.y += o.y;
+    } while (n-- && Math.abs(o.x) > h && Math.abs(o.y) > h);
+    if (n < 0)
+        return console.log("Inverse grid shift iterator failed to converge."), s;
+    s.x = y(e.x + a.ll[0]), s.y = e.y + a.ll[1];
+}
+else
+    isNaN(e.x) || (s.x = t.x + e.x, s.y = t.y + e.y); return s; }
+function qa(t, i) { var a = { x: t.x / i.del[0], y: t.y / i.del[1] }, s = { x: Math.floor(a.x), y: Math.floor(a.y) }, r = { x: a.x - 1 * s.x, y: a.y - 1 * s.y }, e = { x: Number.NaN, y: Number.NaN }, n; if (s.x < 0 || s.x >= i.lim[0] || s.y < 0 || s.y >= i.lim[1])
+    return e; n = s.y * i.lim[0] + s.x; var h = { x: i.cvs[n][0], y: i.cvs[n][1] }; n++; var o = { x: i.cvs[n][0], y: i.cvs[n][1] }; n += i.lim[0]; var f = { x: i.cvs[n][0], y: i.cvs[n][1] }; n--; var m = { x: i.cvs[n][0], y: i.cvs[n][1] }, l = r.x * r.y, c = r.x * (1 - r.y), u = (1 - r.x) * (1 - r.y), M = (1 - r.x) * r.y; return e.x = u * h.x + c * o.x + M * m.x + l * f.x, e.y = u * h.y + c * o.y + M * m.y + l * f.y, e; }
+var yt = ["x", "y", "z"];
+function Da(t, i) { let a = {}; for (let s = 0, r = t.axis.length; s < r; s++) {
+    if (s === 2 && i.z === void 0)
+        continue;
+    let e = i[yt[s]];
+    switch (t.axis[s]) {
+        case "e":
+            a.x = e;
+            break;
+        case "w":
+            a.x = -e;
+            break;
+        case "n":
+            a.y = e;
+            break;
+        case "s":
+            a.y = -e;
+            break;
+        case "u":
+            a.z = e;
+            break;
+        case "d":
+            a.z = -e;
+            break;
+        default: return null;
     }
-    return (
-      /** @type {T} */
-      [out.x, out.y]
-    );
-  } else {
-    out = transformInternal(from, to, { x: coords.x, y: coords.y, z: coords.z, m: coords.m }, enforceAxis) || { x: NaN, y: NaN };
-    keys = Object.keys(coords);
-    if (keys.length === 2) {
-      return (
-        /** @type {T} */
-        out
-      );
-    }
-    geocent = typeof from.name !== "undefined" && from.name === "geocent" || typeof to.name !== "undefined" && to.name === "geocent";
-    keys.forEach(function(key2) {
-      if (key2 === "x" || key2 === "y") {
+} return a; }
+function ja(t, i) { let a = {}; for (let s = 0, r = t.axis.length; s < r; s++)
+    if (!(s === 2 && i.z === void 0))
+        switch (t.axis[s]) {
+            case "e":
+                a[yt[s]] = i.x;
+                break;
+            case "w":
+                a[yt[s]] = -i.x;
+                break;
+            case "n":
+                a[yt[s]] = i.y;
+                break;
+            case "s":
+                a[yt[s]] = -i.y;
+                break;
+            case "u":
+                a[yt[s]] = i.z;
+                break;
+            case "d":
+                a[yt[s]] = -i.z;
+                break;
+            default: return null;
+        } return a; }
+function At(t) { var i = { x: t[0], y: t[1] }; return t.length > 2 && (i.z = t[2]), t.length > 3 && (i.m = t[3]), i; }
+function za(t) { ka(t.x), ka(t.y); }
+function ka(t) { if (typeof Number.isFinite == "function") {
+    if (Number.isFinite(t))
         return;
-      }
-      if (key2 === "z" && (geocent || enforceAxis)) {
-        return;
-      }
-      out[key2] = coords[key2];
-    });
-    return (
-      /** @type {T} */
-      out
-    );
-  }
+    throw new TypeError("coordinates must be finite numbers");
+} if (typeof t != "number" || t !== t || !isFinite(t))
+    throw new TypeError("coordinates must be finite numbers"); }
+function te(t, i) { return (t.datum.datum_type === $ || t.datum.datum_type === tt || t.datum.datum_type === rt) && i.datumCode !== "WGS84" || (i.datum.datum_type === $ || i.datum.datum_type === tt || i.datum.datum_type === rt) && t.datumCode !== "WGS84"; }
+var Ba, ei;
+function Ut(t, i, a, s) { var r = a.z !== void 0; if (za(a), t.datum && i.datum && te(t, i) && ((!ei || Ba !== ht("WGS84")) && (ei = new it("WGS84"), Ba = ht("WGS84")), a = Ut(t, ei, a, s), t = ei), s && t.axis !== "enu" && (a = Da(t, a)), t.projName === "longlat")
+    a = { x: a.x * A, y: a.y * A, z: a.z || 0 };
+else if (t.to_meter && (a = { x: a.x * t.to_meter, y: a.y * t.to_meter, z: a.z || 0 }), a = t.inverse(a), !a)
+    return; if (t.from_greenwich && (a.x += t.from_greenwich), a = Ua(t.datum, i.datum, a), !!a)
+    return a = a, i.from_greenwich && (a = { x: a.x - i.from_greenwich, y: a.y, z: a.z || 0 }), i.projName === "longlat" ? (i.long_wrap !== void 0 && (a.x = i.long_wrap + y(a.x - i.long_wrap)), a = { x: a.x * F, y: a.y * F, z: a.z || 0 }) : (a = i.forward(a), i.to_meter && (a = { x: a.x / i.to_meter, y: a.y / i.to_meter, z: a.z || 0 })), s && i.axis !== "enu" ? ja(i, a) : (a && !r && i.projName !== "geocent" && (a = a.m === void 0 ? { x: a.x, y: a.y } : { x: a.x, y: a.y, m: a.m }), a); }
+function Oi(t, i, a, s) { var r; return Array.isArray(a) ? r = At(a) : r = { x: a.x, y: a.y, z: a.z, m: a.m }, Ut(t, i, r, s); }
+var Ha = it("WGS84");
+function wi(t, i, a, s) { var r, e, n; return Array.isArray(a) ? (r = Ut(t, i, At(a), s) || { x: NaN, y: NaN }, a.length > 2 ? (e = typeof t.name < "u" && t.name === "geocent" || typeof i.name < "u" && i.name === "geocent", e ? typeof r.z == "number" ? [r.x, r.y, r.z].concat(a.slice(3)) : [r.x, r.y, a[2]].concat(a.slice(3)) : s && typeof r.z == "number" ? [r.x, r.y, r.z].concat(a.slice(3)) : [r.x, r.y].concat(a.slice(2))) : [r.x, r.y]) : (r = Ut(t, i, { x: a.x, y: a.y, z: a.z, m: a.m }, s) || { x: NaN, y: NaN }, n = Object.keys(a), n.length === 2 || (e = typeof t.name < "u" && t.name === "geocent" || typeof i.name < "u" && i.name === "geocent", n.forEach(function (h) { h === "x" || h === "y" || h === "z" && (e || s) || (r[h] = a[h]); })), r); }
+function hi(t) { return t instanceof it ? t : typeof t == "object" && "oProj" in t ? t.oProj : it(t); }
+function ie(t, i, a) { var s, r, e = !1, n; return typeof i > "u" ? (r = hi(t), s = Ha, e = !0) : (typeof i.x < "u" || Array.isArray(i)) && (a = i, r = hi(t), s = Ha, e = !0), s || (s = hi(t)), r || (r = hi(i)), a ? wi(s, r, a) : (n = { forward: function (h, o) { return wi(s, r, h, o); }, inverse: function (h, o) { return wi(r, s, h, o); } }, e && (n.oProj = r), n); }
+var Wa = ie;
+var Qa = 6, Ja = "AJSAJS", Ka = "AFAFAF", bt = 65, Q = 73, X = 79, Dt = 86, jt = 90, Xa = { forward: Fi, inverse: ae, toPoint: qi };
+function Fi(t, i) { return i = i || 5, ee(se({ lat: t[1], lon: t[0] }), i); }
+function ae(t) { var i = Ui(Ya(t.toUpperCase())); return i.lat && i.lon ? [i.lon, i.lat, i.lon, i.lat] : [i.left, i.bottom, i.right, i.top]; }
+function qi(t) { var i = Ui(Ya(t.toUpperCase())); return i.lat && i.lon ? [i.lon, i.lat] : [(i.left + i.right) / 2, (i.top + i.bottom) / 2]; }
+function Li(t) { return t * (Math.PI / 180); }
+function Va(t) { return 180 * (t / Math.PI); }
+function se(t) { var i = t.lat, a = t.lon, s = 6378137, r = .00669438, e = .9996, n, h, o, f, m, l, c, u = Li(i), M = Li(a), _, d; d = Math.floor((a + 180) / 6) + 1, a === 180 && (d = 60), i >= 56 && i < 64 && a >= 3 && a < 12 && (d = 32), i >= 72 && i < 84 && (a >= 0 && a < 9 ? d = 31 : a >= 9 && a < 21 ? d = 33 : a >= 21 && a < 33 ? d = 35 : a >= 33 && a < 42 && (d = 37)), n = (d - 1) * 6 - 180 + 3, _ = Li(n), h = r / (1 - r), o = s / Math.sqrt(1 - r * Math.sin(u) * Math.sin(u)), f = Math.tan(u) * Math.tan(u), m = h * Math.cos(u) * Math.cos(u), l = Math.cos(u) * (M - _), c = s * ((1 - r / 4 - 3 * r * r / 64 - 5 * r * r * r / 256) * u - (3 * r / 8 + 3 * r * r / 32 + 45 * r * r * r / 1024) * Math.sin(2 * u) + (15 * r * r / 256 + 45 * r * r * r / 1024) * Math.sin(4 * u) - 35 * r * r * r / 3072 * Math.sin(6 * u)); var p = e * o * (l + (1 - f + m) * l * l * l / 6 + (5 - 18 * f + f * f + 72 * m - 58 * h) * l * l * l * l * l / 120) + 5e5, E = e * (c + o * Math.tan(u) * (l * l / 2 + (5 - f + 9 * m + 4 * m * m) * l * l * l * l / 24 + (61 - 58 * f + f * f + 600 * m - 330 * h) * l * l * l * l * l * l / 720)); return i < 0 && (E += 1e7), { northing: Math.round(E), easting: Math.round(p), zoneNumber: d, zoneLetter: re(i) }; }
+function Ui(t) { var i = t.northing, a = t.easting, s = t.zoneLetter, r = t.zoneNumber; if (r < 0 || r > 60)
+    return null; var e = .9996, n = 6378137, h = .00669438, o, f = (1 - Math.sqrt(1 - h)) / (1 + Math.sqrt(1 - h)), m, l, c, u, M, _, d, p, E, g = a - 5e5, S = i; s < "N" && (S -= 1e7), d = (r - 1) * 6 - 180 + 3, o = h / (1 - h), _ = S / e, p = _ / (n * (1 - h / 4 - 3 * h * h / 64 - 5 * h * h * h / 256)), E = p + (3 * f / 2 - 27 * f * f * f / 32) * Math.sin(2 * p) + (21 * f * f / 16 - 55 * f * f * f * f / 32) * Math.sin(4 * p) + 151 * f * f * f / 96 * Math.sin(6 * p), m = n / Math.sqrt(1 - h * Math.sin(E) * Math.sin(E)), l = Math.tan(E) * Math.tan(E), c = o * Math.cos(E) * Math.cos(E), u = n * (1 - h) / Math.pow(1 - h * Math.sin(E) * Math.sin(E), 1.5), M = g / (m * e); var G = E - m * Math.tan(E) / u * (M * M / 2 - (5 + 3 * l + 10 * c - 4 * c * c - 9 * o) * M * M * M * M / 24 + (61 + 90 * l + 298 * c + 45 * l * l - 252 * o - 3 * c * c) * M * M * M * M * M * M / 720); G = Va(G); var N = (M - (1 + 2 * l + c) * M * M * M / 6 + (5 - 2 * c + 28 * l - 3 * c * c + 8 * o + 24 * l * l) * M * M * M * M * M / 120) / Math.cos(E); N = d + Va(N); var I; if (t.accuracy) {
+    var w = Ui({ northing: t.northing + t.accuracy, easting: t.easting + t.accuracy, zoneLetter: t.zoneLetter, zoneNumber: t.zoneNumber });
+    I = { top: w.lat, right: w.lon, bottom: G, left: N };
 }
-function checkProj(item) {
-  if (item instanceof Proj_default) {
-    return item;
-  }
-  if (typeof item === "object" && "oProj" in item) {
-    return item.oProj;
-  }
-  return Proj_default(
-    /** @type {string | PROJJSONDefinition} */
-    item
-  );
-}
-function proj4(fromProjOrToProj, toProjOrCoord, coord) {
-  var fromProj;
-  var toProj;
-  var single = false;
-  var obj;
-  if (typeof toProjOrCoord === "undefined") {
-    toProj = checkProj(fromProjOrToProj);
-    fromProj = wgs84;
-    single = true;
-  } else if (typeof /** @type {?} */
-  toProjOrCoord.x !== "undefined" || Array.isArray(toProjOrCoord)) {
-    coord = /** @type {T} */
-    /** @type {?} */
-    toProjOrCoord;
-    toProj = checkProj(fromProjOrToProj);
-    fromProj = wgs84;
-    single = true;
-  }
-  if (!fromProj) {
-    fromProj = checkProj(fromProjOrToProj);
-  }
-  if (!toProj) {
-    toProj = checkProj(
-      /** @type {string | PROJJSONDefinition | proj } */
-      toProjOrCoord
-    );
-  }
-  if (coord) {
-    return transformer(fromProj, toProj, coord);
-  } else {
-    obj = {
-      /**
-       * @template {TemplateCoordinates} T
-       * @param {T} coords
-       * @param {boolean=} enforceAxis
-       * @returns {T}
-       */
-      forward: function(coords, enforceAxis) {
-        return transformer(fromProj, toProj, coords, enforceAxis);
-      },
-      /**
-       * @template {TemplateCoordinates} T
-       * @param {T} coords
-       * @param {boolean=} enforceAxis
-       * @returns {T}
-       */
-      inverse: function(coords, enforceAxis) {
-        return transformer(toProj, fromProj, coords, enforceAxis);
-      }
-    };
-    if (single) {
-      obj.oProj = toProj;
+else
+    I = { lat: G, lon: N }; return I; }
+function re(t) { var i = "Z"; return 84 >= t && t >= 72 ? i = "X" : 72 > t && t >= 64 ? i = "W" : 64 > t && t >= 56 ? i = "V" : 56 > t && t >= 48 ? i = "U" : 48 > t && t >= 40 ? i = "T" : 40 > t && t >= 32 ? i = "S" : 32 > t && t >= 24 ? i = "R" : 24 > t && t >= 16 ? i = "Q" : 16 > t && t >= 8 ? i = "P" : 8 > t && t >= 0 ? i = "N" : 0 > t && t >= -8 ? i = "M" : -8 > t && t >= -16 ? i = "L" : -16 > t && t >= -24 ? i = "K" : -24 > t && t >= -32 ? i = "J" : -32 > t && t >= -40 ? i = "H" : -40 > t && t >= -48 ? i = "G" : -48 > t && t >= -56 ? i = "F" : -56 > t && t >= -64 ? i = "E" : -64 > t && t >= -72 ? i = "D" : -72 > t && t >= -80 && (i = "C"), i; }
+function ee(t, i) { var a = "00000" + t.easting, s = "00000" + t.northing; return t.zoneNumber + t.zoneLetter + he(t.easting, t.northing, t.zoneNumber) + a.substr(a.length - 5, i) + s.substr(s.length - 5, i); }
+function he(t, i, a) { var s = Za(a), r = Math.floor(t / 1e5), e = Math.floor(i / 1e5) % 20; return ne(r, e, s); }
+function Za(t) { var i = t % Qa; return i === 0 && (i = Qa), i; }
+function ne(t, i, a) { var s = a - 1, r = Ja.charCodeAt(s), e = Ka.charCodeAt(s), n = r + t - 1, h = e + i, o = !1; n > jt && (n = n - jt + bt - 1, o = !0), (n === Q || r < Q && n > Q || (n > Q || r < Q) && o) && n++, (n === X || r < X && n > X || (n > X || r < X) && o) && (n++, n === Q && n++), n > jt && (n = n - jt + bt - 1), h > Dt ? (h = h - Dt + bt - 1, o = !0) : o = !1, (h === Q || e < Q && h > Q || (h > Q || e < Q) && o) && h++, (h === X || e < X && h > X || (h > X || e < X) && o) && (h++, h === Q && h++), h > Dt && (h = h - Dt + bt - 1); var f = String.fromCharCode(n) + String.fromCharCode(h); return f; }
+function Ya(t) {
+    if (t && t.length === 0)
+        throw "MGRSPoint coverting from nothing";
+    for (var i = t.length, a = null, s = "", r, e = 0; !/[A-Z]/.test(r = t.charAt(e));) {
+        if (e >= 2)
+            throw "MGRSPoint bad conversion from: " + t;
+        s += r, e++;
     }
-    return obj;
-  }
+    var n = parseInt(s, 10);
+    if (e === 0 || e + 3 > i)
+        throw "MGRSPoint bad conversion from: " + t;
+    var h = t.charAt(e++);
+    if (h <= "A" || h === "B" || h === "Y" || h >= "Z" || h === "I" || h === "O")
+        throw "MGRSPoint zone letter " + h + " not handled: " + t;
+    a = t.substring(e, e += 2);
+    for (var o = Za(n), f = oe(a.charAt(0), o), m = fe(a.charAt(1), o); m < le(h);)
+        m += 2e6;
+    var l = i - e;
+    if (l % 2 !== 0)
+        throw `MGRSPoint has to have an even number 
+of digits after the zone letter and two 100km letters - front 
+half for easting meters, second half for 
+northing meters` + t;
+    var c = l / 2, u = 0, M = 0, _, d, p, E, g;
+    return c > 0 && (_ = 1e5 / Math.pow(10, c), d = t.substring(e, e + c), u = parseFloat(d) * _, p = t.substring(e + c), M = parseFloat(p) * _), E = u + f, g = M + m, { easting: E, northing: g, zoneLetter: h, zoneNumber: n, accuracy: _ };
 }
-var core_default = proj4;
-
-// node_modules/mgrs/mgrs.js
-var NUM_100K_SETS = 6;
-var SET_ORIGIN_COLUMN_LETTERS = "AJSAJS";
-var SET_ORIGIN_ROW_LETTERS = "AFAFAF";
-var A = 65;
-var I = 73;
-var O = 79;
-var V = 86;
-var Z = 90;
-var mgrs_default = {
-  forward: forward2,
-  inverse: inverse2,
-  toPoint
-};
-function forward2(ll, accuracy) {
-  accuracy = accuracy || 5;
-  return encode(LLtoUTM({
-    lat: ll[1],
-    lon: ll[0]
-  }), accuracy);
-}
-function inverse2(mgrs) {
-  var bbox = UTMtoLL(decode(mgrs.toUpperCase()));
-  if (bbox.lat && bbox.lon) {
-    return [bbox.lon, bbox.lat, bbox.lon, bbox.lat];
-  }
-  return [bbox.left, bbox.bottom, bbox.right, bbox.top];
-}
-function toPoint(mgrs) {
-  var bbox = UTMtoLL(decode(mgrs.toUpperCase()));
-  if (bbox.lat && bbox.lon) {
-    return [bbox.lon, bbox.lat];
-  }
-  return [(bbox.left + bbox.right) / 2, (bbox.top + bbox.bottom) / 2];
-}
-function degToRad(deg) {
-  return deg * (Math.PI / 180);
-}
-function radToDeg(rad) {
-  return 180 * (rad / Math.PI);
-}
-function LLtoUTM(ll) {
-  var Lat = ll.lat;
-  var Long = ll.lon;
-  var a = 6378137;
-  var eccSquared = 669438e-8;
-  var k0 = 0.9996;
-  var LongOrigin;
-  var eccPrimeSquared;
-  var N, T, C, A5, M2;
-  var LatRad = degToRad(Lat);
-  var LongRad = degToRad(Long);
-  var LongOriginRad;
-  var ZoneNumber;
-  ZoneNumber = Math.floor((Long + 180) / 6) + 1;
-  if (Long === 180) {
-    ZoneNumber = 60;
-  }
-  if (Lat >= 56 && Lat < 64 && Long >= 3 && Long < 12) {
-    ZoneNumber = 32;
-  }
-  if (Lat >= 72 && Lat < 84) {
-    if (Long >= 0 && Long < 9) {
-      ZoneNumber = 31;
-    } else if (Long >= 9 && Long < 21) {
-      ZoneNumber = 33;
-    } else if (Long >= 21 && Long < 33) {
-      ZoneNumber = 35;
-    } else if (Long >= 33 && Long < 42) {
-      ZoneNumber = 37;
+function oe(t, i) { for (var a = Ja.charCodeAt(i - 1), s = 1e5, r = !1; a !== t.charCodeAt(0);) {
+    if (a++, a === Q && a++, a === X && a++, a > jt) {
+        if (r)
+            throw "Bad character: " + t;
+        a = bt, r = !0;
     }
-  }
-  LongOrigin = (ZoneNumber - 1) * 6 - 180 + 3;
-  LongOriginRad = degToRad(LongOrigin);
-  eccPrimeSquared = eccSquared / (1 - eccSquared);
-  N = a / Math.sqrt(1 - eccSquared * Math.sin(LatRad) * Math.sin(LatRad));
-  T = Math.tan(LatRad) * Math.tan(LatRad);
-  C = eccPrimeSquared * Math.cos(LatRad) * Math.cos(LatRad);
-  A5 = Math.cos(LatRad) * (LongRad - LongOriginRad);
-  M2 = a * ((1 - eccSquared / 4 - 3 * eccSquared * eccSquared / 64 - 5 * eccSquared * eccSquared * eccSquared / 256) * LatRad - (3 * eccSquared / 8 + 3 * eccSquared * eccSquared / 32 + 45 * eccSquared * eccSquared * eccSquared / 1024) * Math.sin(2 * LatRad) + (15 * eccSquared * eccSquared / 256 + 45 * eccSquared * eccSquared * eccSquared / 1024) * Math.sin(4 * LatRad) - 35 * eccSquared * eccSquared * eccSquared / 3072 * Math.sin(6 * LatRad));
-  var UTMEasting = k0 * N * (A5 + (1 - T + C) * A5 * A5 * A5 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * eccPrimeSquared) * A5 * A5 * A5 * A5 * A5 / 120) + 5e5;
-  var UTMNorthing = k0 * (M2 + N * Math.tan(LatRad) * (A5 * A5 / 2 + (5 - T + 9 * C + 4 * C * C) * A5 * A5 * A5 * A5 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * eccPrimeSquared) * A5 * A5 * A5 * A5 * A5 * A5 / 720));
-  if (Lat < 0) {
-    UTMNorthing += 1e7;
-  }
-  return {
-    northing: Math.round(UTMNorthing),
-    easting: Math.round(UTMEasting),
-    zoneNumber: ZoneNumber,
-    zoneLetter: getLetterDesignator(Lat)
-  };
-}
-function UTMtoLL(utm) {
-  var UTMNorthing = utm.northing;
-  var UTMEasting = utm.easting;
-  var zoneLetter = utm.zoneLetter;
-  var zoneNumber = utm.zoneNumber;
-  if (zoneNumber < 0 || zoneNumber > 60) {
-    return null;
-  }
-  var k0 = 0.9996;
-  var a = 6378137;
-  var eccSquared = 669438e-8;
-  var eccPrimeSquared;
-  var e1 = (1 - Math.sqrt(1 - eccSquared)) / (1 + Math.sqrt(1 - eccSquared));
-  var N1, T1, C12, R1, D, M2;
-  var LongOrigin;
-  var mu, phi1Rad;
-  var x = UTMEasting - 5e5;
-  var y = UTMNorthing;
-  if (zoneLetter < "N") {
-    y -= 1e7;
-  }
-  LongOrigin = (zoneNumber - 1) * 6 - 180 + 3;
-  eccPrimeSquared = eccSquared / (1 - eccSquared);
-  M2 = y / k0;
-  mu = M2 / (a * (1 - eccSquared / 4 - 3 * eccSquared * eccSquared / 64 - 5 * eccSquared * eccSquared * eccSquared / 256));
-  phi1Rad = mu + (3 * e1 / 2 - 27 * e1 * e1 * e1 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 * e1 * e1 * e1 / 32) * Math.sin(4 * mu) + 151 * e1 * e1 * e1 / 96 * Math.sin(6 * mu);
-  N1 = a / Math.sqrt(1 - eccSquared * Math.sin(phi1Rad) * Math.sin(phi1Rad));
-  T1 = Math.tan(phi1Rad) * Math.tan(phi1Rad);
-  C12 = eccPrimeSquared * Math.cos(phi1Rad) * Math.cos(phi1Rad);
-  R1 = a * (1 - eccSquared) / Math.pow(1 - eccSquared * Math.sin(phi1Rad) * Math.sin(phi1Rad), 1.5);
-  D = x / (N1 * k0);
-  var lat = phi1Rad - N1 * Math.tan(phi1Rad) / R1 * (D * D / 2 - (5 + 3 * T1 + 10 * C12 - 4 * C12 * C12 - 9 * eccPrimeSquared) * D * D * D * D / 24 + (61 + 90 * T1 + 298 * C12 + 45 * T1 * T1 - 252 * eccPrimeSquared - 3 * C12 * C12) * D * D * D * D * D * D / 720);
-  lat = radToDeg(lat);
-  var lon = (D - (1 + 2 * T1 + C12) * D * D * D / 6 + (5 - 2 * C12 + 28 * T1 - 3 * C12 * C12 + 8 * eccPrimeSquared + 24 * T1 * T1) * D * D * D * D * D / 120) / Math.cos(phi1Rad);
-  lon = LongOrigin + radToDeg(lon);
-  var result;
-  if (utm.accuracy) {
-    var topRight = UTMtoLL({
-      northing: utm.northing + utm.accuracy,
-      easting: utm.easting + utm.accuracy,
-      zoneLetter: utm.zoneLetter,
-      zoneNumber: utm.zoneNumber
-    });
-    result = {
-      top: topRight.lat,
-      right: topRight.lon,
-      bottom: lat,
-      left: lon
-    };
-  } else {
-    result = {
-      lat,
-      lon
-    };
-  }
-  return result;
-}
-function getLetterDesignator(lat) {
-  var LetterDesignator = "Z";
-  if (84 >= lat && lat >= 72) {
-    LetterDesignator = "X";
-  } else if (72 > lat && lat >= 64) {
-    LetterDesignator = "W";
-  } else if (64 > lat && lat >= 56) {
-    LetterDesignator = "V";
-  } else if (56 > lat && lat >= 48) {
-    LetterDesignator = "U";
-  } else if (48 > lat && lat >= 40) {
-    LetterDesignator = "T";
-  } else if (40 > lat && lat >= 32) {
-    LetterDesignator = "S";
-  } else if (32 > lat && lat >= 24) {
-    LetterDesignator = "R";
-  } else if (24 > lat && lat >= 16) {
-    LetterDesignator = "Q";
-  } else if (16 > lat && lat >= 8) {
-    LetterDesignator = "P";
-  } else if (8 > lat && lat >= 0) {
-    LetterDesignator = "N";
-  } else if (0 > lat && lat >= -8) {
-    LetterDesignator = "M";
-  } else if (-8 > lat && lat >= -16) {
-    LetterDesignator = "L";
-  } else if (-16 > lat && lat >= -24) {
-    LetterDesignator = "K";
-  } else if (-24 > lat && lat >= -32) {
-    LetterDesignator = "J";
-  } else if (-32 > lat && lat >= -40) {
-    LetterDesignator = "H";
-  } else if (-40 > lat && lat >= -48) {
-    LetterDesignator = "G";
-  } else if (-48 > lat && lat >= -56) {
-    LetterDesignator = "F";
-  } else if (-56 > lat && lat >= -64) {
-    LetterDesignator = "E";
-  } else if (-64 > lat && lat >= -72) {
-    LetterDesignator = "D";
-  } else if (-72 > lat && lat >= -80) {
-    LetterDesignator = "C";
-  }
-  return LetterDesignator;
-}
-function encode(utm, accuracy) {
-  var seasting = "00000" + utm.easting, snorthing = "00000" + utm.northing;
-  return utm.zoneNumber + utm.zoneLetter + get100kID(utm.easting, utm.northing, utm.zoneNumber) + seasting.substr(seasting.length - 5, accuracy) + snorthing.substr(snorthing.length - 5, accuracy);
-}
-function get100kID(easting, northing, zoneNumber) {
-  var setParm = get100kSetForZone(zoneNumber);
-  var setColumn = Math.floor(easting / 1e5);
-  var setRow = Math.floor(northing / 1e5) % 20;
-  return getLetter100kID(setColumn, setRow, setParm);
-}
-function get100kSetForZone(i) {
-  var setParm = i % NUM_100K_SETS;
-  if (setParm === 0) {
-    setParm = NUM_100K_SETS;
-  }
-  return setParm;
-}
-function getLetter100kID(column, row, parm) {
-  var index = parm - 1;
-  var colOrigin = SET_ORIGIN_COLUMN_LETTERS.charCodeAt(index);
-  var rowOrigin = SET_ORIGIN_ROW_LETTERS.charCodeAt(index);
-  var colInt = colOrigin + column - 1;
-  var rowInt = rowOrigin + row;
-  var rollover = false;
-  if (colInt > Z) {
-    colInt = colInt - Z + A - 1;
-    rollover = true;
-  }
-  if (colInt === I || colOrigin < I && colInt > I || (colInt > I || colOrigin < I) && rollover) {
-    colInt++;
-  }
-  if (colInt === O || colOrigin < O && colInt > O || (colInt > O || colOrigin < O) && rollover) {
-    colInt++;
-    if (colInt === I) {
-      colInt++;
+    s += 1e5;
+} return s; }
+function fe(t, i) { if (t > "V")
+    throw "MGRSPoint given invalid Northing " + t; for (var a = Ka.charCodeAt(i - 1), s = 0, r = !1; a !== t.charCodeAt(0);) {
+    if (a++, a === Q && a++, a === X && a++, a > Dt) {
+        if (r)
+            throw "Bad character: " + t;
+        a = bt, r = !0;
     }
-  }
-  if (colInt > Z) {
-    colInt = colInt - Z + A - 1;
-  }
-  if (rowInt > V) {
-    rowInt = rowInt - V + A - 1;
-    rollover = true;
-  } else {
-    rollover = false;
-  }
-  if (rowInt === I || rowOrigin < I && rowInt > I || (rowInt > I || rowOrigin < I) && rollover) {
-    rowInt++;
-  }
-  if (rowInt === O || rowOrigin < O && rowInt > O || (rowInt > O || rowOrigin < O) && rollover) {
-    rowInt++;
-    if (rowInt === I) {
-      rowInt++;
-    }
-  }
-  if (rowInt > V) {
-    rowInt = rowInt - V + A - 1;
-  }
-  var twoLetter = String.fromCharCode(colInt) + String.fromCharCode(rowInt);
-  return twoLetter;
-}
-function decode(mgrsString) {
-  if (mgrsString && mgrsString.length === 0) {
-    throw "MGRSPoint coverting from nothing";
-  }
-  var length = mgrsString.length;
-  var hunK = null;
-  var sb = "";
-  var testChar;
-  var i = 0;
-  while (!/[A-Z]/.test(testChar = mgrsString.charAt(i))) {
-    if (i >= 2) {
-      throw "MGRSPoint bad conversion from: " + mgrsString;
-    }
-    sb += testChar;
-    i++;
-  }
-  var zoneNumber = parseInt(sb, 10);
-  if (i === 0 || i + 3 > length) {
-    throw "MGRSPoint bad conversion from: " + mgrsString;
-  }
-  var zoneLetter = mgrsString.charAt(i++);
-  if (zoneLetter <= "A" || zoneLetter === "B" || zoneLetter === "Y" || zoneLetter >= "Z" || zoneLetter === "I" || zoneLetter === "O") {
-    throw "MGRSPoint zone letter " + zoneLetter + " not handled: " + mgrsString;
-  }
-  hunK = mgrsString.substring(i, i += 2);
-  var set = get100kSetForZone(zoneNumber);
-  var east100k = getEastingFromChar(hunK.charAt(0), set);
-  var north100k = getNorthingFromChar(hunK.charAt(1), set);
-  while (north100k < getMinNorthing(zoneLetter)) {
-    north100k += 2e6;
-  }
-  var remainder = length - i;
-  if (remainder % 2 !== 0) {
-    throw "MGRSPoint has to have an even number \nof digits after the zone letter and two 100km letters - front \nhalf for easting meters, second half for \nnorthing meters" + mgrsString;
-  }
-  var sep = remainder / 2;
-  var sepEasting = 0;
-  var sepNorthing = 0;
-  var accuracyBonus, sepEastingString, sepNorthingString, easting, northing;
-  if (sep > 0) {
-    accuracyBonus = 1e5 / Math.pow(10, sep);
-    sepEastingString = mgrsString.substring(i, i + sep);
-    sepEasting = parseFloat(sepEastingString) * accuracyBonus;
-    sepNorthingString = mgrsString.substring(i + sep);
-    sepNorthing = parseFloat(sepNorthingString) * accuracyBonus;
-  }
-  easting = sepEasting + east100k;
-  northing = sepNorthing + north100k;
-  return {
-    easting,
-    northing,
-    zoneLetter,
-    zoneNumber,
-    accuracy: accuracyBonus
-  };
-}
-function getEastingFromChar(e, set) {
-  var curCol = SET_ORIGIN_COLUMN_LETTERS.charCodeAt(set - 1);
-  var eastingValue = 1e5;
-  var rewindMarker = false;
-  while (curCol !== e.charCodeAt(0)) {
-    curCol++;
-    if (curCol === I) {
-      curCol++;
-    }
-    if (curCol === O) {
-      curCol++;
-    }
-    if (curCol > Z) {
-      if (rewindMarker) {
-        throw "Bad character: " + e;
-      }
-      curCol = A;
-      rewindMarker = true;
-    }
-    eastingValue += 1e5;
-  }
-  return eastingValue;
-}
-function getNorthingFromChar(n, set) {
-  if (n > "V") {
-    throw "MGRSPoint given invalid Northing " + n;
-  }
-  var curRow = SET_ORIGIN_ROW_LETTERS.charCodeAt(set - 1);
-  var northingValue = 0;
-  var rewindMarker = false;
-  while (curRow !== n.charCodeAt(0)) {
-    curRow++;
-    if (curRow === I) {
-      curRow++;
-    }
-    if (curRow === O) {
-      curRow++;
-    }
-    if (curRow > V) {
-      if (rewindMarker) {
-        throw "Bad character: " + n;
-      }
-      curRow = A;
-      rewindMarker = true;
-    }
-    northingValue += 1e5;
-  }
-  return northingValue;
-}
-function getMinNorthing(zoneLetter) {
-  var northing;
-  switch (zoneLetter) {
+    s += 1e5;
+} return s; }
+function le(t) { var i; switch (t) {
     case "C":
-      northing = 11e5;
-      break;
+        i = 11e5;
+        break;
     case "D":
-      northing = 2e6;
-      break;
+        i = 2e6;
+        break;
     case "E":
-      northing = 28e5;
-      break;
+        i = 28e5;
+        break;
     case "F":
-      northing = 37e5;
-      break;
+        i = 37e5;
+        break;
     case "G":
-      northing = 46e5;
-      break;
+        i = 46e5;
+        break;
     case "H":
-      northing = 55e5;
-      break;
+        i = 55e5;
+        break;
     case "J":
-      northing = 64e5;
-      break;
+        i = 64e5;
+        break;
     case "K":
-      northing = 73e5;
-      break;
+        i = 73e5;
+        break;
     case "L":
-      northing = 82e5;
-      break;
+        i = 82e5;
+        break;
     case "M":
-      northing = 91e5;
-      break;
+        i = 91e5;
+        break;
     case "N":
-      northing = 0;
-      break;
+        i = 0;
+        break;
     case "P":
-      northing = 8e5;
-      break;
+        i = 8e5;
+        break;
     case "Q":
-      northing = 17e5;
-      break;
+        i = 17e5;
+        break;
     case "R":
-      northing = 26e5;
-      break;
+        i = 26e5;
+        break;
     case "S":
-      northing = 35e5;
-      break;
+        i = 35e5;
+        break;
     case "T":
-      northing = 44e5;
-      break;
+        i = 44e5;
+        break;
     case "U":
-      northing = 53e5;
-      break;
+        i = 53e5;
+        break;
     case "V":
-      northing = 62e5;
-      break;
+        i = 62e5;
+        break;
     case "W":
-      northing = 7e6;
-      break;
+        i = 7e6;
+        break;
     case "X":
-      northing = 79e5;
-      break;
-    default:
-      northing = -1;
-  }
-  if (northing >= 0) {
-    return northing;
-  } else {
-    throw "Invalid zone letter: " + zoneLetter;
-  }
-}
-
-// node_modules/proj4/lib/Point.js
-function Point(x, y, z) {
-  if (!(this instanceof Point)) {
-    return new Point(x, y, z);
-  }
-  if (Array.isArray(x)) {
-    this.x = x[0];
-    this.y = x[1];
-    this.z = x[2] || 0;
-  } else if (typeof x === "object") {
-    this.x = x.x;
-    this.y = x.y;
-    this.z = x.z || 0;
-  } else if (typeof x === "string" && typeof y === "undefined") {
-    var coords = x.split(",");
-    this.x = parseFloat(coords[0]);
-    this.y = parseFloat(coords[1]);
-    this.z = parseFloat(coords[2]) || 0;
-  } else {
-    this.x = x;
-    this.y = y;
-    this.z = z || 0;
-  }
-  console.warn("proj4.Point will be removed in version 3, use proj4.toPoint");
-}
-Point.fromMGRS = function(mgrsStr) {
-  return new Point(toPoint(mgrsStr));
-};
-Point.prototype.toMGRS = function(accuracy) {
-  return forward2([this.x, this.y], accuracy);
-};
-var Point_default = Point;
-
-// node_modules/proj4/lib/common/pj_enfn.js
-var C00 = 1;
-var C02 = 0.25;
-var C04 = 0.046875;
-var C06 = 0.01953125;
-var C08 = 0.01068115234375;
-var C22 = 0.75;
-var C44 = 0.46875;
-var C46 = 0.013020833333333334;
-var C48 = 0.007120768229166667;
-var C66 = 0.3645833333333333;
-var C68 = 0.005696614583333333;
-var C88 = 0.3076171875;
-function pj_enfn_default(es) {
-  var en = [];
-  en[0] = C00 - es * (C02 + es * (C04 + es * (C06 + es * C08)));
-  en[1] = es * (C22 - es * (C04 + es * (C06 + es * C08)));
-  var t = es * es;
-  en[2] = t * (C44 - es * (C46 + es * C48));
-  t *= es;
-  en[3] = t * (C66 - es * C68);
-  en[4] = t * es * C88;
-  return en;
-}
-
-// node_modules/proj4/lib/common/pj_mlfn.js
-function pj_mlfn_default(phi, sphi, cphi, en) {
-  cphi *= sphi;
-  sphi *= sphi;
-  return en[0] * phi - cphi * (en[1] + sphi * (en[2] + sphi * (en[3] + sphi * en[4])));
-}
-
-// node_modules/proj4/lib/common/pj_inv_mlfn.js
-var MAX_ITER = 20;
-function pj_inv_mlfn_default(arg, es, en) {
-  var k = 1 / (1 - es);
-  var phi = arg;
-  for (var i = MAX_ITER; i; --i) {
-    var s = Math.sin(phi);
-    var t = 1 - es * s * s;
-    t = (pj_mlfn_default(phi, s, Math.cos(phi), en) - arg) * (t * Math.sqrt(t)) * k;
-    phi -= t;
-    if (Math.abs(t) < EPSLN) {
-      return phi;
-    }
-  }
-  return phi;
-}
-
-// node_modules/proj4/lib/projections/tmerc.js
-function init3() {
-  this.x0 = this.x0 !== void 0 ? this.x0 : 0;
-  this.y0 = this.y0 !== void 0 ? this.y0 : 0;
-  this.long0 = this.long0 !== void 0 ? this.long0 : 0;
-  this.lat0 = this.lat0 !== void 0 ? this.lat0 : 0;
-  if (this.es) {
-    this.en = pj_enfn_default(this.es);
-    this.ml0 = pj_mlfn_default(this.lat0, Math.sin(this.lat0), Math.cos(this.lat0), this.en);
-  }
-}
-function forward3(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var delta_lon = adjust_lon_default(lon - this.long0, this.over);
-  var con;
-  var x, y;
-  var sin_phi = Math.sin(lat);
-  var cos_phi = Math.cos(lat);
-  if (!this.es) {
-    var b = cos_phi * Math.sin(delta_lon);
-    if (Math.abs(Math.abs(b) - 1) < EPSLN) {
-      return 93;
-    } else {
-      x = 0.5 * this.a * this.k0 * Math.log((1 + b) / (1 - b)) + this.x0;
-      y = cos_phi * Math.cos(delta_lon) / Math.sqrt(1 - Math.pow(b, 2));
-      b = Math.abs(y);
-      if (b >= 1) {
-        if (b - 1 > EPSLN) {
-          return 93;
-        } else {
-          y = 0;
-        }
-      } else {
-        y = Math.acos(y);
-      }
-      if (lat < 0) {
-        y = -y;
-      }
-      y = this.a * this.k0 * (y - this.lat0) + this.y0;
-    }
-  } else {
-    var al = cos_phi * delta_lon;
-    var als = Math.pow(al, 2);
-    var c = this.ep2 * Math.pow(cos_phi, 2);
-    var cs = Math.pow(c, 2);
-    var tq = Math.abs(cos_phi) > EPSLN ? Math.tan(lat) : 0;
-    var t = Math.pow(tq, 2);
-    var ts = Math.pow(t, 2);
-    con = 1 - this.es * Math.pow(sin_phi, 2);
-    al = al / Math.sqrt(con);
-    var ml = pj_mlfn_default(lat, sin_phi, cos_phi, this.en);
-    x = this.a * (this.k0 * al * (1 + als / 6 * (1 - t + c + als / 20 * (5 - 18 * t + ts + 14 * c - 58 * t * c + als / 42 * (61 + 179 * ts - ts * t - 479 * t))))) + this.x0;
-    y = this.a * (this.k0 * (ml - this.ml0 + sin_phi * delta_lon * al / 2 * (1 + als / 12 * (5 - t + 9 * c + 4 * cs + als / 30 * (61 + ts - 58 * t + 270 * c - 330 * t * c + als / 56 * (1385 + 543 * ts - ts * t - 3111 * t)))))) + this.y0;
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse3(p) {
-  var con, phi;
-  var lat, lon;
-  var x = (p.x - this.x0) * (1 / this.a);
-  var y = (p.y - this.y0) * (1 / this.a);
-  if (!this.es) {
-    var f = Math.exp(x / this.k0);
-    var g = 0.5 * (f - 1 / f);
-    var temp = this.lat0 + y / this.k0;
-    var h = Math.cos(temp);
-    con = Math.sqrt((1 - Math.pow(h, 2)) / (1 + Math.pow(g, 2)));
-    lat = Math.asin(con);
-    if (y < 0) {
-      lat = -lat;
-    }
-    if (g === 0 && h === 0) {
-      lon = 0;
-    } else {
-      lon = adjust_lon_default(Math.atan2(g, h) + this.long0, this.over);
-    }
-  } else {
-    con = this.ml0 + y / this.k0;
-    phi = pj_inv_mlfn_default(con, this.es, this.en);
-    if (Math.abs(phi) < HALF_PI) {
-      var sin_phi = Math.sin(phi);
-      var cos_phi = Math.cos(phi);
-      var tan_phi = Math.abs(cos_phi) > EPSLN ? Math.tan(phi) : 0;
-      var c = this.ep2 * Math.pow(cos_phi, 2);
-      var cs = Math.pow(c, 2);
-      var t = Math.pow(tan_phi, 2);
-      var ts = Math.pow(t, 2);
-      con = 1 - this.es * Math.pow(sin_phi, 2);
-      var d = x * Math.sqrt(con) / this.k0;
-      var ds = Math.pow(d, 2);
-      con = con * tan_phi;
-      lat = phi - con * ds / (1 - this.es) * 0.5 * (1 - ds / 12 * (5 + 3 * t - 9 * c * t + c - 4 * cs - ds / 30 * (61 + 90 * t - 252 * c * t + 45 * ts + 46 * c - ds / 56 * (1385 + 3633 * t + 4095 * ts + 1574 * ts * t))));
-      lon = adjust_lon_default(this.long0 + d * (1 - ds / 6 * (1 + 2 * t + c - ds / 20 * (5 + 28 * t + 24 * ts + 8 * c * t + 6 * c - ds / 42 * (61 + 662 * t + 1320 * ts + 720 * ts * t)))) / cos_phi, this.over);
-    } else {
-      lat = HALF_PI * sign_default(y);
-      lon = 0;
-    }
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names4 = ["Fast_Transverse_Mercator", "Fast Transverse Mercator"];
-var tmerc_default = {
-  init: init3,
-  forward: forward3,
-  inverse: inverse3,
-  names: names4
-};
-
-// node_modules/proj4/lib/common/sinh.js
-function sinh_default(x) {
-  var r = Math.exp(x);
-  r = (r - 1 / r) / 2;
-  return r;
-}
-
-// node_modules/proj4/lib/common/hypot.js
-function hypot_default(x, y) {
-  x = Math.abs(x);
-  y = Math.abs(y);
-  var a = Math.max(x, y);
-  var b = Math.min(x, y) / (a ? a : 1);
-  return a * Math.sqrt(1 + Math.pow(b, 2));
-}
-
-// node_modules/proj4/lib/common/log1py.js
-function log1py_default(x) {
-  var y = 1 + x;
-  var z = y - 1;
-  return z === 0 ? x : x * Math.log(y) / z;
-}
-
-// node_modules/proj4/lib/common/asinhy.js
-function asinhy_default(x) {
-  var y = Math.abs(x);
-  y = log1py_default(y * (1 + y / (hypot_default(1, y) + 1)));
-  return x < 0 ? -y : y;
-}
-
-// node_modules/proj4/lib/common/gatg.js
-function gatg_default(pp, B) {
-  var cos_2B = 2 * Math.cos(2 * B);
-  var i = pp.length - 1;
-  var h1 = pp[i];
-  var h2 = 0;
-  var h;
-  while (--i >= 0) {
-    h = -h2 + cos_2B * h1 + pp[i];
-    h2 = h1;
-    h1 = h;
-  }
-  return B + h * Math.sin(2 * B);
-}
-
-// node_modules/proj4/lib/common/clens.js
-function clens_default(pp, arg_r) {
-  var r = 2 * Math.cos(arg_r);
-  var i = pp.length - 1;
-  var hr1 = pp[i];
-  var hr2 = 0;
-  var hr;
-  while (--i >= 0) {
-    hr = -hr2 + r * hr1 + pp[i];
-    hr2 = hr1;
-    hr1 = hr;
-  }
-  return Math.sin(arg_r) * hr;
-}
-
-// node_modules/proj4/lib/common/cosh.js
-function cosh_default(x) {
-  var r = Math.exp(x);
-  r = (r + 1 / r) / 2;
-  return r;
-}
-
-// node_modules/proj4/lib/common/clens_cmplx.js
-function clens_cmplx_default(pp, arg_r, arg_i) {
-  var sin_arg_r = Math.sin(arg_r);
-  var cos_arg_r = Math.cos(arg_r);
-  var sinh_arg_i = sinh_default(arg_i);
-  var cosh_arg_i = cosh_default(arg_i);
-  var r = 2 * cos_arg_r * cosh_arg_i;
-  var i = -2 * sin_arg_r * sinh_arg_i;
-  var j = pp.length - 1;
-  var hr = pp[j];
-  var hi1 = 0;
-  var hr1 = 0;
-  var hi = 0;
-  var hr2;
-  var hi2;
-  while (--j >= 0) {
-    hr2 = hr1;
-    hi2 = hi1;
-    hr1 = hr;
-    hi1 = hi;
-    hr = -hr2 + r * hr1 - i * hi1 + pp[j];
-    hi = -hi2 + i * hr1 + r * hi1;
-  }
-  r = sin_arg_r * cosh_arg_i;
-  i = cos_arg_r * sinh_arg_i;
-  return [r * hr - i * hi, r * hi + i * hr];
-}
-
-// node_modules/proj4/lib/projections/etmerc.js
-function init4() {
-  if (!this.approx && (isNaN(this.es) || this.es <= 0)) {
-    throw new Error('Incorrect elliptical usage. Try using the +approx option in the proj string, or PROJECTION["Fast_Transverse_Mercator"] in the WKT.');
-  }
-  if (this.approx) {
-    tmerc_default.init.apply(this);
-    this.forward = tmerc_default.forward;
-    this.inverse = tmerc_default.inverse;
-  }
-  this.x0 = this.x0 !== void 0 ? this.x0 : 0;
-  this.y0 = this.y0 !== void 0 ? this.y0 : 0;
-  this.long0 = this.long0 !== void 0 ? this.long0 : 0;
-  this.lat0 = this.lat0 !== void 0 ? this.lat0 : 0;
-  this.k0 = this.k0 !== void 0 ? this.k0 : 1;
-  this.cgb = [];
-  this.cbg = [];
-  this.utg = [];
-  this.gtu = [];
-  var f = this.es / (1 + Math.sqrt(1 - this.es));
-  var n = f / (2 - f);
-  var np = n;
-  this.cgb[0] = n * (2 + n * (-2 / 3 + n * (-2 + n * (116 / 45 + n * (26 / 45 + n * (-2854 / 675))))));
-  this.cbg[0] = n * (-2 + n * (2 / 3 + n * (4 / 3 + n * (-82 / 45 + n * (32 / 45 + n * (4642 / 4725))))));
-  np = np * n;
-  this.cgb[1] = np * (7 / 3 + n * (-8 / 5 + n * (-227 / 45 + n * (2704 / 315 + n * (2323 / 945)))));
-  this.cbg[1] = np * (5 / 3 + n * (-16 / 15 + n * (-13 / 9 + n * (904 / 315 + n * (-1522 / 945)))));
-  np = np * n;
-  this.cgb[2] = np * (56 / 15 + n * (-136 / 35 + n * (-1262 / 105 + n * (73814 / 2835))));
-  this.cbg[2] = np * (-26 / 15 + n * (34 / 21 + n * (8 / 5 + n * (-12686 / 2835))));
-  np = np * n;
-  this.cgb[3] = np * (4279 / 630 + n * (-332 / 35 + n * (-399572 / 14175)));
-  this.cbg[3] = np * (1237 / 630 + n * (-12 / 5 + n * (-24832 / 14175)));
-  np = np * n;
-  this.cgb[4] = np * (4174 / 315 + n * (-144838 / 6237));
-  this.cbg[4] = np * (-734 / 315 + n * (109598 / 31185));
-  np = np * n;
-  this.cgb[5] = np * (601676 / 22275);
-  this.cbg[5] = np * (444337 / 155925);
-  np = Math.pow(n, 2);
-  this.Qn = this.k0 / (1 + n) * (1 + np * (1 / 4 + np * (1 / 64 + np / 256)));
-  this.utg[0] = n * (-0.5 + n * (2 / 3 + n * (-37 / 96 + n * (1 / 360 + n * (81 / 512 + n * (-96199 / 604800))))));
-  this.gtu[0] = n * (0.5 + n * (-2 / 3 + n * (5 / 16 + n * (41 / 180 + n * (-127 / 288 + n * (7891 / 37800))))));
-  this.utg[1] = np * (-1 / 48 + n * (-1 / 15 + n * (437 / 1440 + n * (-46 / 105 + n * (1118711 / 3870720)))));
-  this.gtu[1] = np * (13 / 48 + n * (-3 / 5 + n * (557 / 1440 + n * (281 / 630 + n * (-1983433 / 1935360)))));
-  np = np * n;
-  this.utg[2] = np * (-17 / 480 + n * (37 / 840 + n * (209 / 4480 + n * (-5569 / 90720))));
-  this.gtu[2] = np * (61 / 240 + n * (-103 / 140 + n * (15061 / 26880 + n * (167603 / 181440))));
-  np = np * n;
-  this.utg[3] = np * (-4397 / 161280 + n * (11 / 504 + n * (830251 / 7257600)));
-  this.gtu[3] = np * (49561 / 161280 + n * (-179 / 168 + n * (6601661 / 7257600)));
-  np = np * n;
-  this.utg[4] = np * (-4583 / 161280 + n * (108847 / 3991680));
-  this.gtu[4] = np * (34729 / 80640 + n * (-3418889 / 1995840));
-  np = np * n;
-  this.utg[5] = np * (-20648693 / 638668800);
-  this.gtu[5] = np * (212378941 / 319334400);
-  var Z2 = gatg_default(this.cbg, this.lat0);
-  this.Zb = -this.Qn * (Z2 + clens_default(this.gtu, 2 * Z2));
-}
-function forward4(p) {
-  var Ce = adjust_lon_default(p.x - this.long0, this.over);
-  var Cn = p.y;
-  Cn = gatg_default(this.cbg, Cn);
-  var sin_Cn = Math.sin(Cn);
-  var cos_Cn = Math.cos(Cn);
-  var sin_Ce = Math.sin(Ce);
-  var cos_Ce = Math.cos(Ce);
-  Cn = Math.atan2(sin_Cn, cos_Ce * cos_Cn);
-  Ce = Math.atan2(sin_Ce * cos_Cn, hypot_default(sin_Cn, cos_Cn * cos_Ce));
-  Ce = asinhy_default(Math.tan(Ce));
-  var tmp = clens_cmplx_default(this.gtu, 2 * Cn, 2 * Ce);
-  Cn = Cn + tmp[0];
-  Ce = Ce + tmp[1];
-  var x;
-  var y;
-  if (Math.abs(Ce) <= 2.623395162778) {
-    x = this.a * (this.Qn * Ce) + this.x0;
-    y = this.a * (this.Qn * Cn + this.Zb) + this.y0;
-  } else {
-    x = Infinity;
-    y = Infinity;
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse4(p) {
-  var Ce = (p.x - this.x0) * (1 / this.a);
-  var Cn = (p.y - this.y0) * (1 / this.a);
-  Cn = (Cn - this.Zb) / this.Qn;
-  Ce = Ce / this.Qn;
-  var lon;
-  var lat;
-  if (Math.abs(Ce) <= 2.623395162778) {
-    var tmp = clens_cmplx_default(this.utg, 2 * Cn, 2 * Ce);
-    Cn = Cn + tmp[0];
-    Ce = Ce + tmp[1];
-    Ce = Math.atan(sinh_default(Ce));
-    var sin_Cn = Math.sin(Cn);
-    var cos_Cn = Math.cos(Cn);
-    var sin_Ce = Math.sin(Ce);
-    var cos_Ce = Math.cos(Ce);
-    Cn = Math.atan2(sin_Cn * cos_Ce, hypot_default(sin_Ce, cos_Ce * cos_Cn));
-    Ce = Math.atan2(sin_Ce, cos_Ce * cos_Cn);
-    lon = adjust_lon_default(Ce + this.long0, this.over);
-    lat = gatg_default(this.cgb, Cn);
-  } else {
-    lon = Infinity;
-    lat = Infinity;
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names5 = ["Extended_Transverse_Mercator", "Extended Transverse Mercator", "etmerc", "Transverse_Mercator", "Transverse Mercator", "Gauss Kruger", "Gauss_Kruger", "tmerc"];
-var etmerc_default = {
-  init: init4,
-  forward: forward4,
-  inverse: inverse4,
-  names: names5
-};
-
-// node_modules/proj4/lib/common/adjust_zone.js
-function adjust_zone_default(zone, lon) {
-  if (zone === void 0) {
-    zone = Math.floor((adjust_lon_default(lon) + Math.PI) * 30 / Math.PI) + 1;
-    if (zone < 0) {
-      return 0;
-    } else if (zone > 60) {
-      return 60;
-    }
-  }
-  return zone;
-}
-
-// node_modules/proj4/lib/projections/utm.js
-var dependsOn = "etmerc";
-function init5() {
-  var zone = adjust_zone_default(this.zone, this.long0);
-  if (zone === void 0) {
-    throw new Error("unknown utm zone");
-  }
-  this.lat0 = 0;
-  this.long0 = (6 * Math.abs(zone) - 183) * D2R;
-  this.x0 = 5e5;
-  this.y0 = this.utmSouth ? 1e7 : 0;
-  this.k0 = 0.9996;
-  etmerc_default.init.apply(this);
-  this.forward = etmerc_default.forward;
-  this.inverse = etmerc_default.inverse;
-}
-var names6 = ["Universal Transverse Mercator System", "utm"];
-var utm_default = {
-  init: init5,
-  names: names6,
-  dependsOn
-};
-
-// node_modules/proj4/lib/common/srat.js
-function srat_default(esinp, exp) {
-  return Math.pow((1 - esinp) / (1 + esinp), exp);
-}
-
-// node_modules/proj4/lib/projections/gauss.js
-var MAX_ITER2 = 20;
-function init6() {
-  var sphi = Math.sin(this.lat0);
-  var cphi = Math.cos(this.lat0);
-  cphi *= cphi;
-  this.rc = Math.sqrt(1 - this.es) / (1 - this.es * sphi * sphi);
-  this.C = Math.sqrt(1 + this.es * cphi * cphi / (1 - this.es));
-  this.phic0 = Math.asin(sphi / this.C);
-  this.ratexp = 0.5 * this.C * this.e;
-  this.K = Math.tan(0.5 * this.phic0 + FORTPI) / (Math.pow(Math.tan(0.5 * this.lat0 + FORTPI), this.C) * srat_default(this.e * sphi, this.ratexp));
-}
-function forward5(p) {
-  var lon = p.x;
-  var lat = p.y;
-  p.y = 2 * Math.atan(this.K * Math.pow(Math.tan(0.5 * lat + FORTPI), this.C) * srat_default(this.e * Math.sin(lat), this.ratexp)) - HALF_PI;
-  p.x = this.C * lon;
-  return p;
-}
-function inverse5(p) {
-  var DEL_TOL = 1e-14;
-  var lon = p.x / this.C;
-  var lat = p.y;
-  var num = Math.pow(Math.tan(0.5 * lat + FORTPI) / this.K, 1 / this.C);
-  for (var i = MAX_ITER2; i > 0; --i) {
-    lat = 2 * Math.atan(num * srat_default(this.e * Math.sin(p.y), -0.5 * this.e)) - HALF_PI;
-    if (Math.abs(lat - p.y) < DEL_TOL) {
-      break;
-    }
-    p.y = lat;
-  }
-  if (!i) {
-    return null;
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names7 = ["gauss"];
-var gauss_default = {
-  init: init6,
-  forward: forward5,
-  inverse: inverse5,
-  names: names7
-};
-
-// node_modules/proj4/lib/projections/sterea.js
-function init7() {
-  gauss_default.init.apply(this);
-  if (!this.rc) {
-    return;
-  }
-  this.sinc0 = Math.sin(this.phic0);
-  this.cosc0 = Math.cos(this.phic0);
-  this.R2 = 2 * this.rc;
-  if (!this.title) {
-    this.title = "Oblique Stereographic Alternative";
-  }
-}
-function forward6(p) {
-  var sinc, cosc, cosl, k;
-  p.x = adjust_lon_default(p.x - this.long0, this.over);
-  gauss_default.forward.apply(this, [p]);
-  sinc = Math.sin(p.y);
-  cosc = Math.cos(p.y);
-  cosl = Math.cos(p.x);
-  k = this.k0 * this.R2 / (1 + this.sinc0 * sinc + this.cosc0 * cosc * cosl);
-  p.x = k * cosc * Math.sin(p.x);
-  p.y = k * (this.cosc0 * sinc - this.sinc0 * cosc * cosl);
-  p.x = this.a * p.x + this.x0;
-  p.y = this.a * p.y + this.y0;
-  return p;
-}
-function inverse6(p) {
-  var sinc, cosc, lon, lat, rho;
-  p.x = (p.x - this.x0) / this.a;
-  p.y = (p.y - this.y0) / this.a;
-  p.x /= this.k0;
-  p.y /= this.k0;
-  if (rho = hypot_default(p.x, p.y)) {
-    var c = 2 * Math.atan2(rho, this.R2);
-    sinc = Math.sin(c);
-    cosc = Math.cos(c);
-    lat = Math.asin(cosc * this.sinc0 + p.y * sinc * this.cosc0 / rho);
-    lon = Math.atan2(p.x * sinc, rho * this.cosc0 * cosc - p.y * this.sinc0 * sinc);
-  } else {
-    lat = this.phic0;
-    lon = 0;
-  }
-  p.x = lon;
-  p.y = lat;
-  gauss_default.inverse.apply(this, [p]);
-  p.x = adjust_lon_default(p.x + this.long0, this.over);
-  return p;
-}
-var names8 = ["Stereographic_North_Pole", "Oblique_Stereographic", "sterea", "Oblique Stereographic Alternative", "Double_Stereographic"];
-var sterea_default = {
-  init: init7,
-  forward: forward6,
-  inverse: inverse6,
-  names: names8
-};
-
-// node_modules/proj4/lib/projections/stere.js
-function ssfn_(phit, sinphi, eccen) {
-  sinphi *= eccen;
-  return Math.tan(0.5 * (HALF_PI + phit)) * Math.pow((1 - sinphi) / (1 + sinphi), 0.5 * eccen);
-}
-function init8() {
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.lat0 = this.lat0 || 0;
-  this.long0 = this.long0 || 0;
-  this.coslat0 = Math.cos(this.lat0);
-  this.sinlat0 = Math.sin(this.lat0);
-  if (this.sphere) {
-    if (!isNaN(this.lat_ts) && Math.abs(this.coslat0) <= EPSLN) {
-      this.k0 = 0.5 * (1 + sign_default(this.lat0) * Math.sin(this.lat_ts));
-    }
-  } else {
-    if (Math.abs(this.coslat0) <= EPSLN) {
-      if (this.lat0 > 0) {
-        this.con = 1;
-      } else {
-        this.con = -1;
-      }
-    }
-    this.cons = Math.sqrt(Math.pow(1 + this.e, 1 + this.e) * Math.pow(1 - this.e, 1 - this.e));
-    if (!isNaN(this.lat_ts) && Math.abs(this.coslat0) <= EPSLN && Math.abs(Math.cos(this.lat_ts)) > EPSLN) {
-      this.k0 = 0.5 * this.cons * msfnz_default(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts)) / tsfnz_default(this.e, this.con * this.lat_ts, this.con * Math.sin(this.lat_ts));
-    }
-    this.ms1 = msfnz_default(this.e, this.sinlat0, this.coslat0);
-    this.X0 = 2 * Math.atan(ssfn_(this.lat0, this.sinlat0, this.e)) - HALF_PI;
-    this.cosX0 = Math.cos(this.X0);
-    this.sinX0 = Math.sin(this.X0);
-  }
-}
-function forward7(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var sinlat = Math.sin(lat);
-  var coslat = Math.cos(lat);
-  var A5, X, sinX, cosX, ts, rh;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  if (Math.abs(Math.abs(lon - this.long0) - Math.PI) <= EPSLN && Math.abs(lat + this.lat0) <= EPSLN) {
-    p.x = NaN;
-    p.y = NaN;
-    return p;
-  }
-  if (this.sphere) {
-    A5 = 2 * this.k0 / (1 + this.sinlat0 * sinlat + this.coslat0 * coslat * Math.cos(dlon));
-    p.x = this.a * A5 * coslat * Math.sin(dlon) + this.x0;
-    p.y = this.a * A5 * (this.coslat0 * sinlat - this.sinlat0 * coslat * Math.cos(dlon)) + this.y0;
-    return p;
-  } else {
-    X = 2 * Math.atan(ssfn_(lat, sinlat, this.e)) - HALF_PI;
-    cosX = Math.cos(X);
-    sinX = Math.sin(X);
-    if (Math.abs(this.coslat0) <= EPSLN) {
-      ts = tsfnz_default(this.e, lat * this.con, this.con * sinlat);
-      rh = 2 * this.a * this.k0 * ts / this.cons;
-      p.x = this.x0 + rh * Math.sin(lon - this.long0);
-      p.y = this.y0 - this.con * rh * Math.cos(lon - this.long0);
-      return p;
-    } else if (Math.abs(this.sinlat0) < EPSLN) {
-      A5 = 2 * this.a * this.k0 / (1 + cosX * Math.cos(dlon));
-      p.y = A5 * sinX;
-    } else {
-      A5 = 2 * this.a * this.k0 * this.ms1 / (this.cosX0 * (1 + this.sinX0 * sinX + this.cosX0 * cosX * Math.cos(dlon)));
-      p.y = A5 * (this.cosX0 * sinX - this.sinX0 * cosX * Math.cos(dlon)) + this.y0;
-    }
-    p.x = A5 * cosX * Math.sin(dlon) + this.x0;
-  }
-  return p;
-}
-function inverse7(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var lon, lat, ts, ce, Chi;
-  var rh = Math.sqrt(p.x * p.x + p.y * p.y);
-  if (this.sphere) {
-    var c = 2 * Math.atan(rh / (2 * this.a * this.k0));
-    lon = this.long0;
-    lat = this.lat0;
-    if (rh <= EPSLN) {
-      p.x = lon;
-      p.y = lat;
-      return p;
-    }
-    lat = Math.asin(Math.cos(c) * this.sinlat0 + p.y * Math.sin(c) * this.coslat0 / rh);
-    if (Math.abs(this.coslat0) < EPSLN) {
-      if (this.lat0 > 0) {
-        lon = adjust_lon_default(this.long0 + Math.atan2(p.x, -1 * p.y), this.over);
-      } else {
-        lon = adjust_lon_default(this.long0 + Math.atan2(p.x, p.y), this.over);
-      }
-    } else {
-      lon = adjust_lon_default(this.long0 + Math.atan2(p.x * Math.sin(c), rh * this.coslat0 * Math.cos(c) - p.y * this.sinlat0 * Math.sin(c)), this.over);
-    }
-    p.x = lon;
-    p.y = lat;
-    return p;
-  } else {
-    if (Math.abs(this.coslat0) <= EPSLN) {
-      if (rh <= EPSLN) {
-        lat = this.lat0;
-        lon = this.long0;
-        p.x = lon;
-        p.y = lat;
-        return p;
-      }
-      p.x *= this.con;
-      p.y *= this.con;
-      ts = rh * this.cons / (2 * this.a * this.k0);
-      lat = this.con * phi2z_default(this.e, ts);
-      lon = this.con * adjust_lon_default(this.con * this.long0 + Math.atan2(p.x, -1 * p.y), this.over);
-    } else {
-      ce = 2 * Math.atan(rh * this.cosX0 / (2 * this.a * this.k0 * this.ms1));
-      lon = this.long0;
-      if (rh <= EPSLN) {
-        Chi = this.X0;
-      } else {
-        Chi = Math.asin(Math.cos(ce) * this.sinX0 + p.y * Math.sin(ce) * this.cosX0 / rh);
-        lon = adjust_lon_default(this.long0 + Math.atan2(p.x * Math.sin(ce), rh * this.cosX0 * Math.cos(ce) - p.y * this.sinX0 * Math.sin(ce)), this.over);
-      }
-      lat = -1 * phi2z_default(this.e, Math.tan(0.5 * (HALF_PI + Chi)));
-    }
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names9 = ["stere", "Stereographic_South_Pole", "Polar_Stereographic_variant_A", "Polar_Stereographic_variant_B", "Polar_Stereographic"];
-var stere_default = {
-  init: init8,
-  forward: forward7,
-  inverse: inverse7,
-  names: names9,
-  ssfn_
-};
-
-// node_modules/proj4/lib/projections/somerc.js
-function init9() {
-  if (!this.k0) {
-    this.k0 = 1;
-  }
-  var phy0 = this.lat0;
-  this.lambda0 = this.long0;
-  var sinPhy0 = Math.sin(phy0);
-  var semiMajorAxis = this.a;
-  var invF = this.rf;
-  var flattening = 1 / invF;
-  var e2 = 2 * flattening - Math.pow(flattening, 2);
-  var e = this.e = Math.sqrt(e2);
-  this.R = this.k0 * semiMajorAxis * Math.sqrt(1 - e2) / (1 - e2 * Math.pow(sinPhy0, 2));
-  this.alpha = Math.sqrt(1 + e2 / (1 - e2) * Math.pow(Math.cos(phy0), 4));
-  this.b0 = Math.asin(sinPhy0 / this.alpha);
-  var k1 = Math.log(Math.tan(Math.PI / 4 + this.b0 / 2));
-  var k2 = Math.log(Math.tan(Math.PI / 4 + phy0 / 2));
-  var k3 = Math.log((1 + e * sinPhy0) / (1 - e * sinPhy0));
-  this.K = k1 - this.alpha * k2 + this.alpha * e / 2 * k3;
-}
-function forward8(p) {
-  var Sa1 = Math.log(Math.tan(Math.PI / 4 - p.y / 2));
-  var Sa2 = this.e / 2 * Math.log((1 + this.e * Math.sin(p.y)) / (1 - this.e * Math.sin(p.y)));
-  var S = -this.alpha * (Sa1 + Sa2) + this.K;
-  var b = 2 * (Math.atan(Math.exp(S)) - Math.PI / 4);
-  var I2 = this.alpha * (p.x - this.lambda0);
-  var rotI = Math.atan(Math.sin(I2) / (Math.sin(this.b0) * Math.tan(b) + Math.cos(this.b0) * Math.cos(I2)));
-  var rotB = Math.asin(Math.cos(this.b0) * Math.sin(b) - Math.sin(this.b0) * Math.cos(b) * Math.cos(I2));
-  p.y = this.R / 2 * Math.log((1 + Math.sin(rotB)) / (1 - Math.sin(rotB))) + this.y0;
-  p.x = this.R * rotI + this.x0;
-  return p;
-}
-function inverse8(p) {
-  var Y = p.x - this.x0;
-  var X = p.y - this.y0;
-  var rotI = Y / this.R;
-  var rotB = 2 * (Math.atan(Math.exp(X / this.R)) - Math.PI / 4);
-  var b = Math.asin(Math.cos(this.b0) * Math.sin(rotB) + Math.sin(this.b0) * Math.cos(rotB) * Math.cos(rotI));
-  var I2 = Math.atan(Math.sin(rotI) / (Math.cos(this.b0) * Math.cos(rotI) - Math.sin(this.b0) * Math.tan(rotB)));
-  var lambda = this.lambda0 + I2 / this.alpha;
-  var S = 0;
-  var phy = b;
-  var prevPhy = -1e3;
-  var iteration = 0;
-  while (Math.abs(phy - prevPhy) > 1e-7) {
-    if (++iteration > 20) {
-      return;
-    }
-    S = 1 / this.alpha * (Math.log(Math.tan(Math.PI / 4 + b / 2)) - this.K) + this.e * Math.log(Math.tan(Math.PI / 4 + Math.asin(this.e * Math.sin(phy)) / 2));
-    prevPhy = phy;
-    phy = 2 * Math.atan(Math.exp(S)) - Math.PI / 2;
-  }
-  p.x = lambda;
-  p.y = phy;
-  return p;
-}
-var names10 = ["somerc"];
-var somerc_default = {
-  init: init9,
-  forward: forward8,
-  inverse: inverse8,
-  names: names10
-};
-
-// node_modules/proj4/lib/projections/omerc.js
-var TOL = 1e-7;
-function isTypeA(P) {
-  var typeAProjections = ["Hotine_Oblique_Mercator", "Hotine_Oblique_Mercator_variant_A", "Hotine_Oblique_Mercator_Azimuth_Natural_Origin"];
-  var projectionName = typeof P.projName === "object" ? Object.keys(P.projName)[0] : P.projName;
-  return "no_uoff" in P || "no_off" in P || typeAProjections.indexOf(projectionName) !== -1 || typeAProjections.indexOf(getNormalizedProjName(projectionName)) !== -1;
-}
-function init10() {
-  var con, com, cosph0, D, F, H, L, sinph0, p, J, gamma = 0, gamma0, lamc = 0, lam1 = 0, lam2 = 0, phi1 = 0, phi2 = 0, alpha_c = 0;
-  if (!this.k0) {
-    this.k0 = 1;
-  }
-  this.no_off = isTypeA(this);
-  this.no_rot = "no_rot" in this;
-  var alp = false;
-  if ("alpha" in this) {
-    alp = true;
-  }
-  var gam = false;
-  if ("rectified_grid_angle" in this) {
-    gam = true;
-  }
-  if (alp) {
-    alpha_c = this.alpha;
-  }
-  if (gam) {
-    gamma = this.rectified_grid_angle;
-    if (!alp) {
-      alpha_c = 0;
-      alp = true;
-    }
-  }
-  if (alp || gam) {
-    lamc = this.longc;
-  } else {
-    lam1 = this.long1;
-    phi1 = this.lat1;
-    lam2 = this.long2;
-    phi2 = this.lat2;
-    if (Math.abs(phi1 - phi2) <= TOL || (con = Math.abs(phi1)) <= TOL || Math.abs(con - HALF_PI) <= TOL || Math.abs(Math.abs(this.lat0) - HALF_PI) <= TOL || Math.abs(Math.abs(phi2) - HALF_PI) <= TOL) {
-      throw new Error();
-    }
-  }
-  var one_es = 1 - this.es;
-  com = Math.sqrt(one_es);
-  if (Math.abs(this.lat0) > EPSLN) {
-    sinph0 = Math.sin(this.lat0);
-    cosph0 = Math.cos(this.lat0);
-    con = 1 - this.es * sinph0 * sinph0;
-    this.B = cosph0 * cosph0;
-    this.B = Math.sqrt(1 + this.es * this.B * this.B / one_es);
-    this.A = this.B * this.k0 * com / con;
-    D = this.B * com / (cosph0 * Math.sqrt(con));
-    F = D * D - 1;
-    if (F <= 0) {
-      F = 0;
-    } else {
-      F = Math.sqrt(F);
-      if (this.lat0 < 0) {
-        F = -F;
-      }
-    }
-    this.E = F += D;
-    this.E *= Math.pow(tsfnz_default(this.e, this.lat0, sinph0), this.B);
-  } else {
-    this.B = 1 / com;
-    this.A = this.k0;
-    this.E = D = F = 1;
-  }
-  if (alp || gam) {
-    if (alp) {
-      gamma0 = Math.asin(Math.sin(alpha_c) / D);
-      if (!gam) {
-        gamma = alpha_c;
-      }
-    } else {
-      gamma0 = gamma;
-      alpha_c = Math.asin(D * Math.sin(gamma0));
-    }
-    this.lam0 = lamc - Math.asin(0.5 * (F - 1 / F) * Math.tan(gamma0)) / this.B;
-  } else {
-    H = Math.pow(tsfnz_default(this.e, phi1, Math.sin(phi1)), this.B);
-    L = Math.pow(tsfnz_default(this.e, phi2, Math.sin(phi2)), this.B);
-    F = this.E / H;
-    p = (L - H) / (L + H);
-    J = this.E * this.E;
-    J = (J - L * H) / (J + L * H);
-    con = lam1 - lam2;
-    if (con < -Math.PI) {
-      lam2 -= TWO_PI;
-    } else if (con > Math.PI) {
-      lam2 += TWO_PI;
-    }
-    this.lam0 = adjust_lon_default(0.5 * (lam1 + lam2) - Math.atan(J * Math.tan(0.5 * this.B * (lam1 - lam2)) / p) / this.B, this.over);
-    gamma0 = Math.atan(2 * Math.sin(this.B * adjust_lon_default(lam1 - this.lam0, this.over)) / (F - 1 / F));
-    gamma = alpha_c = Math.asin(D * Math.sin(gamma0));
-  }
-  this.singam = Math.sin(gamma0);
-  this.cosgam = Math.cos(gamma0);
-  this.sinrot = Math.sin(gamma);
-  this.cosrot = Math.cos(gamma);
-  this.rB = 1 / this.B;
-  this.ArB = this.A * this.rB;
-  this.BrA = 1 / this.ArB;
-  if (this.no_off) {
-    this.u_0 = 0;
-  } else {
-    this.u_0 = Math.abs(this.ArB * Math.atan(Math.sqrt(D * D - 1) / Math.cos(alpha_c)));
-    if (this.lat0 < 0) {
-      this.u_0 = -this.u_0;
-    }
-  }
-  F = 0.5 * gamma0;
-  this.v_pole_n = this.ArB * Math.log(Math.tan(FORTPI - F));
-  this.v_pole_s = this.ArB * Math.log(Math.tan(FORTPI + F));
-}
-function forward9(p) {
-  var coords = {};
-  var S, T, U, V2, W, temp, u, v;
-  p.x = p.x - this.lam0;
-  if (Math.abs(Math.abs(p.y) - HALF_PI) > EPSLN) {
-    W = this.E / Math.pow(tsfnz_default(this.e, p.y, Math.sin(p.y)), this.B);
-    temp = 1 / W;
-    S = 0.5 * (W - temp);
-    T = 0.5 * (W + temp);
-    V2 = Math.sin(this.B * p.x);
-    U = (S * this.singam - V2 * this.cosgam) / T;
-    if (Math.abs(Math.abs(U) - 1) < EPSLN) {
-      throw new Error();
-    }
-    v = 0.5 * this.ArB * Math.log((1 - U) / (1 + U));
-    temp = Math.cos(this.B * p.x);
-    if (Math.abs(temp) < TOL) {
-      u = this.A * p.x;
-    } else {
-      u = this.ArB * Math.atan2(S * this.cosgam + V2 * this.singam, temp);
-    }
-  } else {
-    v = p.y > 0 ? this.v_pole_n : this.v_pole_s;
-    u = this.ArB * p.y;
-  }
-  if (this.no_rot) {
-    coords.x = u;
-    coords.y = v;
-  } else {
-    u -= this.u_0;
-    coords.x = v * this.cosrot + u * this.sinrot;
-    coords.y = u * this.cosrot - v * this.sinrot;
-  }
-  coords.x = this.a * coords.x + this.x0;
-  coords.y = this.a * coords.y + this.y0;
-  if (p.z !== void 0) {
-    coords.z = p.z;
-  }
-  if (p.m !== void 0) {
-    coords.m = p.m;
-  }
-  return coords;
-}
-function inverse9(p) {
-  var u, v, Qp, Sp, Tp, Vp, Up;
-  var coords = {};
-  p.x = (p.x - this.x0) * (1 / this.a);
-  p.y = (p.y - this.y0) * (1 / this.a);
-  if (this.no_rot) {
-    v = p.y;
-    u = p.x;
-  } else {
-    v = p.x * this.cosrot - p.y * this.sinrot;
-    u = p.y * this.cosrot + p.x * this.sinrot + this.u_0;
-  }
-  Qp = Math.exp(-this.BrA * v);
-  Sp = 0.5 * (Qp - 1 / Qp);
-  Tp = 0.5 * (Qp + 1 / Qp);
-  Vp = Math.sin(this.BrA * u);
-  Up = (Vp * this.cosgam + Sp * this.singam) / Tp;
-  if (Math.abs(Math.abs(Up) - 1) < EPSLN) {
-    coords.x = 0;
-    coords.y = Up < 0 ? -HALF_PI : HALF_PI;
-  } else {
-    coords.y = this.E / Math.sqrt((1 + Up) / (1 - Up));
-    coords.y = phi2z_default(this.e, Math.pow(coords.y, 1 / this.B));
-    if (coords.y === Infinity) {
-      throw new Error();
-    }
-    coords.x = -this.rB * Math.atan2(Sp * this.cosgam - Vp * this.singam, Math.cos(this.BrA * u));
-  }
-  coords.x += this.lam0;
-  if (p.z !== void 0) {
-    coords.z = p.z;
-  }
-  if (p.m !== void 0) {
-    coords.m = p.m;
-  }
-  return coords;
-}
-var names11 = ["Hotine_Oblique_Mercator", "Hotine Oblique Mercator", "Hotine_Oblique_Mercator_variant_A", "Hotine_Oblique_Mercator_Variant_B", "Hotine_Oblique_Mercator_Azimuth_Natural_Origin", "Hotine_Oblique_Mercator_Two_Point_Natural_Origin", "Hotine_Oblique_Mercator_Azimuth_Center", "Oblique_Mercator", "omerc"];
-var omerc_default = {
-  init: init10,
-  forward: forward9,
-  inverse: inverse9,
-  names: names11
-};
-
-// node_modules/proj4/lib/projections/lcc.js
-function init11() {
-  if (!this.lat2) {
-    this.lat2 = this.lat1;
-  }
-  if (!this.k0) {
-    this.k0 = 1;
-  }
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.long0 = this.long0 || 0;
-  if (Math.abs(this.lat1 + this.lat2) < EPSLN) {
-    return;
-  }
-  var temp = this.b / this.a;
-  this.e = Math.sqrt(1 - temp * temp);
-  var sin1 = Math.sin(this.lat1);
-  var cos1 = Math.cos(this.lat1);
-  var ms1 = msfnz_default(this.e, sin1, cos1);
-  var ts1 = tsfnz_default(this.e, this.lat1, sin1);
-  var sin2 = Math.sin(this.lat2);
-  var cos2 = Math.cos(this.lat2);
-  var ms2 = msfnz_default(this.e, sin2, cos2);
-  var ts2 = tsfnz_default(this.e, this.lat2, sin2);
-  var ts0 = tsfnz_default(this.e, this.lat0, Math.sin(this.lat0));
-  if (Math.abs(this.lat1 - this.lat2) > EPSLN) {
-    this.ns = Math.log(ms1 / ms2) / Math.log(ts1 / ts2);
-  } else {
-    this.ns = sin1;
-  }
-  if (isNaN(this.ns)) {
-    this.ns = sin1;
-  }
-  this.f0 = ms1 / (this.ns * Math.pow(ts1, this.ns));
-  this.rh = Math.abs(Math.abs(this.lat0) - HALF_PI) < EPSLN ? 0 : this.a * this.f0 * Math.pow(ts0, this.ns);
-  if (!this.title) {
-    this.title = "Lambert Conformal Conic";
-  }
-}
-function forward10(p) {
-  var lon = p.x;
-  var lat = p.y;
-  if (Math.abs(2 * Math.abs(lat) - Math.PI) <= EPSLN) {
-    lat = sign_default(lat) * (HALF_PI - 2 * EPSLN);
-  }
-  var con = Math.abs(Math.abs(lat) - HALF_PI);
-  var ts, rh1;
-  if (con > EPSLN) {
-    ts = tsfnz_default(this.e, lat, Math.sin(lat));
-    rh1 = this.a * this.f0 * Math.pow(ts, this.ns);
-  } else {
-    con = lat * this.ns;
-    if (con <= 0) {
-      return null;
-    }
-    rh1 = 0;
-  }
-  var theta = this.ns * adjust_lon_default(lon - this.long0, this.over);
-  p.x = this.k0 * (rh1 * Math.sin(theta)) + this.x0;
-  p.y = this.k0 * (this.rh - rh1 * Math.cos(theta)) + this.y0;
-  return p;
-}
-function inverse10(p) {
-  var rh1, con, ts;
-  var lat, lon;
-  var x = (p.x - this.x0) / this.k0;
-  var y = this.rh - (p.y - this.y0) / this.k0;
-  if (this.ns > 0) {
-    rh1 = Math.sqrt(x * x + y * y);
-    con = 1;
-  } else {
-    rh1 = -Math.sqrt(x * x + y * y);
-    con = -1;
-  }
-  var theta = 0;
-  if (rh1 !== 0) {
-    theta = Math.atan2(con * x, con * y);
-  }
-  if (rh1 !== 0 || this.ns > 0) {
-    con = 1 / this.ns;
-    ts = Math.pow(rh1 / (this.a * this.f0), con);
-    lat = phi2z_default(this.e, ts);
-    if (lat === -9999) {
-      return null;
-    }
-  } else {
-    lat = -HALF_PI;
-  }
-  lon = adjust_lon_default(theta / this.ns + this.long0, this.over);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names12 = [
-  "Lambert Tangential Conformal Conic Projection",
-  "Lambert_Conformal_Conic",
-  "Lambert_Conformal_Conic_1SP",
-  "Lambert_Conformal_Conic_2SP",
-  "lcc",
-  "Lambert Conic Conformal (1SP)",
-  "Lambert Conic Conformal (2SP)"
-];
-var lcc_default = {
-  init: init11,
-  forward: forward10,
-  inverse: inverse10,
-  names: names12
-};
-
-// node_modules/proj4/lib/projections/krovak.js
-function init12() {
-  this.a = 6377397155e-3;
-  this.es = 0.006674372230614;
-  this.e = Math.sqrt(this.es);
-  if (!this.lat0) {
-    this.lat0 = 0.863937979737193;
-  }
-  if (!this.long0) {
-    this.long0 = 0.7417649320975901 - 0.308341501185665;
-  }
-  if (!this.k0) {
-    this.k0 = 0.9999;
-  }
-  this.s45 = 0.785398163397448;
-  this.s90 = 2 * this.s45;
-  this.fi0 = this.lat0;
-  this.e2 = this.es;
-  this.e = Math.sqrt(this.e2);
-  this.alfa = Math.sqrt(1 + this.e2 * Math.pow(Math.cos(this.fi0), 4) / (1 - this.e2));
-  this.uq = 1.04216856380474;
-  this.u0 = Math.asin(Math.sin(this.fi0) / this.alfa);
-  this.g = Math.pow((1 + this.e * Math.sin(this.fi0)) / (1 - this.e * Math.sin(this.fi0)), this.alfa * this.e / 2);
-  this.k = Math.tan(this.u0 / 2 + this.s45) / Math.pow(Math.tan(this.fi0 / 2 + this.s45), this.alfa) * this.g;
-  this.k1 = this.k0;
-  this.n0 = this.a * Math.sqrt(1 - this.e2) / (1 - this.e2 * Math.pow(Math.sin(this.fi0), 2));
-  this.s0 = 1.37008346281555;
-  this.n = Math.sin(this.s0);
-  this.ro0 = this.k1 * this.n0 / Math.tan(this.s0);
-  this.ad = this.s90 - this.uq;
-}
-function forward11(p) {
-  var gfi, u, deltav, s, d, eps, ro;
-  var lon = p.x;
-  var lat = p.y;
-  var delta_lon = adjust_lon_default(lon - this.long0, this.over);
-  gfi = Math.pow((1 + this.e * Math.sin(lat)) / (1 - this.e * Math.sin(lat)), this.alfa * this.e / 2);
-  u = 2 * (Math.atan(this.k * Math.pow(Math.tan(lat / 2 + this.s45), this.alfa) / gfi) - this.s45);
-  deltav = -delta_lon * this.alfa;
-  s = Math.asin(Math.cos(this.ad) * Math.sin(u) + Math.sin(this.ad) * Math.cos(u) * Math.cos(deltav));
-  d = Math.asin(Math.cos(u) * Math.sin(deltav) / Math.cos(s));
-  eps = this.n * d;
-  ro = this.ro0 * Math.pow(Math.tan(this.s0 / 2 + this.s45), this.n) / Math.pow(Math.tan(s / 2 + this.s45), this.n);
-  p.y = ro * Math.cos(eps) / 1;
-  p.x = ro * Math.sin(eps) / 1;
-  if (!this.czech) {
-    p.y *= -1;
-    p.x *= -1;
-  }
-  return p;
-}
-function inverse11(p) {
-  var u, deltav, s, d, eps, ro, fi1;
-  var ok;
-  var tmp = p.x;
-  p.x = p.y;
-  p.y = tmp;
-  if (!this.czech) {
-    p.y *= -1;
-    p.x *= -1;
-  }
-  ro = Math.sqrt(p.x * p.x + p.y * p.y);
-  eps = Math.atan2(p.y, p.x);
-  d = eps / Math.sin(this.s0);
-  s = 2 * (Math.atan(Math.pow(this.ro0 / ro, 1 / this.n) * Math.tan(this.s0 / 2 + this.s45)) - this.s45);
-  u = Math.asin(Math.cos(this.ad) * Math.sin(s) - Math.sin(this.ad) * Math.cos(s) * Math.cos(d));
-  deltav = Math.asin(Math.cos(s) * Math.sin(d) / Math.cos(u));
-  p.x = this.long0 - deltav / this.alfa;
-  fi1 = u;
-  ok = 0;
-  var iter = 0;
-  do {
-    p.y = 2 * (Math.atan(Math.pow(this.k, -1 / this.alfa) * Math.pow(Math.tan(u / 2 + this.s45), 1 / this.alfa) * Math.pow((1 + this.e * Math.sin(fi1)) / (1 - this.e * Math.sin(fi1)), this.e / 2)) - this.s45);
-    if (Math.abs(fi1 - p.y) < 1e-10) {
-      ok = 1;
-    }
-    fi1 = p.y;
-    iter += 1;
-  } while (ok === 0 && iter < 15);
-  if (iter >= 15) {
-    return null;
-  }
-  return p;
-}
-var names13 = ["Krovak", "Krovak Modified", "Krovak (North Orientated)", "Krovak Modified (North Orientated)", "krovak"];
-var krovak_default = {
-  init: init12,
-  forward: forward11,
-  inverse: inverse11,
-  names: names13
-};
-
-// node_modules/proj4/lib/common/mlfn.js
-function mlfn_default(e0, e1, e2, e3, phi) {
-  return e0 * phi - e1 * Math.sin(2 * phi) + e2 * Math.sin(4 * phi) - e3 * Math.sin(6 * phi);
-}
-
-// node_modules/proj4/lib/common/e0fn.js
-function e0fn_default(x) {
-  return 1 - 0.25 * x * (1 + x / 16 * (3 + 1.25 * x));
-}
-
-// node_modules/proj4/lib/common/e1fn.js
-function e1fn_default(x) {
-  return 0.375 * x * (1 + 0.25 * x * (1 + 0.46875 * x));
-}
-
-// node_modules/proj4/lib/common/e2fn.js
-function e2fn_default(x) {
-  return 0.05859375 * x * x * (1 + 0.75 * x);
-}
-
-// node_modules/proj4/lib/common/e3fn.js
-function e3fn_default(x) {
-  return x * x * x * (35 / 3072);
-}
-
-// node_modules/proj4/lib/common/gN.js
-function gN_default(a, e, sinphi) {
-  var temp = e * sinphi;
-  return a / Math.sqrt(1 - temp * temp);
-}
-
-// node_modules/proj4/lib/common/adjust_lat.js
-function adjust_lat_default(x) {
-  return Math.abs(x) < HALF_PI ? x : x - sign_default(x) * Math.PI;
-}
-
-// node_modules/proj4/lib/common/imlfn.js
-function imlfn_default(ml, e0, e1, e2, e3) {
-  var phi;
-  var dphi;
-  phi = ml / e0;
-  for (var i = 0; i < 15; i++) {
-    dphi = (ml - (e0 * phi - e1 * Math.sin(2 * phi) + e2 * Math.sin(4 * phi) - e3 * Math.sin(6 * phi))) / (e0 - 2 * e1 * Math.cos(2 * phi) + 4 * e2 * Math.cos(4 * phi) - 6 * e3 * Math.cos(6 * phi));
-    phi += dphi;
-    if (Math.abs(dphi) <= 1e-10) {
-      return phi;
-    }
-  }
-  return NaN;
-}
-
-// node_modules/proj4/lib/projections/cass.js
-function init13() {
-  if (!this.sphere) {
-    this.e0 = e0fn_default(this.es);
-    this.e1 = e1fn_default(this.es);
-    this.e2 = e2fn_default(this.es);
-    this.e3 = e3fn_default(this.es);
-    this.ml0 = this.a * mlfn_default(this.e0, this.e1, this.e2, this.e3, this.lat0);
-  }
-}
-function forward12(p) {
-  var x, y;
-  var lam = p.x;
-  var phi = p.y;
-  lam = adjust_lon_default(lam - this.long0, this.over);
-  if (this.sphere) {
-    x = this.a * Math.asin(Math.cos(phi) * Math.sin(lam));
-    y = this.a * (Math.atan2(Math.tan(phi), Math.cos(lam)) - this.lat0);
-  } else {
-    var sinphi = Math.sin(phi);
-    var cosphi = Math.cos(phi);
-    var nl = gN_default(this.a, this.e, sinphi);
-    var tl = Math.tan(phi) * Math.tan(phi);
-    var al = lam * Math.cos(phi);
-    var asq = al * al;
-    var cl = this.es * cosphi * cosphi / (1 - this.es);
-    var ml = this.a * mlfn_default(this.e0, this.e1, this.e2, this.e3, phi);
-    x = nl * al * (1 - asq * tl * (1 / 6 - (8 - tl + 8 * cl) * asq / 120));
-    y = ml - this.ml0 + nl * sinphi / cosphi * asq * (0.5 + (5 - tl + 6 * cl) * asq / 24);
-  }
-  p.x = x + this.x0;
-  p.y = y + this.y0;
-  return p;
-}
-function inverse12(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var x = p.x / this.a;
-  var y = p.y / this.a;
-  var phi, lam;
-  if (this.sphere) {
-    var dd = y + this.lat0;
-    phi = Math.asin(Math.sin(dd) * Math.cos(x));
-    lam = Math.atan2(Math.tan(x), Math.cos(dd));
-  } else {
-    var ml1 = this.ml0 / this.a + y;
-    var phi1 = imlfn_default(ml1, this.e0, this.e1, this.e2, this.e3);
-    if (Math.abs(Math.abs(phi1) - HALF_PI) <= EPSLN) {
-      p.x = this.long0;
-      p.y = HALF_PI;
-      if (y < 0) {
-        p.y *= -1;
-      }
-      return p;
-    }
-    var nl1 = gN_default(this.a, this.e, Math.sin(phi1));
-    var rl1 = nl1 * nl1 * nl1 / this.a / this.a * (1 - this.es);
-    var tl1 = Math.pow(Math.tan(phi1), 2);
-    var dl = x * this.a / nl1;
-    var dsq = dl * dl;
-    phi = phi1 - nl1 * Math.tan(phi1) / rl1 * dl * dl * (0.5 - (1 + 3 * tl1) * dl * dl / 24);
-    lam = dl * (1 - dsq * (tl1 / 3 + (1 + 3 * tl1) * tl1 * dsq / 15)) / Math.cos(phi1);
-  }
-  p.x = adjust_lon_default(lam + this.long0, this.over);
-  p.y = adjust_lat_default(phi);
-  return p;
-}
-var names14 = ["Cassini", "Cassini_Soldner", "cass"];
-var cass_default = {
-  init: init13,
-  forward: forward12,
-  inverse: inverse12,
-  names: names14
-};
-
-// node_modules/proj4/lib/common/qsfnz.js
-function qsfnz_default(eccent, sinphi) {
-  var con;
-  if (eccent > 1e-7) {
-    con = eccent * sinphi;
-    return (1 - eccent * eccent) * (sinphi / (1 - con * con) - 0.5 / eccent * Math.log((1 - con) / (1 + con)));
-  } else {
-    return 2 * sinphi;
-  }
-}
-
-// node_modules/proj4/lib/common/authset.js
-var P00 = 0.3333333333333333;
-var P01 = 0.17222222222222222;
-var P02 = 0.10257936507936508;
-var P10 = 0.06388888888888888;
-var P11 = 0.0664021164021164;
-var P20 = 0.016415012942191543;
-function authset(es) {
-  var t;
-  var APA = [];
-  APA[0] = es * P00;
-  t = es * es;
-  APA[0] += t * P01;
-  APA[1] = t * P10;
-  t *= es;
-  APA[0] += t * P02;
-  APA[1] += t * P11;
-  APA[2] = t * P20;
-  return APA;
-}
-
-// node_modules/proj4/lib/common/authlat.js
-function authlat(beta, APA) {
-  var t = beta + beta;
-  return beta + APA[0] * Math.sin(t) + APA[1] * Math.sin(t + t) + APA[2] * Math.sin(t + t + t);
-}
-
-// node_modules/proj4/lib/projections/laea.js
-var S_POLE = 1;
-var N_POLE = 2;
-var EQUIT = 3;
-var OBLIQ = 4;
-function init14() {
-  var t = Math.abs(this.lat0);
-  if (Math.abs(t - HALF_PI) < EPSLN) {
-    this.mode = this.lat0 < 0 ? S_POLE : N_POLE;
-  } else if (Math.abs(t) < EPSLN) {
-    this.mode = EQUIT;
-  } else {
-    this.mode = OBLIQ;
-  }
-  if (this.es > 0) {
-    var sinphi;
-    this.qp = qsfnz_default(this.e, 1);
-    this.mmf = 0.5 / (1 - this.es);
-    this.apa = authset(this.es);
-    switch (this.mode) {
-      case N_POLE:
-        this.dd = 1;
+        i = 79e5;
         break;
-      case S_POLE:
-        this.dd = 1;
-        break;
-      case EQUIT:
-        this.rq = Math.sqrt(0.5 * this.qp);
-        this.dd = 1 / this.rq;
-        this.xmf = 1;
-        this.ymf = 0.5 * this.qp;
-        break;
-      case OBLIQ:
-        this.rq = Math.sqrt(0.5 * this.qp);
-        sinphi = Math.sin(this.lat0);
-        this.sinb1 = qsfnz_default(this.e, sinphi) / this.qp;
-        this.cosb1 = Math.sqrt(1 - this.sinb1 * this.sinb1);
-        this.dd = Math.cos(this.lat0) / (Math.sqrt(1 - this.es * sinphi * sinphi) * this.rq * this.cosb1);
-        this.ymf = (this.xmf = this.rq) / this.dd;
-        this.xmf *= this.dd;
-        break;
-    }
-  } else {
-    if (this.mode === OBLIQ) {
-      this.sinph0 = Math.sin(this.lat0);
-      this.cosph0 = Math.cos(this.lat0);
-    }
-  }
+    default: i = -1;
+} if (i >= 0)
+    return i; throw "Invalid zone letter: " + t; }
+function It(t, i, a) { if (!(this instanceof It))
+    return new It(t, i, a); if (Array.isArray(t))
+    this.x = t[0], this.y = t[1], this.z = t[2] || 0;
+else if (typeof t == "object")
+    this.x = t.x, this.y = t.y, this.z = t.z || 0;
+else if (typeof t == "string" && typeof i > "u") {
+    var s = t.split(",");
+    this.x = parseFloat(s[0]), this.y = parseFloat(s[1]), this.z = parseFloat(s[2]) || 0;
 }
-function forward13(p) {
-  var x, y, coslam, sinlam, sinphi, q, sinb, cosb, b, cosphi;
-  var lam = p.x;
-  var phi = p.y;
-  lam = adjust_lon_default(lam - this.long0, this.over);
-  if (this.sphere) {
-    sinphi = Math.sin(phi);
-    cosphi = Math.cos(phi);
-    coslam = Math.cos(lam);
-    if (this.mode === this.OBLIQ || this.mode === this.EQUIT) {
-      y = this.mode === this.EQUIT ? 1 + cosphi * coslam : 1 + this.sinph0 * sinphi + this.cosph0 * cosphi * coslam;
-      if (y <= EPSLN) {
+else
+    this.x = t, this.y = i, this.z = a || 0; console.warn("proj4.Point will be removed in version 3, use proj4.toPoint"); }
+It.fromMGRS = function (t) { return new It(qi(t)); };
+It.prototype.toMGRS = function (t) { return Fi([this.x, this.y], t); };
+var $a = It;
+var _e = 1, me = .25, ts = .046875, is = .01953125, as = .01068115234375, ce = .75, ue = .46875, Me = .013020833333333334, ve = .007120768229166667, de = .3645833333333333, ye = .005696614583333333, xe = .3076171875;
+function Z(t) { var i = []; i[0] = _e - t * (me + t * (ts + t * (is + t * as))), i[1] = t * (ce - t * (ts + t * (is + t * as))); var a = t * t; return i[2] = a * (ue - t * (Me + t * ve)), a *= t, i[3] = a * (de - t * ye), i[4] = a * t * xe, i; }
+function q(t, i, a, s) { return a *= i, i *= i, s[0] * t - a * (s[1] + i * (s[2] + i * (s[3] + i * s[4]))); }
+var pe = 20;
+function Y(t, i, a) { for (var s = 1 / (1 - i), r = t, e = pe; e; --e) {
+    var n = Math.sin(r), h = 1 - i * n * n;
+    if (h = (q(r, n, Math.cos(r), a) - t) * (h * Math.sqrt(h)) * s, r -= h, Math.abs(h) < x)
+        return r;
+} return r; }
+function Ee() { this.es && (this.en = Z(this.es), this.ml0 = q(this.lat0, Math.sin(this.lat0), Math.cos(this.lat0), this.en)); }
+function ge(t) { var i = t.x, a = t.y, s = y(i - this.long0, this.over), r, e, n, h = Math.sin(a), o = Math.cos(a); if (this.es) {
+    var m = o * s, l = Math.pow(m, 2), c = this.ep2 * Math.pow(o, 2), u = Math.pow(c, 2), M = Math.abs(o) > x ? Math.tan(a) : 0, _ = Math.pow(M, 2), d = Math.pow(_, 2);
+    r = 1 - this.es * Math.pow(h, 2), m = m / Math.sqrt(r);
+    var p = q(a, h, o, this.en);
+    e = this.a * (this.k0 * m * (1 + l / 6 * (1 - _ + c + l / 20 * (5 - 18 * _ + d + 14 * c - 58 * _ * c + l / 42 * (61 + 179 * d - d * _ - 479 * _))))) + this.x0, n = this.a * (this.k0 * (p - this.ml0 + h * s * m / 2 * (1 + l / 12 * (5 - _ + 9 * c + 4 * u + l / 30 * (61 + d - 58 * _ + 270 * c - 330 * _ * c + l / 56 * (1385 + 543 * d - d * _ - 3111 * _)))))) + this.y0;
+}
+else {
+    var f = o * Math.sin(s);
+    if (Math.abs(Math.abs(f) - 1) < x)
+        return 93;
+    if (e = .5 * this.a * this.k0 * Math.log((1 + f) / (1 - f)) + this.x0, n = o * Math.cos(s) / Math.sqrt(1 - Math.pow(f, 2)), f = Math.abs(n), f >= 1) {
+        if (f - 1 > x)
+            return 93;
+        n = 0;
+    }
+    else
+        n = Math.acos(n);
+    a < 0 && (n = -n), n = this.a * this.k0 * (n - this.lat0) + this.y0;
+} return t.x = e, t.y = n, t; }
+function Se(t) { var i, a, s, r, e = (t.x - this.x0) * (1 / this.a), n = (t.y - this.y0) * (1 / this.a); if (this.es)
+    if (i = this.ml0 + n / this.k0, a = Y(i, this.es, this.en), Math.abs(a) < v) {
+        var l = Math.sin(a), c = Math.cos(a), u = Math.abs(c) > x ? Math.tan(a) : 0, M = this.ep2 * Math.pow(c, 2), _ = Math.pow(M, 2), d = Math.pow(u, 2), p = Math.pow(d, 2);
+        i = 1 - this.es * Math.pow(l, 2);
+        var E = e * Math.sqrt(i) / this.k0, g = Math.pow(E, 2);
+        i = i * u, s = a - i * g / (1 - this.es) * .5 * (1 - g / 12 * (5 + 3 * d - 9 * M * d + M - 4 * _ - g / 30 * (61 + 90 * d - 252 * M * d + 45 * p + 46 * M - g / 56 * (1385 + 3633 * d + 4095 * p + 1574 * p * d)))), r = y(this.long0 + E * (1 - g / 6 * (1 + 2 * d + M - g / 20 * (5 + 28 * d + 24 * p + 8 * M * d + 6 * M - g / 42 * (61 + 662 * d + 1320 * p + 720 * p * d)))) / c, this.over);
+    }
+    else
+        s = v * T(n), r = 0;
+else {
+    var h = Math.exp(e / this.k0), o = .5 * (h - 1 / h), f = this.lat0 + n / this.k0, m = Math.cos(f);
+    i = Math.sqrt((1 - Math.pow(m, 2)) / (1 + Math.pow(o, 2))), s = Math.asin(i), n < 0 && (s = -s), o === 0 && m === 0 ? r = 0 : r = y(Math.atan2(o, m) + this.long0, this.over);
+} return t.x = r, t.y = s, t; }
+var Pe = ["Fast_Transverse_Mercator", "Fast Transverse Mercator"], ct = { init: Ee, forward: ge, inverse: Se, names: Pe };
+function ni(t) { var i = Math.exp(t); return i = (i - 1 / i) / 2, i; }
+function L(t, i) { t = Math.abs(t), i = Math.abs(i); var a = Math.max(t, i), s = Math.min(t, i) / (a || 1); return a * Math.sqrt(1 + Math.pow(s, 2)); }
+function ss(t) { var i = 1 + t, a = i - 1; return a === 0 ? t : t * Math.log(i) / a; }
+function rs(t) { var i = Math.abs(t); return i = ss(i * (1 + i / (L(1, i) + 1))), t < 0 ? -i : i; }
+function oi(t, i, a, s) { for (var r = 2 * (a === void 0 ? Math.cos(2 * i) : a), e = t.length - 1, n = t[e], h = 0, o; --e >= 0;)
+    o = -h + r * n + t[e], h = n, n = o; return i + o * (s === void 0 ? Math.sin(2 * i) : s); }
+function es(t, i) { for (var a = 2 * Math.cos(i), s = t.length - 1, r = t[s], e = 0, n; --s >= 0;)
+    n = -e + a * r + t[s], e = r, r = n; return Math.sin(i) * n; }
+function hs(t) { var i = Math.exp(t); return i = (i + 1 / i) / 2, i; }
+function Di(t, i, a) { for (var s = Math.sin(i), r = Math.cos(i), e = ni(a), n = hs(a), h = 2 * r * n, o = -2 * s * e, f = t.length - 1, m = t[f], l = 0, c = 0, u = 0, M, _; --f >= 0;)
+    M = c, _ = l, c = m, l = u, m = -M + h * c - o * l + t[f], u = -_ + o * c + h * l; return h = s * n, o = r * e, [h * m - o * u, h * u + o * m]; }
+function Ge() { if (!this.approx && (isNaN(this.es) || this.es <= 0))
+    throw new Error('Incorrect elliptical usage. Try using the +approx option in the proj string, or PROJECTION["Fast_Transverse_Mercator"] in the WKT.'); this.approx && (ct.init.apply(this), this.forward = ct.forward, this.inverse = ct.inverse), this.k0 = this.k0 !== void 0 ? this.k0 : 1, this.cgb = [], this.cbg = [], this.utg = [], this.gtu = []; var t = this.es / (1 + Math.sqrt(1 - this.es)), i = t / (2 - t), a = i; this.cgb[0] = i * (2 + i * (-2 / 3 + i * (-2 + i * (116 / 45 + i * (26 / 45 + i * (-2854 / 675)))))), this.cbg[0] = i * (-2 + i * (2 / 3 + i * (4 / 3 + i * (-82 / 45 + i * (32 / 45 + i * (4642 / 4725)))))), a = a * i, this.cgb[1] = a * (7 / 3 + i * (-8 / 5 + i * (-227 / 45 + i * (2704 / 315 + i * (2323 / 945))))), this.cbg[1] = a * (5 / 3 + i * (-16 / 15 + i * (-13 / 9 + i * (904 / 315 + i * (-1522 / 945))))), a = a * i, this.cgb[2] = a * (56 / 15 + i * (-136 / 35 + i * (-1262 / 105 + i * (73814 / 2835)))), this.cbg[2] = a * (-26 / 15 + i * (34 / 21 + i * (8 / 5 + i * (-12686 / 2835)))), a = a * i, this.cgb[3] = a * (4279 / 630 + i * (-332 / 35 + i * (-399572 / 14175))), this.cbg[3] = a * (1237 / 630 + i * (-12 / 5 + i * (-24832 / 14175))), a = a * i, this.cgb[4] = a * (4174 / 315 + i * (-144838 / 6237)), this.cbg[4] = a * (-734 / 315 + i * (109598 / 31185)), a = a * i, this.cgb[5] = a * (601676 / 22275), this.cbg[5] = a * (444337 / 155925), a = Math.pow(i, 2), this.Qn = this.k0 / (1 + i) * (1 + a * (1 / 4 + a * (1 / 64 + a / 256))), this.utg[0] = i * (-.5 + i * (2 / 3 + i * (-37 / 96 + i * (1 / 360 + i * (81 / 512 + i * (-96199 / 604800)))))), this.gtu[0] = i * (.5 + i * (-2 / 3 + i * (5 / 16 + i * (41 / 180 + i * (-127 / 288 + i * (7891 / 37800)))))), this.utg[1] = a * (-1 / 48 + i * (-1 / 15 + i * (437 / 1440 + i * (-46 / 105 + i * (1118711 / 3870720))))), this.gtu[1] = a * (13 / 48 + i * (-3 / 5 + i * (557 / 1440 + i * (281 / 630 + i * (-1983433 / 1935360))))), a = a * i, this.utg[2] = a * (-17 / 480 + i * (37 / 840 + i * (209 / 4480 + i * (-5569 / 90720)))), this.gtu[2] = a * (61 / 240 + i * (-103 / 140 + i * (15061 / 26880 + i * (167603 / 181440)))), a = a * i, this.utg[3] = a * (-4397 / 161280 + i * (11 / 504 + i * (830251 / 7257600))), this.gtu[3] = a * (49561 / 161280 + i * (-179 / 168 + i * (6601661 / 7257600))), a = a * i, this.utg[4] = a * (-4583 / 161280 + i * (108847 / 3991680)), this.gtu[4] = a * (34729 / 80640 + i * (-3418889 / 1995840)), a = a * i, this.utg[5] = a * (-20648693 / 638668800), this.gtu[5] = a * (212378941 / 319334400); var s = oi(this.cbg, this.lat0); this.Zb = -this.Qn * (s + es(this.gtu, 2 * s)); }
+function Ne(t) { var i = y(t.x - this.long0, this.over), a = t.y; a = oi(this.cbg, a); var s = Math.sin(a), r = Math.cos(a), e = Math.sin(i), n = Math.cos(i); a = Math.atan2(s, n * r), i = rs(e * r / L(s, r * n)); var h = Di(this.gtu, 2 * a, 2 * i); a = a + h[0], i = i + h[1]; var o, f; return Math.abs(i) <= 2.623395162778 ? (o = this.a * (this.Qn * i) + this.x0, f = this.a * (this.Qn * a + this.Zb) + this.y0) : (o = 1 / 0, f = 1 / 0), t.x = o, t.y = f, t; }
+function Ae(t) { var i = (t.x - this.x0) * (1 / this.a), a = (t.y - this.y0) * (1 / this.a); a = (a - this.Zb) / this.Qn, i = i / this.Qn; var s, r; if (Math.abs(i) <= 2.623395162778) {
+    var e = Di(this.utg, 2 * a, 2 * i);
+    a = a + e[0], i = i + e[1];
+    var n = ni(i), h = Math.sin(a), o = Math.cos(a), f = L(n, o);
+    i = Math.atan2(n, o), a = Math.atan2(h, f), s = y(i + this.long0, this.over);
+    var m = h * h + f * f;
+    r = oi(this.cgb, a, (f * f - h * h) / m, 2 * h * f / m);
+}
+else
+    s = 1 / 0, r = 1 / 0; return t.x = s, t.y = r, t; }
+var be = ["Extended_Transverse_Mercator", "Extended Transverse Mercator", "etmerc"], ut = { init: Ge, forward: Ne, inverse: Ae, names: be };
+function Ie() { var t = this.approx || this.es === 0 ? ct : ut; t.init.apply(this), this.forward = t.forward, this.inverse = t.inverse, /south[\W_]*orientated/i.test(this.projName) && (this.x0 = -this.x0, this.y0 = -this.y0, this.axis === "enu" && (this.axis = "wsu")); }
+var Ce = ["Transverse_Mercator", "Transverse Mercator", "Gauss Kruger", "Gauss_Kruger", "Transverse_Mercator_South_Orientated", "tmerc"], ns = { init: Ie, names: Ce };
+function os(t, i) { if (t === void 0) {
+    if (t = Math.floor((y(i) + Math.PI) * 30 / Math.PI) + 1, t < 0)
+        return 0;
+    if (t > 60)
+        return 60;
+} return t; }
+var Re = "etmerc";
+function Te() { var t = os(this.zone, this.long0); if (t === void 0)
+    throw new Error("unknown utm zone"); this.lat0 = 0, this.long0 = (6 * Math.abs(t) - 183) * A, this.x0 = 5e5, this.y0 = this.utmSouth ? 1e7 : 0, this.k0 = .9996, ut.init.apply(this), this.forward = ut.forward, this.inverse = ut.inverse; }
+var Oe = ["Universal Transverse Mercator System", "utm"], fs = { init: Te, names: Oe, dependsOn: Re };
+function fi(t, i) { return Math.pow((1 - t) / (1 + t), i); }
+var we = 20;
+function Le() { var t = Math.sin(this.lat0), i = Math.cos(this.lat0); i *= i, this.rc = Math.sqrt(1 - this.es) / (1 - this.es * t * t), this.C = Math.sqrt(1 + this.es * i * i / (1 - this.es)), this.phic0 = Math.asin(t / this.C), this.ratexp = .5 * this.C * this.e, this.K = Math.tan(.5 * this.phic0 + P) / (Math.pow(Math.tan(.5 * this.lat0 + P), this.C) * fi(this.e * t, this.ratexp)); }
+function Fe(t) { var i = t.x, a = t.y; return t.y = 2 * Math.atan(this.K * Math.pow(Math.tan(.5 * a + P), this.C) * fi(this.e * Math.sin(a), this.ratexp)) - v, t.x = this.C * i, t; }
+function qe(t) { for (var i = 1e-14, a = t.x / this.C, s = t.y, r = Math.pow(Math.tan(.5 * s + P) / this.K, 1 / this.C), e = we; e > 0 && (s = 2 * Math.atan(r * fi(this.e * Math.sin(t.y), -.5 * this.e)) - v, !(Math.abs(s - t.y) < i)); --e)
+    t.y = s; return e ? (t.x = a, t.y = s, t) : null; }
+var Ue = ["gauss"], li = { init: Le, forward: Fe, inverse: qe, names: Ue };
+function De() { li.init.apply(this), this.rc && (this.sinc0 = Math.sin(this.phic0), this.cosc0 = Math.cos(this.phic0), this.R2 = 2 * this.rc, this.title || (this.title = "Oblique Stereographic Alternative")); }
+function je(t) { var i, a, s, r; return t.x = y(t.x - this.long0, this.over), li.forward.apply(this, [t]), i = Math.sin(t.y), a = Math.cos(t.y), s = Math.cos(t.x), r = this.k0 * this.R2 / (1 + this.sinc0 * i + this.cosc0 * a * s), t.x = r * a * Math.sin(t.x), t.y = r * (this.cosc0 * i - this.sinc0 * a * s), t.x = this.a * t.x + this.x0, t.y = this.a * t.y + this.y0, t; }
+function ke(t) { var i, a, s, r, e; if (t.x = (t.x - this.x0) / this.a, t.y = (t.y - this.y0) / this.a, t.x /= this.k0, t.y /= this.k0, e = L(t.x, t.y)) {
+    var n = 2 * Math.atan2(e, this.R2);
+    i = Math.sin(n), a = Math.cos(n), r = Math.asin(a * this.sinc0 + t.y * i * this.cosc0 / e), s = Math.atan2(t.x * i, e * this.cosc0 * a - t.y * this.sinc0 * i);
+}
+else
+    r = this.phic0, s = 0; return t.x = s, t.y = r, li.inverse.apply(this, [t]), t.x = y(t.x + this.long0, this.over), t; }
+var ze = ["Stereographic_North_Pole", "Oblique_Stereographic", "sterea", "Oblique Stereographic Alternative", "Double_Stereographic"], ls = { init: De, forward: je, inverse: ke, names: ze };
+function ji(t, i, a) { return i *= a, Math.tan(.5 * (v + t)) * Math.pow((1 - i) / (1 + i), .5 * a); }
+function Be() { this.coslat0 = Math.cos(this.lat0), this.sinlat0 = Math.sin(this.lat0), this.sphere ? !isNaN(this.lat_ts) && Math.abs(this.coslat0) <= x && (this.k0 = .5 * (1 + T(this.lat0) * Math.sin(this.lat_ts))) : (Math.abs(this.coslat0) <= x && (this.lat0 > 0 ? this.con = 1 : this.con = -1), this.cons = Math.sqrt(Math.pow(1 + this.e, 1 + this.e) * Math.pow(1 - this.e, 1 - this.e)), !isNaN(this.lat_ts) && Math.abs(this.coslat0) <= x && Math.abs(Math.cos(this.lat_ts)) > x && (this.k0 = .5 * this.cons * D(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts)) / z(this.e, this.con * this.lat_ts, this.con * Math.sin(this.lat_ts))), this.ms1 = D(this.e, this.sinlat0, this.coslat0), this.X0 = 2 * Math.atan(ji(this.lat0, this.sinlat0, this.e)) - v, this.cosX0 = Math.cos(this.X0), this.sinX0 = Math.sin(this.X0)); }
+function He(t) { var i = t.x, a = t.y, s = Math.sin(a), r = Math.cos(a), e, n, h, o, f, m, l = y(i - this.long0, this.over); return Math.abs(Math.abs(i - this.long0) - Math.PI) <= x && Math.abs(a + this.lat0) <= x ? (t.x = NaN, t.y = NaN, t) : this.sphere ? (e = 2 * this.k0 / (1 + this.sinlat0 * s + this.coslat0 * r * Math.cos(l)), t.x = this.a * e * r * Math.sin(l) + this.x0, t.y = this.a * e * (this.coslat0 * s - this.sinlat0 * r * Math.cos(l)) + this.y0, t) : (n = 2 * Math.atan(ji(a, s, this.e)) - v, o = Math.cos(n), h = Math.sin(n), Math.abs(this.coslat0) <= x ? (f = z(this.e, a * this.con, this.con * s), m = 2 * this.a * this.k0 * f / this.cons, t.x = this.x0 + m * Math.sin(i - this.long0), t.y = this.y0 - this.con * m * Math.cos(i - this.long0), t) : (Math.abs(this.sinlat0) < x ? (e = 2 * this.a * this.k0 / (1 + o * Math.cos(l)), t.y = e * h) : (e = 2 * this.a * this.k0 * this.ms1 / (this.cosX0 * (1 + this.sinX0 * h + this.cosX0 * o * Math.cos(l))), t.y = e * (this.cosX0 * h - this.sinX0 * o * Math.cos(l)) + this.y0), t.x = e * o * Math.sin(l) + this.x0, t)); }
+function We(t) { t.x -= this.x0, t.y -= this.y0; var i, a, s, r, e, n = Math.sqrt(t.x * t.x + t.y * t.y); if (this.sphere) {
+    var h = 2 * Math.atan(n / (2 * this.a * this.k0));
+    return i = this.long0, a = this.lat0, n <= x ? (t.x = i, t.y = a, t) : (a = Math.asin(Math.cos(h) * this.sinlat0 + t.y * Math.sin(h) * this.coslat0 / n), Math.abs(this.coslat0) < x ? this.lat0 > 0 ? i = y(this.long0 + Math.atan2(t.x, -1 * t.y), this.over) : i = y(this.long0 + Math.atan2(t.x, t.y), this.over) : i = y(this.long0 + Math.atan2(t.x * Math.sin(h), n * this.coslat0 * Math.cos(h) - t.y * this.sinlat0 * Math.sin(h)), this.over), t.x = i, t.y = a, t);
+}
+else if (Math.abs(this.coslat0) <= x) {
+    if (n <= x)
+        return a = this.lat0, i = this.long0, t.x = i, t.y = a, t;
+    t.x *= this.con, t.y *= this.con, s = n * this.cons / (2 * this.a * this.k0), a = this.con * nt(this.e, s), i = this.con * y(this.con * this.long0 + Math.atan2(t.x, -1 * t.y), this.over);
+}
+else
+    r = 2 * Math.atan(n * this.cosX0 / (2 * this.a * this.k0 * this.ms1)), i = this.long0, n <= x ? e = this.X0 : (e = Math.asin(Math.cos(r) * this.sinX0 + t.y * Math.sin(r) * this.cosX0 / n), i = y(this.long0 + Math.atan2(t.x * Math.sin(r), n * this.cosX0 * Math.cos(r) - t.y * this.sinX0 * Math.sin(r)), this.over)), a = -1 * nt(this.e, Math.tan(.5 * (v + e))); return t.x = i, t.y = a, t; }
+var Qe = ["stere", "Stereographic_South_Pole", "Polar_Stereographic_variant_A", "Polar_Stereographic_variant_B", "Polar_Stereographic"], _s = { init: Be, forward: He, inverse: We, names: Qe, ssfn_: ji };
+function Ve() { this.k0 || (this.k0 = 1); var t = this.lat0; this.lambda0 = this.long0; var i = Math.sin(t), a = this.a, s = this.rf, r = 1 / s, e = 2 * r - Math.pow(r, 2), n = this.e = Math.sqrt(e); this.R = this.k0 * a * Math.sqrt(1 - e) / (1 - e * Math.pow(i, 2)), this.alpha = Math.sqrt(1 + e / (1 - e) * Math.pow(Math.cos(t), 4)), this.b0 = Math.asin(i / this.alpha); var h = Math.log(Math.tan(Math.PI / 4 + this.b0 / 2)), o = Math.log(Math.tan(Math.PI / 4 + t / 2)), f = Math.log((1 + n * i) / (1 - n * i)); this.K = h - this.alpha * o + this.alpha * n / 2 * f; }
+function Je(t) { var i = Math.log(Math.tan(Math.PI / 4 - t.y / 2)), a = this.e / 2 * Math.log((1 + this.e * Math.sin(t.y)) / (1 - this.e * Math.sin(t.y))), s = -this.alpha * (i + a) + this.K, r = 2 * (Math.atan(Math.exp(s)) - Math.PI / 4), e = this.alpha * (t.x - this.lambda0), n = Math.atan(Math.sin(e) / (Math.sin(this.b0) * Math.tan(r) + Math.cos(this.b0) * Math.cos(e))), h = Math.asin(Math.cos(this.b0) * Math.sin(r) - Math.sin(this.b0) * Math.cos(r) * Math.cos(e)); return t.y = this.R / 2 * Math.log((1 + Math.sin(h)) / (1 - Math.sin(h))) + this.y0, t.x = this.R * n + this.x0, t; }
+function Ke(t) { for (var i = t.x - this.x0, a = t.y - this.y0, s = i / this.R, r = 2 * (Math.atan(Math.exp(a / this.R)) - Math.PI / 4), e = Math.asin(Math.cos(this.b0) * Math.sin(r) + Math.sin(this.b0) * Math.cos(r) * Math.cos(s)), n = Math.atan(Math.sin(s) / (Math.cos(this.b0) * Math.cos(s) - Math.sin(this.b0) * Math.tan(r))), h = this.lambda0 + n / this.alpha, o = 0, f = e, m = -1e3, l = 0; Math.abs(f - m) > 1e-7;) {
+    if (++l > 20)
+        return;
+    o = 1 / this.alpha * (Math.log(Math.tan(Math.PI / 4 + e / 2)) - this.K) + this.e * Math.log(Math.tan(Math.PI / 4 + Math.asin(this.e * Math.sin(f)) / 2)), m = f, f = 2 * Math.atan(Math.exp(o)) - Math.PI / 2;
+} return t.x = h, t.y = f, t; }
+var Xe = ["somerc"], ms = { init: Ve, forward: Je, inverse: Ke, names: Xe };
+var Ct = 1e-7;
+function Ze(t) { var i = ["Hotine_Oblique_Mercator", "Hotine_Oblique_Mercator_variant_A", "Hotine_Oblique_Mercator_Azimuth_Natural_Origin"], a = typeof t.projName == "object" ? Object.keys(t.projName)[0] : t.projName; return "no_uoff" in t || "no_off" in t || i.indexOf(a) !== -1 || i.indexOf(ot(a)) !== -1; }
+function Ye() { var t, i, a, s, r, e, n, h, o, f, m = 0, l, c = 0, u = 0, M = 0, _ = 0, d = 0, p = 0; this.k0 || (this.k0 = 1), this.no_off = Ze(this), this.no_rot = "no_rot" in this; var E = !1; "alpha" in this && (E = !0); var g = !1; if ("rectified_grid_angle" in this && (g = !0), E && (p = this.alpha), g && (m = this.rectified_grid_angle, E || (p = 0, E = !0)), E || g)
+    c = this.longc;
+else if (u = this.long1, _ = this.lat1, M = this.long2, d = this.lat2, Math.abs(_ - d) <= Ct || (t = Math.abs(_)) <= Ct || Math.abs(t - v) <= Ct || Math.abs(Math.abs(this.lat0) - v) <= Ct || Math.abs(Math.abs(d) - v) <= Ct)
+    throw new Error; var S = 1 - this.es; i = Math.sqrt(S), Math.abs(this.lat0) > x ? (h = Math.sin(this.lat0), a = Math.cos(this.lat0), t = 1 - this.es * h * h, this.B = a * a, this.B = Math.sqrt(1 + this.es * this.B * this.B / S), this.A = this.B * this.k0 * i / t, s = this.B * i / (a * Math.sqrt(t)), r = s * s - 1, r <= 0 ? r = 0 : (r = Math.sqrt(r), this.lat0 < 0 && (r = -r)), this.E = r += s, this.E *= Math.pow(z(this.e, this.lat0, h), this.B)) : (this.B = 1 / i, this.A = this.k0, this.E = s = r = 1), E || g ? (E ? (l = Math.asin(Math.sin(p) / s), g || (m = p)) : (l = m, p = Math.asin(s * Math.sin(l))), this.lam0 = c - Math.asin(.5 * (r - 1 / r) * Math.tan(l)) / this.B) : (e = Math.pow(z(this.e, _, Math.sin(_)), this.B), n = Math.pow(z(this.e, d, Math.sin(d)), this.B), r = this.E / e, o = (n - e) / (n + e), f = this.E * this.E, f = (f - n * e) / (f + n * e), t = u - M, t < -Math.PI ? M -= lt : t > Math.PI && (M += lt), this.lam0 = y(.5 * (u + M) - Math.atan(f * Math.tan(.5 * this.B * (u - M)) / o) / this.B, this.over), l = Math.atan(2 * Math.sin(this.B * y(u - this.lam0, this.over)) / (r - 1 / r)), m = p = Math.asin(s * Math.sin(l))), this.singam = Math.sin(l), this.cosgam = Math.cos(l), this.sinrot = Math.sin(m), this.cosrot = Math.cos(m), this.rB = 1 / this.B, this.ArB = this.A * this.rB, this.BrA = 1 / this.ArB, this.no_off ? this.u_0 = 0 : (this.u_0 = Math.abs(this.ArB * Math.atan(Math.sqrt(s * s - 1) / Math.cos(p))), this.lat0 < 0 && (this.u_0 = -this.u_0)), r = .5 * l, this.v_pole_n = this.ArB * Math.log(Math.tan(P - r)), this.v_pole_s = this.ArB * Math.log(Math.tan(P + r)); }
+function $e(t) { var i = {}, a, s, r, e, n, h, o, f; if (t.x = t.x - this.lam0, Math.abs(Math.abs(t.y) - v) > x) {
+    if (n = this.E / Math.pow(z(this.e, t.y, Math.sin(t.y)), this.B), h = 1 / n, a = .5 * (n - h), s = .5 * (n + h), e = Math.sin(this.B * t.x), r = (a * this.singam - e * this.cosgam) / s, Math.abs(Math.abs(r) - 1) < x)
+        throw new Error;
+    f = .5 * this.ArB * Math.log((1 - r) / (1 + r)), h = Math.cos(this.B * t.x), Math.abs(h) < Ct ? o = this.A * t.x : o = this.ArB * Math.atan2(a * this.cosgam + e * this.singam, h);
+}
+else
+    f = t.y > 0 ? this.v_pole_n : this.v_pole_s, o = this.ArB * t.y; return this.no_rot ? (i.x = o, i.y = f) : (o -= this.u_0, i.x = f * this.cosrot + o * this.sinrot, i.y = o * this.cosrot - f * this.sinrot), i.x = this.a * i.x + this.x0, i.y = this.a * i.y + this.y0, t.z !== void 0 && (i.z = t.z), t.m !== void 0 && (i.m = t.m), i; }
+function th(t) { var i, a, s, r, e, n, h, o = {}; if (t.x = (t.x - this.x0) * (1 / this.a), t.y = (t.y - this.y0) * (1 / this.a), this.no_rot ? (a = t.y, i = t.x) : (a = t.x * this.cosrot - t.y * this.sinrot, i = t.y * this.cosrot + t.x * this.sinrot + this.u_0), s = Math.exp(-this.BrA * a), r = .5 * (s - 1 / s), e = .5 * (s + 1 / s), n = Math.sin(this.BrA * i), h = (n * this.cosgam + r * this.singam) / e, Math.abs(Math.abs(h) - 1) < x)
+    o.x = 0, o.y = h < 0 ? -v : v;
+else {
+    if (o.y = this.E / Math.sqrt((1 + h) / (1 - h)), o.y = nt(this.e, Math.pow(o.y, 1 / this.B)), o.y === 1 / 0)
+        throw new Error;
+    o.x = -this.rB * Math.atan2(r * this.cosgam - n * this.singam, Math.cos(this.BrA * i));
+} return o.x += this.lam0, t.z !== void 0 && (o.z = t.z), t.m !== void 0 && (o.m = t.m), o; }
+var ih = ["Hotine_Oblique_Mercator", "Hotine Oblique Mercator", "Hotine_Oblique_Mercator_variant_A", "Hotine_Oblique_Mercator_Variant_B", "Hotine_Oblique_Mercator_Azimuth_Natural_Origin", "Hotine_Oblique_Mercator_Two_Point_Natural_Origin", "Hotine_Oblique_Mercator_Azimuth_Center", "Oblique_Mercator", "omerc"], cs = { init: Ye, forward: $e, inverse: th, names: ih };
+function ah() { if (this.lat2 || (this.lat2 = this.lat1), this.k0 || (this.k0 = 1), /west[\W_]*orientated/i.test(this.projName) && (this.x0 = -this.x0, this.axis === "enu" && (this.axis = "wnu")), !(Math.abs(this.lat1 + this.lat2) < x)) {
+    var t = this.b / this.a;
+    this.e = Math.sqrt(1 - t * t);
+    var i = Math.sin(this.lat1), a = Math.cos(this.lat1), s = D(this.e, i, a), r = z(this.e, this.lat1, i), e = Math.sin(this.lat2), n = Math.cos(this.lat2), h = D(this.e, e, n), o = z(this.e, this.lat2, e), f = z(this.e, this.lat0, Math.sin(this.lat0));
+    Math.abs(this.lat1 - this.lat2) > x ? this.ns = Math.log(s / h) / Math.log(r / o) : this.ns = i, isNaN(this.ns) && (this.ns = i), this.f0 = s / (this.ns * Math.pow(r, this.ns)), this.rh = Math.abs(Math.abs(this.lat0) - v) < x ? 0 : this.a * this.f0 * Math.pow(f, this.ns), this.title || (this.title = "Lambert Conformal Conic");
+} }
+function sh(t) { var i = t.x, a = t.y; Math.abs(2 * Math.abs(a) - Math.PI) <= x && (a = T(a) * (v - 2 * x)); var s = Math.abs(Math.abs(a) - v), r, e; if (s > x)
+    r = z(this.e, a, Math.sin(a)), e = this.a * this.f0 * Math.pow(r, this.ns);
+else {
+    if (s = a * this.ns, s <= 0)
         return null;
-      }
-      y = Math.sqrt(2 / y);
-      x = y * cosphi * Math.sin(lam);
-      y *= this.mode === this.EQUIT ? sinphi : this.cosph0 * sinphi - this.sinph0 * cosphi * coslam;
-    } else if (this.mode === this.N_POLE || this.mode === this.S_POLE) {
-      if (this.mode === this.N_POLE) {
-        coslam = -coslam;
-      }
-      if (Math.abs(phi + this.lat0) < EPSLN) {
+    e = 0;
+} var n = this.ns * y(i - this.long0, this.over); return t.x = this.k0 * (e * Math.sin(n)) + this.x0, t.y = this.k0 * (this.rh - e * Math.cos(n)) + this.y0, t; }
+function rh(t) { var i, a, s, r, e, n = (t.x - this.x0) / this.k0, h = this.rh - (t.y - this.y0) / this.k0; this.ns > 0 ? (i = Math.sqrt(n * n + h * h), a = 1) : (i = -Math.sqrt(n * n + h * h), a = -1); var o = 0; if (i !== 0 && (o = Math.atan2(a * n, a * h)), i !== 0 || this.ns > 0) {
+    if (a = 1 / this.ns, s = Math.pow(i / (this.a * this.f0), a), r = nt(this.e, s), r === -9999)
         return null;
-      }
-      y = FORTPI - phi * 0.5;
-      y = 2 * (this.mode === this.S_POLE ? Math.cos(y) : Math.sin(y));
-      x = y * Math.sin(lam);
-      y *= coslam;
+}
+else
+    r = -v; return e = y(o / this.ns + this.long0, this.over), t.x = e, t.y = r, t; }
+var eh = ["Lambert Tangential Conformal Conic Projection", "Lambert_Conformal_Conic", "Lambert_Conformal_Conic_1SP", "Lambert_Conformal_Conic_2SP", "lcc", "Lambert Conic Conformal (1SP)", "Lambert Conic Conformal (2SP)", "Lambert Conic Conformal (West Orientated)", "Lambert_Conic_Conformal_(West_Orientated)"], us = { init: ah, forward: sh, inverse: rh, names: eh };
+var Ss = 1089e3, Ps = 654e3, hh = .02946529277, nh = .02515965696, Ms = 1193845912e-16, vs = -4668270147e-16, ds = 9233980362e-21, ys = 1523735715e-21, xs = 1696780024e-27, ps = 4408314235e-27, Es = -8331083518e-33, gs = -3689471323e-33;
+function Gs(t, i) { var a = t * t, s = i * i, r = a * a, e = s * s; return [hh + Ms * t - vs * i - 2 * ys * t * i + ds * (a - s) + xs * t * (a - 3 * s) - ps * i * (3 * a - s) + 4 * Es * t * i * (a - s) + gs * (r + e - 6 * a * s), nh + Ms * i + vs * t + 2 * ds * t * i + ys * (a - s) + ps * t * (a - 3 * s) + xs * i * (3 * a - s) - 4 * gs * t * i * (a - s) + Es * (r + e - 6 * a * s)]; }
+function oh() { var t = ot(this.projName).toLowerCase(); this.modified = t === "mod_krovak" || t.indexOf("krovak_modified") === 0, this.a = 6377397155e-3, this.es = .006674372230614, this.e = Math.sqrt(this.es), this.lat0 || (this.lat0 = .863937979737193), this.long0 || (this.long0 = .7417649320975901 - .308341501185665), this.k0 || (this.k0 = .9999), this.s45 = .785398163397448, this.s90 = 2 * this.s45, this.fi0 = this.lat0, this.e2 = this.es, this.e = Math.sqrt(this.e2), this.alfa = Math.sqrt(1 + this.e2 * Math.pow(Math.cos(this.fi0), 4) / (1 - this.e2)), this.uq = 1.04216856380474, this.u0 = Math.asin(Math.sin(this.fi0) / this.alfa), this.g = Math.pow((1 + this.e * Math.sin(this.fi0)) / (1 - this.e * Math.sin(this.fi0)), this.alfa * this.e / 2), this.k = Math.tan(this.u0 / 2 + this.s45) / Math.pow(Math.tan(this.fi0 / 2 + this.s45), this.alfa) * this.g, this.k1 = this.k0, this.n0 = this.a * Math.sqrt(1 - this.e2) / (1 - this.e2 * Math.pow(Math.sin(this.fi0), 2)), this.s0 = 1.37008346281555, this.n = Math.sin(this.s0), this.ro0 = this.k1 * this.n0 / Math.tan(this.s0), this.ad = this.s90 - this.uq; }
+function fh(t) { var i, a, s, r, e, n, h, o, f = t.x, m = t.y, l = y(f - this.long0, this.over); return i = Math.pow((1 + this.e * Math.sin(m)) / (1 - this.e * Math.sin(m)), this.alfa * this.e / 2), a = 2 * (Math.atan(this.k * Math.pow(Math.tan(m / 2 + this.s45), this.alfa) / i) - this.s45), s = -l * this.alfa, r = Math.asin(Math.cos(this.ad) * Math.sin(a) + Math.sin(this.ad) * Math.cos(a) * Math.cos(s)), e = Math.asin(Math.cos(a) * Math.sin(s) / Math.cos(r)), n = this.n * e, h = this.ro0 * Math.pow(Math.tan(this.s0 / 2 + this.s45), this.n) / Math.pow(Math.tan(r / 2 + this.s45), this.n), t.y = h * Math.cos(n) / 1, t.x = h * Math.sin(n) / 1, this.modified && (o = Gs(t.y - Ss, t.x - Ps), t.y -= o[0], t.x -= o[1]), t.y += this.y0, t.x += this.x0, this.czech || (t.y *= -1, t.x *= -1), t; }
+function lh(t) { var i, a, s, r, e, n, h, o, f, m = t.x; t.x = t.y, t.y = m, this.czech || (t.y *= -1, t.x *= -1), t.x -= this.y0, t.y -= this.x0, this.modified && (o = Gs(t.x - Ss, t.y - Ps), t.x += o[0], t.y += o[1]), n = Math.sqrt(t.x * t.x + t.y * t.y), e = Math.atan2(t.y, t.x), r = e / Math.sin(this.s0), s = 2 * (Math.atan(Math.pow(this.ro0 / n, 1 / this.n) * Math.tan(this.s0 / 2 + this.s45)) - this.s45), i = Math.asin(Math.cos(this.ad) * Math.sin(s) - Math.sin(this.ad) * Math.cos(s) * Math.cos(r)), a = Math.asin(Math.cos(s) * Math.sin(r) / Math.cos(i)), t.x = this.long0 - a / this.alfa, h = i, f = 0; var l = 0; do
+    t.y = 2 * (Math.atan(Math.pow(this.k, -1 / this.alfa) * Math.pow(Math.tan(i / 2 + this.s45), 1 / this.alfa) * Math.pow((1 + this.e * Math.sin(h)) / (1 - this.e * Math.sin(h)), this.e / 2)) - this.s45), Math.abs(h - t.y) < 1e-10 && (f = 1), h = t.y, l += 1;
+while (f === 0 && l < 15); return l >= 15 ? null : t; }
+var _h = ["Krovak", "Krovak Modified", "Krovak (North Orientated)", "Krovak Modified (North Orientated)", "krovak", "mod_krovak"], Ns = { init: oh, forward: fh, inverse: lh, names: _h };
+function ft(t) { return Math.abs(t) < v ? t : t - T(t) * Math.PI; }
+function mh() { this.hyperbolic = !!this.hyperbolic || ot(this.projName).toLowerCase() === "hyperbolic_cassini_soldner", this.sphere || (this.en = Z(this.es), this.m0 = q(this.lat0, Math.sin(this.lat0), Math.cos(this.lat0), this.en)); }
+function As(t, i) { var a = this.es, s = Math.sin(i), r = Math.cos(i), e = q(i, s, r, this.en), n = 1 / Math.sqrt(1 - a * s * s), h = Math.tan(i), o = h * h, f = t * r, m = a * r * r / (1 - a), l = f * f, c = n * f * (1 - l * o * (1 / 6 + (8 - o + 8 * m) * l / 120)), u = e - this.m0 + n * h * l * (.5 + (5 - o + 6 * m) * l / 24); if (this.hyperbolic) {
+    var M = n * n * n * (1 - a);
+    u -= u * u * u / (6 * M * n);
+} return [c, u]; }
+function ch(t, i, a, s, r) { for (var e = 0, n = 0, h = 0, o = 0, f = 0; f < 15; f++) {
+    var m = t(s, r), l = m[0] - i, c = m[1] - a;
+    if (Math.abs(l) < 1e-12 && Math.abs(c) < 1e-12)
+        return [s, r];
+    if (f === 0 || Math.abs(l) > 1e-6 || Math.abs(c) > 1e-6) {
+        var u = s > 0 ? -1e-6 : 1e-6, M = t(s + u, r), _ = (M[0] - m[0]) / u, d = (M[1] - m[1]) / u, p = r > 0 ? -1e-6 : 1e-6;
+        M = t(s, r + p);
+        var E = (M[0] - m[0]) / p, g = (M[1] - m[1]) / p, S = _ * g - E * d;
+        S !== 0 && (e = g / S, n = -E / S, h = -d / S, o = _ / S);
     }
-  } else {
-    sinb = 0;
-    cosb = 0;
-    b = 0;
-    coslam = Math.cos(lam);
-    sinlam = Math.sin(lam);
-    sinphi = Math.sin(phi);
-    q = qsfnz_default(this.e, sinphi);
-    if (this.mode === this.OBLIQ || this.mode === this.EQUIT) {
-      sinb = q / this.qp;
-      cosb = Math.sqrt(1 - sinb * sinb);
+    s -= Math.max(Math.min(l * e + c * n, .3), -.3), s = Math.max(Math.min(s, Math.PI), -Math.PI), r -= Math.max(Math.min(l * h + c * o, .3), -.3), r = Math.max(Math.min(r, v), -v);
+} return null; }
+function uh(t) { var i, a, s = t.x, r = t.y; if (s = y(s - this.long0, this.over), this.sphere)
+    i = this.a * Math.asin(Math.cos(r) * Math.sin(s)), a = this.a * (Math.atan2(Math.tan(r), Math.cos(s)) - this.lat0);
+else {
+    var e = As.call(this, s, r);
+    i = this.a * e[0], a = this.a * e[1];
+} return t.x = i + this.x0, t.y = a + this.y0, t; }
+function Mh(t) { t.x -= this.x0, t.y -= this.y0; var i = t.x / this.a, a = t.y / this.a, s, r; if (this.sphere) {
+    var e = a + this.lat0;
+    s = Math.asin(Math.sin(e) * Math.cos(i)), r = Math.atan2(Math.tan(i), Math.cos(e));
+}
+else {
+    var n = this.es, h = Y(this.m0 + a, n, this.en);
+    if (Math.abs(Math.abs(h) - v) <= x)
+        return t.x = this.long0, t.y = v, a < 0 && (t.y *= -1), t;
+    var o = Math.tan(h), f = o * o, m = Math.sin(h), l = 1 / Math.sqrt(1 - n * m * m), c = l * l * l * (1 - n), u = i / l, M = u * u;
+    s = h - l * o / c * M * (.5 - (1 + 3 * f) * M / 24), r = u * (1 - f * M * (1 / 3 - (1 + 3 * f) * M / 15)) / Math.cos(h);
+    var _ = ch(As.bind(this), i, a, r, s);
+    if (!_)
+        return null;
+    r = _[0], s = _[1];
+} return t.x = y(r + this.long0, this.over), t.y = this.sphere ? ft(s) : s, t; }
+var vh = ["Cassini", "Cassini_Soldner", "Hyperbolic_Cassini_Soldner", "cass"], bs = { init: mh, forward: uh, inverse: Mh, names: vh };
+function V(t, i) { var a; return t > 1e-7 ? (a = t * i, (1 - t * t) * (i / (1 - a * a) - .5 / t * Math.log((1 - a) / (1 + a)))) : 2 * i; }
+var dh = .3333333333333333, yh = .17222222222222222, xh = .10257936507936508, ph = .06388888888888888, Eh = .0664021164021164, gh = .016415012942191543;
+function kt(t) { var i, a = []; return a[0] = t * dh, i = t * t, a[0] += i * yh, a[1] = i * ph, i *= t, a[0] += i * xh, a[1] += i * Eh, a[2] = i * gh, a; }
+function zt(t, i) { var a = t + t; return t + i[0] * Math.sin(a) + i[1] * Math.sin(a + a) + i[2] * Math.sin(a + a + a); }
+var ki = 1, zi = 2, Bi = 3, _i = 4;
+function Sh() { var t = Math.abs(this.lat0); if (Math.abs(t - v) < x ? this.mode = this.lat0 < 0 ? ki : zi : Math.abs(t) < x ? this.mode = Bi : this.mode = _i, this.es > 0) {
+    var i;
+    switch (this.qp = V(this.e, 1), this.mmf = .5 / (1 - this.es), this.apa = kt(this.es), this.mode) {
+        case zi:
+            this.dd = 1;
+            break;
+        case ki:
+            this.dd = 1;
+            break;
+        case Bi:
+            this.rq = Math.sqrt(.5 * this.qp), this.dd = 1 / this.rq, this.xmf = 1, this.ymf = .5 * this.qp;
+            break;
+        case _i:
+            this.rq = Math.sqrt(.5 * this.qp), i = Math.sin(this.lat0), this.sinb1 = V(this.e, i) / this.qp, this.cosb1 = Math.sqrt(1 - this.sinb1 * this.sinb1), this.dd = Math.cos(this.lat0) / (Math.sqrt(1 - this.es * i * i) * this.rq * this.cosb1), this.ymf = (this.xmf = this.rq) / this.dd, this.xmf *= this.dd;
+            break;
     }
+}
+else
+    this.mode === _i && (this.sinph0 = Math.sin(this.lat0), this.cosph0 = Math.cos(this.lat0)); }
+function Ph(t) { var i, a, s, r, e, n, h, o, f, m, l = t.x, c = t.y; if (l = y(l - this.long0, this.over), this.sphere) {
+    if (e = Math.sin(c), m = Math.cos(c), s = Math.cos(l), this.mode === this.OBLIQ || this.mode === this.EQUIT) {
+        if (a = this.mode === this.EQUIT ? 1 + m * s : 1 + this.sinph0 * e + this.cosph0 * m * s, a <= x)
+            return null;
+        a = Math.sqrt(2 / a), i = a * m * Math.sin(l), a *= this.mode === this.EQUIT ? e : this.cosph0 * e - this.sinph0 * m * s;
+    }
+    else if (this.mode === this.N_POLE || this.mode === this.S_POLE) {
+        if (this.mode === this.N_POLE && (s = -s), Math.abs(c + this.lat0) < x)
+            return null;
+        a = P - c * .5, a = 2 * (this.mode === this.S_POLE ? Math.cos(a) : Math.sin(a)), i = a * Math.sin(l), a *= s;
+    }
+}
+else {
+    switch (h = 0, o = 0, f = 0, s = Math.cos(l), r = Math.sin(l), e = Math.sin(c), n = V(this.e, e), (this.mode === this.OBLIQ || this.mode === this.EQUIT) && (h = n / this.qp, o = Math.sqrt(1 - h * h)), this.mode) {
+        case this.OBLIQ:
+            f = 1 + this.sinb1 * h + this.cosb1 * o * s;
+            break;
+        case this.EQUIT:
+            f = 1 + o * s;
+            break;
+        case this.N_POLE:
+            f = v + c, n = this.qp - n;
+            break;
+        case this.S_POLE:
+            f = c - v, n = this.qp + n;
+            break;
+    }
+    if (Math.abs(f) < x)
+        return null;
     switch (this.mode) {
-      case this.OBLIQ:
-        b = 1 + this.sinb1 * sinb + this.cosb1 * cosb * coslam;
-        break;
-      case this.EQUIT:
-        b = 1 + cosb * coslam;
-        break;
-      case this.N_POLE:
-        b = HALF_PI + phi;
-        q = this.qp - q;
-        break;
-      case this.S_POLE:
-        b = phi - HALF_PI;
-        q = this.qp + q;
-        break;
+        case this.OBLIQ:
+        case this.EQUIT:
+            f = Math.sqrt(2 / f), this.mode === this.OBLIQ ? a = this.ymf * f * (this.cosb1 * h - this.sinb1 * o * s) : a = (f = Math.sqrt(2 / (1 + o * s))) * h * this.ymf, i = this.xmf * f * o * r;
+            break;
+        case this.N_POLE:
+        case this.S_POLE:
+            n >= 0 ? (i = (f = Math.sqrt(n)) * r, a = s * (this.mode === this.S_POLE ? f : -f)) : i = a = 0;
+            break;
     }
-    if (Math.abs(b) < EPSLN) {
-      return null;
+} return t.x = this.a * i + this.x0, t.y = this.a * a + this.y0, t; }
+function Gh(t) { t.x -= this.x0, t.y -= this.y0; var i = t.x / this.a, a = t.y / this.a, s, r, e, n, h, o, f; if (this.sphere) {
+    var m = 0, l, c = 0;
+    if (l = Math.sqrt(i * i + a * a), r = l * .5, r > 1)
+        return null;
+    switch (r = 2 * Math.asin(r), (this.mode === this.OBLIQ || this.mode === this.EQUIT) && (c = Math.sin(r), m = Math.cos(r)), this.mode) {
+        case this.EQUIT:
+            r = Math.abs(l) <= x ? 0 : Math.asin(a * c / l), i *= c, a = m * l;
+            break;
+        case this.OBLIQ:
+            r = Math.abs(l) <= x ? this.lat0 : Math.asin(m * this.sinph0 + a * c * this.cosph0 / l), i *= c * this.cosph0, a = (m - Math.sin(r) * this.sinph0) * l;
+            break;
+        case this.N_POLE:
+            a = -a, r = v - r;
+            break;
+        case this.S_POLE:
+            r -= v;
+            break;
     }
-    switch (this.mode) {
-      case this.OBLIQ:
-      case this.EQUIT:
-        b = Math.sqrt(2 / b);
-        if (this.mode === this.OBLIQ) {
-          y = this.ymf * b * (this.cosb1 * sinb - this.sinb1 * cosb * coslam);
-        } else {
-          y = (b = Math.sqrt(2 / (1 + cosb * coslam))) * sinb * this.ymf;
+    s = a === 0 && (this.mode === this.EQUIT || this.mode === this.OBLIQ) ? 0 : Math.atan2(i, a);
+}
+else {
+    if (f = 0, this.mode === this.OBLIQ || this.mode === this.EQUIT) {
+        if (i /= this.dd, a *= this.dd, o = Math.sqrt(i * i + a * a), o < x)
+            return t.x = this.long0, t.y = this.lat0, t;
+        n = 2 * Math.asin(.5 * o / this.rq), e = Math.cos(n), i *= n = Math.sin(n), this.mode === this.OBLIQ ? (f = e * this.sinb1 + a * n * this.cosb1 / o, h = this.qp * f, a = o * this.cosb1 * e - a * this.sinb1 * n) : (f = a * n / o, h = this.qp * f, a = o * e);
+    }
+    else if (this.mode === this.N_POLE || this.mode === this.S_POLE) {
+        if (this.mode === this.N_POLE && (a = -a), h = i * i + a * a, !h)
+            return t.x = this.long0, t.y = this.lat0, t;
+        f = 1 - h / this.qp, this.mode === this.S_POLE && (f = -f);
+    }
+    s = Math.atan2(i, a), r = zt(Math.asin(f), this.apa);
+} return t.x = y(this.long0 + s, this.over), t.y = r, t; }
+var Nh = ["Lambert Azimuthal Equal Area", "Lambert_Azimuthal_Equal_Area", "laea"], Is = { init: Sh, forward: Ph, inverse: Gh, names: Nh, S_POLE: ki, N_POLE: zi, EQUIT: Bi, OBLIQ: _i };
+function B(t) { return Math.abs(t) > 1 && (t = t > 1 ? 1 : -1), Math.asin(t); }
+function Ah() { Math.abs(this.lat1 + this.lat2) < x || (this.temp = this.b / this.a, this.es = 1 - Math.pow(this.temp, 2), this.e3 = Math.sqrt(this.es), this.sin_po = Math.sin(this.lat1), this.cos_po = Math.cos(this.lat1), this.t1 = this.sin_po, this.con = this.sin_po, this.ms1 = D(this.e3, this.sin_po, this.cos_po), this.qs1 = V(this.e3, this.sin_po), this.sin_po = Math.sin(this.lat2), this.cos_po = Math.cos(this.lat2), this.t2 = this.sin_po, this.ms2 = D(this.e3, this.sin_po, this.cos_po), this.qs2 = V(this.e3, this.sin_po), this.sin_po = Math.sin(this.lat0), this.cos_po = Math.cos(this.lat0), this.t3 = this.sin_po, this.qs0 = V(this.e3, this.sin_po), Math.abs(this.lat1 - this.lat2) > x ? this.ns0 = (this.ms1 * this.ms1 - this.ms2 * this.ms2) / (this.qs2 - this.qs1) : this.ns0 = this.con, this.c = this.ms1 * this.ms1 + this.ns0 * this.qs1, this.rh = this.a * Math.sqrt(this.c - this.ns0 * this.qs0) / this.ns0); }
+function bh(t) { var i = t.x, a = t.y; this.sin_phi = Math.sin(a), this.cos_phi = Math.cos(a); var s = V(this.e3, this.sin_phi), r = this.a * Math.sqrt(this.c - this.ns0 * s) / this.ns0, e = this.ns0 * y(i - this.long0, this.over), n = r * Math.sin(e) + this.x0, h = this.rh - r * Math.cos(e) + this.y0; return t.x = n, t.y = h, t; }
+function Ih(t) { var i, a, s, r, e, n; return t.x -= this.x0, t.y = this.rh - t.y + this.y0, this.ns0 >= 0 ? (i = Math.sqrt(t.x * t.x + t.y * t.y), s = 1) : (i = -Math.sqrt(t.x * t.x + t.y * t.y), s = -1), r = 0, i !== 0 && (r = Math.atan2(s * t.x, s * t.y)), s = i * this.ns0 / this.a, this.sphere ? n = Math.asin((this.c - s * s) / (2 * this.ns0)) : (a = (this.c - s * s) / this.ns0, n = this.phi1z(this.e3, a)), e = y(r / this.ns0 + this.long0, this.over), t.x = e, t.y = n, t; }
+function Ch(t, i) { var a, s, r, e, n, h = B(.5 * i); if (t < x)
+    return h; for (var o = t * t, f = 1; f <= 25; f++)
+    if (a = Math.sin(h), s = Math.cos(h), r = t * a, e = 1 - r * r, n = .5 * e * e / s * (i / (1 - o) - a / e + .5 / t * Math.log((1 - r) / (1 + r))), h = h + n, Math.abs(n) <= 1e-7)
+        return h; return null; }
+var Rh = ["Albers_Conic_Equal_Area", "Albers_Equal_Area", "Albers", "aea"], Cs = { init: Ah, forward: bh, inverse: Ih, names: Rh, phi1z: Ch };
+function Th() { this.sin_p14 = Math.sin(this.lat0), this.cos_p14 = Math.cos(this.lat0), this.infinity_dist = 1e3 * this.a, this.rc = 1; }
+function Oh(t) { var i, a, s, r, e, n, h, o, f = t.x, m = t.y; return s = y(f - this.long0, this.over), i = Math.sin(m), a = Math.cos(m), r = Math.cos(s), n = this.sin_p14 * i + this.cos_p14 * a * r, e = 1, n > 0 || Math.abs(n) <= x ? (h = this.x0 + this.a * e * a * Math.sin(s) / n, o = this.y0 + this.a * e * (this.cos_p14 * i - this.sin_p14 * a * r) / n) : (h = this.x0 + this.infinity_dist * a * Math.sin(s), o = this.y0 + this.infinity_dist * (this.cos_p14 * i - this.sin_p14 * a * r)), t.x = h, t.y = o, t; }
+function wh(t) { var i, a, s, r, e, n; return t.x = (t.x - this.x0) / this.a, t.y = (t.y - this.y0) / this.a, t.x /= this.k0, t.y /= this.k0, (i = Math.sqrt(t.x * t.x + t.y * t.y)) ? (r = Math.atan2(i, this.rc), a = Math.sin(r), s = Math.cos(r), n = B(s * this.sin_p14 + t.y * a * this.cos_p14 / i), e = Math.atan2(t.x * a, i * this.cos_p14 * s - t.y * this.sin_p14 * a), e = y(this.long0 + e, this.over)) : (n = this.phic0, e = 0), t.x = e, t.y = n, t; }
+var Lh = ["gnom"], Rs = { init: Th, forward: Oh, inverse: wh, names: Lh };
+function Ts(t, i) { var a = 1 - (1 - t * t) / (2 * t) * Math.log((1 - t) / (1 + t)); if (Math.abs(Math.abs(i) - a) < 1e-6)
+    return i < 0 ? -1 * v : v; for (var s = Math.asin(.5 * i), r, e, n, h, o = 0; o < 30; o++)
+    if (e = Math.sin(s), n = Math.cos(s), h = t * e, r = Math.pow(1 - h * h, 2) / (2 * n) * (i / (1 - t * t) - e / (1 - h * h) + .5 / t * Math.log((1 - h) / (1 + h))), s += r, Math.abs(r) <= 1e-10)
+        return s; return NaN; }
+function Fh() { this.sphere || (this.k0 = D(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts))); }
+function qh(t) { var i = t.x, a = t.y, s, r, e = y(i - this.long0, this.over); if (this.sphere)
+    s = this.x0 + this.a * e * Math.cos(this.lat_ts), r = this.y0 + this.a * Math.sin(a) / Math.cos(this.lat_ts);
+else {
+    var n = V(this.e, Math.sin(a));
+    s = this.x0 + this.a * this.k0 * e, r = this.y0 + this.a * n * .5 / this.k0;
+} return t.x = s, t.y = r, t; }
+function Uh(t) { t.x -= this.x0, t.y -= this.y0; var i, a; return this.sphere ? (i = y(this.long0 + t.x / this.a / Math.cos(this.lat_ts), this.over), a = Math.asin(t.y / this.a * Math.cos(this.lat_ts))) : (a = Ts(this.e, 2 * t.y * this.k0 / this.a), i = y(this.long0 + t.x / (this.a * this.k0), this.over)), t.x = i, t.y = a, t; }
+var Dh = ["cea"], Os = { init: Fh, forward: qh, inverse: Uh, names: Dh };
+function jh() { if (!this.lat0)
+    throw new Error("Invalid value for lat_0: lat_0 should be different from 0"); this.k0 || (this.k0 = 1); var t = this.alpha !== void 0 ? this.alpha : (parseFloat(this.azi) || 0) * A, i = Math.sin(this.lat0), a = 1 - this.es * i * i, s = 1 / Math.sqrt(a), r = (1 - this.es) * s / a; this.kRg = this.k0 * Math.sqrt(s * r), this.p0s = Math.atan(Math.sqrt(r / s) * Math.tan(this.lat0)), this.A = i / Math.sin(this.p0s), a = this.e * i, this.C = .5 * this.e * this.A * Math.log((1 + a) / (1 - a)) - this.A * Math.log(Math.tan(P + .5 * this.lat0)) + Math.log(Math.tan(P + .5 * this.p0s)), a = t + t, this.Cb = 1 / (12 * this.kRg * this.kRg), this.Ca = (1 - Math.cos(a)) * this.Cb, this.Cb *= Math.sin(a), this.Cc = 3 * (this.Ca * this.Ca - this.Cb * this.Cb), this.Cd = 6 * this.Ca * this.Cb; }
+function kh(t) { var i = y(t.x - this.long0, this.over), a = t.y, s = this.A * Math.log(Math.tan(P + .5 * a)), r = this.e * Math.sin(a), e = .5 * this.e * this.A * Math.log((1 + r) / (1 - r)), n = 2 * (Math.atan(Math.exp(s - e + this.C)) - P), h = n - this.p0s, o = Math.cos(n), f = o * o, m = Math.sin(n), l = m * m, c = this.A * o, u = .5 * this.A * c * m, M = u * this.A * this.A * (5 * f - l) / 12, _ = c * this.A * this.A, d = _ * (f - l) / 6; _ *= this.A * this.A * (5 * f * f + l * (l - 18 * f)) / 120, r = i * i; var p = this.kRg * i * (c + r * (d + r * _)), E = this.kRg * (h + r * (u + r * M)), g = p * p, S = E * E; return s = 3 * p * S - p * g, e = E * S - 3 * g * E, p += this.Ca * s + this.Cb * e, E += this.Ca * e - this.Cb * s, t.x = this.a * p + this.x0, t.y = this.a * E + this.y0, t; }
+function zh(t) { var i = (t.x - this.x0) / this.a, a = (t.y - this.y0) / this.a, s = i * i, r = a * a, e = 3 * i * r - i * s, n = a * r - 3 * s * a, h = i * (5 * r * r + s * (-10 * r + s)), o = a * (5 * s * s + r * (-10 * s + r)); i += -this.Ca * e - this.Cb * n + this.Cc * h + this.Cd * o, a += this.Cb * e - this.Ca * n - this.Cd * h + this.Cc * o; for (var f = this.p0s + a / this.kRg, m = f + this.lat0 - this.p0s, l, c, u = 20; u && (e = this.A * Math.log(Math.tan(P + .5 * m)), c = this.e * Math.sin(m), n = .5 * this.e * this.A * Math.log((1 + c) / (1 - c)), l = f - 2 * (Math.atan(Math.exp(e - n + this.C)) - P), m += l, !(Math.abs(l) < x)); --u)
+    ; l = this.e * Math.sin(m), l = 1 - l * l; var M = (1 - this.es) / (l * Math.sqrt(l)); l = Math.tan(f); var _ = l * l, d = this.kRg * this.kRg, p = M * this.k0 * this.kRg, E = l / (2 * p), g = l * (5 + 3 * _) / (24 * p * d); p = Math.cos(f) * this.kRg * this.A; var S = 1 / p; p *= d; var G = (1 + 2 * _) / (6 * p), N = (5 + _ * (28 + 24 * _)) / (120 * p * d); return s = i * i, t.x = y(i * (S + s * (-G + s * N)) + this.long0, this.over), t.y = m + s * (-E + g * s), t; }
+var Bh = ["Laborde_Oblique_Mercator", "labrd"], ws = { init: jh, forward: kh, inverse: zh, names: Bh };
+function Hh() { if (this.lat_ts = this.lat_ts || 0, this.title = this.title || "Equidistant Cylindrical (Plate Carre)", this.rc = Math.cos(this.lat_ts), this.es) {
+    var t = Math.sin(this.lat_ts), i = 1 / Math.sqrt(1 - this.es * t * t);
+    this.rc *= i, this.en = Z(this.es), this.ml0 = q(this.lat0, Math.sin(this.lat0), Math.cos(this.lat0), this.en);
+} }
+function Wh(t) { var i = t.x, a = t.y, s = y(i - this.long0, this.over); return t.x = this.x0 + this.a * s * this.rc, this.es ? t.y = this.y0 + this.a * (q(a, Math.sin(a), Math.cos(a), this.en) - this.ml0) : t.y = this.y0 + this.a * (a - this.lat0), t; }
+function Qh(t) { var i = t.x, a = t.y; return t.x = y(this.long0 + (i - this.x0) / (this.a * this.rc), this.over), this.es ? t.y = Y((a - this.y0) / this.a + this.ml0, this.es, this.en) : t.y = this.lat0 + (a - this.y0) / this.a, t; }
+var Vh = ["Equirectangular", "Equidistant_Cylindrical", "Equidistant_Cylindrical_Spherical", "Equidistant_Cylindrical_Ellipsoidal", "Plate_Carree", "eqc"], Ls = { init: Hh, forward: Wh, inverse: Qh, names: Vh };
+function xt(t) { return 1 - .25 * t * (1 + t / 16 * (3 + 1.25 * t)); }
+function pt(t) { return .375 * t * (1 + .25 * t * (1 + .46875 * t)); }
+function Et(t) { return .05859375 * t * t * (1 + .75 * t); }
+function gt(t) { return t * t * t * (35 / 3072); }
+function j(t, i, a, s, r) { return t * r - i * Math.sin(2 * r) + a * Math.sin(4 * r) - s * Math.sin(6 * r); }
+function Fs(t, i, a) { var s = i * a; return t / Math.sqrt(1 - s * s); }
+var qs = 20;
+function Jh() { this.temp = this.b / this.a, this.es = 1 - Math.pow(this.temp, 2), this.e = Math.sqrt(this.es), this.e0 = xt(this.es), this.e1 = pt(this.es), this.e2 = Et(this.es), this.e3 = gt(this.es), this.ml0 = this.a * j(this.e0, this.e1, this.e2, this.e3, this.lat0); }
+function Kh(t) { var i = t.x, a = t.y, s, r, e, n = y(i - this.long0, this.over); if (e = n * Math.sin(a), this.sphere)
+    Math.abs(a) <= x ? (s = this.a * n, r = -1 * this.a * this.lat0) : (s = this.a * Math.sin(e) / Math.tan(a), r = this.a * (ft(a - this.lat0) + (1 - Math.cos(e)) / Math.tan(a)));
+else if (Math.abs(a) <= x)
+    s = this.a * n, r = -1 * this.ml0;
+else {
+    var h = Fs(this.a, this.e, Math.sin(a)) / Math.tan(a);
+    s = h * Math.sin(e), r = this.a * j(this.e0, this.e1, this.e2, this.e3, a) - this.ml0 + h * (1 - Math.cos(e));
+} return t.x = s + this.x0, t.y = r + this.y0, t; }
+function Xh(t) { var i, a, s, r, e, n, h, o, f; if (s = t.x - this.x0, r = t.y - this.y0, this.sphere)
+    if (Math.abs(r + this.a * this.lat0) <= x)
+        i = y(s / this.a + this.long0, this.over), a = 0;
+    else {
+        n = this.lat0 + r / this.a, h = s * s / this.a / this.a + n * n, o = n;
+        var m;
+        for (e = qs; e; --e)
+            if (m = Math.tan(o), f = -1 * (n * (o * m + 1) - o - .5 * (o * o + h) * m) / ((o - n) / m - 1), o += f, Math.abs(f) <= x) {
+                a = o;
+                break;
+            }
+        i = y(this.long0 + Math.asin(s * Math.tan(o) / this.a) / Math.sin(a), this.over);
+    }
+else if (Math.abs(r + this.ml0) <= x)
+    a = 0, i = y(this.long0 + s / this.a, this.over);
+else {
+    n = (this.ml0 + r) / this.a, h = s * s / this.a / this.a + n * n, o = n;
+    var l, c, u, M, _;
+    for (e = qs; e; --e)
+        if (_ = this.e * Math.sin(o), l = Math.sqrt(1 - _ * _) * Math.tan(o), c = this.a * j(this.e0, this.e1, this.e2, this.e3, o), u = this.e0 - 2 * this.e1 * Math.cos(2 * o) + 4 * this.e2 * Math.cos(4 * o) - 6 * this.e3 * Math.cos(6 * o), M = c / this.a, f = (n * (l * M + 1) - M - .5 * l * (M * M + h)) / (this.es * Math.sin(2 * o) * (M * M + h - 2 * n * M) / (4 * l) + (n - M) * (l * u - 2 / Math.sin(2 * o)) - u), o -= f, Math.abs(f) <= x) {
+            a = o;
+            break;
         }
-        x = this.xmf * b * cosb * sinlam;
+    l = Math.sqrt(1 - this.es * Math.pow(Math.sin(a), 2)) * Math.tan(a), i = y(this.long0 + Math.asin(s * l / this.a) / Math.sin(a), this.over);
+} return t.x = i, t.y = a, t; }
+var Zh = ["Polyconic", "American_Polyconic", "poly"], Us = { init: Jh, forward: Kh, inverse: Xh, names: Zh };
+var Yh = 1;
+function $h() { this.A = [], this.A[1] = .6399175073, this.A[2] = -.1358797613, this.A[3] = .063294409, this.A[4] = -.02526853, this.A[5] = .0117879, this.A[6] = -.0055161, this.A[7] = .0026906, this.A[8] = -.001333, this.A[9] = 67e-5, this.A[10] = -34e-5, this.B_re = [], this.B_im = [], this.B_re[1] = .7557853228, this.B_im[1] = 0, this.B_re[2] = .249204646, this.B_im[2] = .003371507, this.B_re[3] = -.001541739, this.B_im[3] = .04105856, this.B_re[4] = -.10162907, this.B_im[4] = .01727609, this.B_re[5] = -.26623489, this.B_im[5] = -.36249218, this.B_re[6] = -.6870983, this.B_im[6] = -1.1651967, this.C_re = [], this.C_im = [], this.C_re[1] = 1.3231270439, this.C_im[1] = 0, this.C_re[2] = -.577245789, this.C_im[2] = -.007809598, this.C_re[3] = .508307513, this.C_im[3] = -.112208952, this.C_re[4] = -.15094762, this.C_im[4] = .18200602, this.C_re[5] = 1.01418179, this.C_im[5] = 1.64497696, this.C_re[6] = 1.9660549, this.C_im[6] = 2.5127645, this.D = [], this.D[1] = 1.5627014243, this.D[2] = .5185406398, this.D[3] = -.03333098, this.D[4] = -.1052906, this.D[5] = -.0368594, this.D[6] = .007317, this.D[7] = .0122, this.D[8] = .00394, this.D[9] = -.0013; }
+function tn(t) { var i, a = t.x, s = t.y, r = s - this.lat0, e = a - this.long0, n = r / Mt * 1e-5, h = e, o = 1, f = 0; for (i = 1; i <= 10; i++)
+    o = o * n, f = f + this.A[i] * o; var m = f, l = h, c = 1, u = 0, M, _, d = 0, p = 0; for (i = 1; i <= 6; i++)
+    M = c * m - u * l, _ = u * m + c * l, c = M, u = _, d = d + this.B_re[i] * c - this.B_im[i] * u, p = p + this.B_im[i] * c + this.B_re[i] * u; return t.x = p * this.a + this.x0, t.y = d * this.a + this.y0, t; }
+function an(t) { var i, a = t.x, s = t.y, r = a - this.x0, e = s - this.y0, n = e / this.a, h = r / this.a, o = 1, f = 0, m, l, c = 0, u = 0; for (i = 1; i <= 6; i++)
+    m = o * n - f * h, l = f * n + o * h, o = m, f = l, c = c + this.C_re[i] * o - this.C_im[i] * f, u = u + this.C_im[i] * o + this.C_re[i] * f; for (var M = 0; M < this.iterations; M++) {
+    var _ = c, d = u, p, E, g = n, S = h;
+    for (i = 2; i <= 6; i++)
+        p = _ * c - d * u, E = d * c + _ * u, _ = p, d = E, g = g + (i - 1) * (this.B_re[i] * _ - this.B_im[i] * d), S = S + (i - 1) * (this.B_im[i] * _ + this.B_re[i] * d);
+    _ = 1, d = 0;
+    var G = this.B_re[1], N = this.B_im[1];
+    for (i = 2; i <= 6; i++)
+        p = _ * c - d * u, E = d * c + _ * u, _ = p, d = E, G = G + i * (this.B_re[i] * _ - this.B_im[i] * d), N = N + i * (this.B_im[i] * _ + this.B_re[i] * d);
+    var I = G * G + N * N;
+    c = (g * G + S * N) / I, u = (S * G - g * N) / I;
+} var w = c, C = u, J = 1, U = 0; for (i = 1; i <= 9; i++)
+    J = J * w, U = U + this.D[i] * J; var at = this.lat0 + U * Mt * 1e5, st = this.long0 + C; return t.x = st, t.y = at, t; }
+var sn = ["New_Zealand_Map_Grid", "nzmg"], Ds = { init: $h, forward: tn, inverse: an, names: sn, iterations: Yh };
+function rn() { }
+function en(t) { var i = t.x, a = t.y, s = y(i - this.long0, this.over), r = this.x0 + this.a * s, e = this.y0 + this.a * Math.log(Math.tan(Math.PI / 4 + a / 2.5)) * 1.25; return t.x = r, t.y = e, t; }
+function hn(t) { t.x -= this.x0, t.y -= this.y0; var i = y(this.long0 + t.x / this.a, this.over), a = 2.5 * (Math.atan(Math.exp(.8 * t.y / this.a)) - Math.PI / 4); return t.x = i, t.y = a, t; }
+var nn = ["Miller_Cylindrical", "mill"], js = { init: rn, forward: en, inverse: hn, names: nn };
+var on = 20;
+function fn() { this.sphere ? (this.n = 1, this.m = 0, this.es = 0, this.C_y = Math.sqrt((this.m + 1) / this.n), this.C_x = this.C_y / (this.m + 1)) : this.en = Z(this.es); }
+function Hi(t) { var i, a, s = t.x, r = t.y; if (s = y(s - this.long0, this.over), this.sphere) {
+    if (!this.m)
+        r = this.n !== 1 ? Math.asin(this.n * Math.sin(r)) : r;
+    else
+        for (var e = this.n * Math.sin(r), n = on; n; --n) {
+            var h = (this.m * r + Math.sin(r) - e) / (this.m + Math.cos(r));
+            if (r -= h, Math.abs(h) < x)
+                break;
+        }
+    i = this.a * this.C_x * s * (this.m + Math.cos(r)), a = this.a * this.C_y * r;
+}
+else {
+    var o = Math.sin(r), f = Math.cos(r);
+    a = this.a * q(r, o, f, this.en), i = this.a * s * f / Math.sqrt(1 - this.es * o * o);
+} return t.x = i, t.y = a, t; }
+function Wi(t) { var i, a, s, r; return t.x -= this.x0, s = t.x / this.a, t.y -= this.y0, i = t.y / this.a, this.sphere ? (i /= this.C_y, Math.abs(i) > v && (i = T(i) * v), s = s / (this.C_x * (this.m + Math.cos(i))), this.m ? i = B((this.m * i + Math.sin(i)) / this.n) : this.n !== 1 && (i = B(Math.sin(i) / this.n)), !this.over && Math.abs(s) > Math.PI && (s = T(s) * Math.PI), s = y(s + this.long0, this.over)) : (i = Y(t.y / this.a, this.es, this.en), Math.abs(i) > v && (i = T(i) * v), r = Math.abs(i), r < v ? (r = Math.sin(i), a = t.x * Math.sqrt(1 - this.es * r * r) / (this.a * Math.cos(i)), !this.over && Math.abs(a) > Math.PI && (a = T(a) * Math.PI), s = y(this.long0 + a, this.over)) : s = this.long0), t.x = s, t.y = i, t; }
+var ln = ["Sinusoidal", "sinu"], ks = { init: fn, forward: Hi, inverse: Wi, names: ln };
+function _n() { this.sphere = !0, this.b = this.a, this.m = 1, this.n = 2.5707963267948966, this.es = 0, this.C_y = Math.sqrt((this.m + 1) / this.n), this.C_x = this.C_y / (this.m + 1); }
+var mn = Hi, cn = Wi, un = ["Eckert_VI", "eck6"], zs = { init: _n, forward: mn, inverse: cn, names: un };
+function Mn() { }
+function vn(t) { for (var i = t.x, a = t.y, s = y(i - this.long0, this.over), r = a, e = Math.PI * Math.sin(a);;) {
+    var n = -(r + Math.sin(r) - e) / (1 + Math.cos(r));
+    if (r += n, Math.abs(n) < x)
         break;
-      case this.N_POLE:
-      case this.S_POLE:
-        if (q >= 0) {
-          x = (b = Math.sqrt(q)) * sinlam;
-          y = coslam * (this.mode === this.S_POLE ? b : -b);
-        } else {
-          x = y = 0;
+} r /= 2, Math.PI / 2 - Math.abs(a) < x && (s = 0); var h = .900316316158 * this.a * s * Math.cos(r) + this.x0, o = 1.4142135623731 * this.a * Math.sin(r) + this.y0; return t.x = h, t.y = o, t; }
+function dn(t) { var i, a; t.x -= this.x0, t.y -= this.y0, a = t.y / (1.4142135623731 * this.a), Math.abs(a) > .999999999999 && (a = T(a) * .999999999999), i = Math.asin(a); var s = t.x / (.900316316158 * this.a * Math.cos(i)); !this.over && Math.abs(s) > Math.PI && (s = T(s) * Math.PI); var r = y(this.long0 + s, this.over); a = (2 * i + Math.sin(2 * i)) / Math.PI, Math.abs(a) > 1 && (a = 1); var e = Math.asin(a); return t.x = r, t.y = e, t; }
+var yn = ["Mollweide", "moll"], Bs = { init: Mn, forward: vn, inverse: dn, names: yn };
+function Bt(t, i, a, s, r) { var e, n; e = t / i; for (var h = 0; h < 15; h++)
+    if (n = (t - (i * e - a * Math.sin(2 * e) + s * Math.sin(4 * e) - r * Math.sin(6 * e))) / (i - 2 * a * Math.cos(2 * e) + 4 * s * Math.cos(4 * e) - 6 * r * Math.cos(6 * e)), e += n, Math.abs(n) <= 1e-10)
+        return e; return NaN; }
+function xn() { Math.abs(this.lat1 + this.lat2) < x || (this.lat2 = this.lat2 || this.lat1, this.temp = this.b / this.a, this.es = 1 - Math.pow(this.temp, 2), this.e = Math.sqrt(this.es), this.e0 = xt(this.es), this.e1 = pt(this.es), this.e2 = Et(this.es), this.e3 = gt(this.es), this.sin_phi = Math.sin(this.lat1), this.cos_phi = Math.cos(this.lat1), this.ms1 = D(this.e, this.sin_phi, this.cos_phi), this.ml1 = j(this.e0, this.e1, this.e2, this.e3, this.lat1), Math.abs(this.lat1 - this.lat2) < x ? this.ns = this.sin_phi : (this.sin_phi = Math.sin(this.lat2), this.cos_phi = Math.cos(this.lat2), this.ms2 = D(this.e, this.sin_phi, this.cos_phi), this.ml2 = j(this.e0, this.e1, this.e2, this.e3, this.lat2), this.ns = (this.ms1 - this.ms2) / (this.ml2 - this.ml1)), this.g = this.ml1 + this.ms1 / this.ns, this.ml0 = j(this.e0, this.e1, this.e2, this.e3, this.lat0), this.rh = this.a * (this.g - this.ml0)); }
+function pn(t) { var i = t.x, a = t.y, s; if (this.sphere)
+    s = this.a * (this.g - a);
+else {
+    var r = j(this.e0, this.e1, this.e2, this.e3, a);
+    s = this.a * (this.g - r);
+} var e = this.ns * y(i - this.long0, this.over), n = this.x0 + s * Math.sin(e), h = this.y0 + this.rh - s * Math.cos(e); return t.x = n, t.y = h, t; }
+function En(t) { t.x -= this.x0, t.y = this.rh - t.y + this.y0; var i, a, s, r; this.ns >= 0 ? (a = Math.sqrt(t.x * t.x + t.y * t.y), i = 1) : (a = -Math.sqrt(t.x * t.x + t.y * t.y), i = -1); var e = 0; if (a !== 0 && (e = Math.atan2(i * t.x, i * t.y)), this.sphere)
+    return r = y(this.long0 + e / this.ns, this.over), s = ft(this.g - a / this.a), t.x = r, t.y = s, t; var n = this.g - a / this.a; return s = Bt(n, this.e0, this.e1, this.e2, this.e3), r = y(this.long0 + e / this.ns, this.over), t.x = r, t.y = s, t; }
+var gn = ["Equidistant_Conic", "eqdc"], Hs = { init: xn, forward: pn, inverse: En, names: gn };
+function Sn() { this.R = this.a; }
+function Pn(t) { var i = t.x, a = t.y, s = y(i - this.long0, this.over), r, e; if (Math.abs(a) <= x)
+    return r = this.x0 + this.R * s, e = this.y0, t.x = r, t.y = e, t; var n = B(2 * Math.abs(a / Math.PI)); if (Math.abs(s) <= x || Math.abs(Math.abs(a) - v) <= x)
+    return r = this.x0, a >= 0 ? e = this.y0 + Math.PI * this.R * Math.tan(.5 * n) : e = this.y0 + Math.PI * this.R * -Math.tan(.5 * n), t.x = r, t.y = e, t; var h = .5 * Math.abs(Math.PI / s - s / Math.PI), o = h * h, f = Math.sin(n), m = Math.cos(n), l = m / (f + m - 1), c = l * l, u = l * (2 / f - 1), M = u * u, _ = Math.PI * this.R * (h * (l - M) + Math.sqrt(o * (l - M) * (l - M) - (M + o) * (c - M))) / (M + o); s < 0 && (_ = -_), r = this.x0 + _; var d = o + l; return _ = Math.PI * this.R * (u * d - h * Math.sqrt((M + o) * (o + 1) - d * d)) / (M + o), a >= 0 ? e = this.y0 + _ : e = this.y0 - _, t.x = r, t.y = e, t; }
+function Gn(t) { var i, a, s, r, e, n, h, o, f, m, l, c, u; return t.x -= this.x0, t.y -= this.y0, l = Math.PI * this.R, s = t.x / l, r = t.y / l, e = s * s + r * r, e > 1 && (l = Math.sqrt(e), s /= l, r /= l, e = 1), n = -Math.abs(r) * (1 + e), h = n - 2 * r * r + s * s, o = -2 * n + 1 + 2 * r * r + e * e, u = r * r / o + (2 * h * h * h / o / o / o - 9 * n * h / o / o) / 27, f = (n - h * h / 3 / o) / o, m = 2 * Math.sqrt(-f / 3), l = 3 * u / f / m, Math.abs(l) > 1 && (l >= 0 ? l = 1 : l = -1), c = Math.acos(l) / 3, t.y >= 0 ? a = (-m * Math.cos(c + Math.PI / 3) - h / 3 / o) * Math.PI : a = -(-m * Math.cos(c + Math.PI / 3) - h / 3 / o) * Math.PI, Math.abs(s) < x ? i = this.long0 : i = y(this.long0 + Math.PI * (e - 1 + Math.sqrt(1 + 2 * (s * s - r * r) + e * e)) / 2 / s, this.over), t.x = i, t.y = a, t; }
+var Nn = ["Van_der_Grinten_I", "VanDerGrinten", "Van_der_Grinten", "vandg"], Ws = { init: Sn, forward: Pn, inverse: Gn, names: Nn };
+function Qs(t, i, a, s, r, e) { let n = s - i, h = Math.atan((1 - e) * Math.tan(t)), o = Math.atan((1 - e) * Math.tan(a)), f = Math.sin(h), m = Math.cos(h), l = Math.sin(o), c = Math.cos(o), u = n, M, _ = 100, d, p, E, g, S, G, N, I, w, C, J, U, at, st; do {
+    if (d = Math.sin(u), p = Math.cos(u), E = Math.sqrt(c * d * (c * d) + (m * l - f * c * p) * (m * l - f * c * p)), E === 0)
+        return { azi1: 0, s12: 0 };
+    g = f * l + m * c * p, S = Math.atan2(E, g), G = m * c * d / E, N = 1 - G * G, I = N !== 0 ? g - 2 * f * l / N : 0, w = e / 16 * N * (4 + e * (4 - 3 * N)), M = u, u = n + (1 - w) * e * G * (S + w * E * (I + w * g * (-1 + 2 * I * I)));
+} while (Math.abs(u - M) > 1e-12 && --_ > 0); return _ === 0 ? { azi1: NaN, s12: NaN } : (C = N * (r * r - r * (1 - e) * (r * (1 - e))) / (r * (1 - e) * (r * (1 - e))), J = 1 + C / 16384 * (4096 + C * (-768 + C * (320 - 175 * C))), U = C / 1024 * (256 + C * (-128 + C * (74 - 47 * C))), at = U * E * (I + U / 4 * (g * (-1 + 2 * I * I) - U / 6 * I * (-3 + 4 * E * E) * (-3 + 4 * I * I))), st = r * (1 - e) * J * (S - at), { azi1: Math.atan2(c * d, m * l - f * c * p), s12: st }); }
+function Vs(t, i, a, s, r, e) { let n = Math.atan((1 - e) * Math.tan(t)), h = Math.sin(n), o = Math.cos(n), f = Math.sin(a), m = Math.cos(a), l = Math.atan2(h, o * m), c = o * f, u = 1 - c * c, M = u * (r * r - r * (1 - e) * (r * (1 - e))) / (r * (1 - e) * (r * (1 - e))), _ = 1 + M / 16384 * (4096 + M * (-768 + M * (320 - 175 * M))), d = M / 1024 * (256 + M * (-128 + M * (74 - 47 * M))), p = s / (r * (1 - e) * _), E, g = 100, S, G, N, I; do
+    S = Math.cos(2 * l + p), G = Math.sin(p), N = Math.cos(p), I = d * G * (S + d / 4 * (N * (-1 + 2 * S * S) - d / 6 * S * (-3 + 4 * G * G) * (-3 + 4 * S * S))), E = p, p = s / (r * (1 - e) * _) + I;
+while (Math.abs(p - E) > 1e-12 && --g > 0); if (g === 0)
+    return { lat2: NaN, lon2: NaN }; let w = h * G - o * N * m, C = Math.atan2(h * N + o * G * m, (1 - e) * Math.sqrt(c * c + w * w)), J = Math.atan2(G * f, o * N - h * G * m), U = e / 16 * u * (4 + e * (4 - 3 * u)), at = J - (1 - U) * e * c * (p + U * G * (S + U * N * (-1 + 2 * S * S))), st = i + at; return { lat2: C, lon2: st }; }
+function An() { this.sin_p12 = Math.sin(this.lat0), this.cos_p12 = Math.cos(this.lat0), this.f = this.es / (1 + Math.sqrt(1 - this.es)), this.guam = (this.guam === !0 || ot(this.projName).toLowerCase() === "guam_projection") && this.es !== 0, this.guam && (this.en = Z(this.es), this.M1 = q(this.lat0, this.sin_p12, this.cos_p12, this.en)); }
+function bn(t) { var i = t.x, a = t.y, s = Math.sin(t.y), r = Math.cos(t.y), e = y(i - this.long0, this.over), n, h, o, f, m, l, c, u, M, _, d, p; return this.sphere ? Math.abs(this.sin_p12 - 1) <= x ? (t.x = this.x0 + this.a * (v - a) * Math.sin(e), t.y = this.y0 - this.a * (v - a) * Math.cos(e), t) : Math.abs(this.sin_p12 + 1) <= x ? (t.x = this.x0 + this.a * (v + a) * Math.sin(e), t.y = this.y0 + this.a * (v + a) * Math.cos(e), t) : (M = this.sin_p12 * s + this.cos_p12 * r * Math.cos(e), c = Math.acos(M), u = c ? c / Math.sin(c) : 1, t.x = this.x0 + this.a * u * r * Math.sin(e), t.y = this.y0 + this.a * u * (this.cos_p12 * s - this.sin_p12 * r * Math.cos(e)), t) : this.guam ? (p = 1 / Math.sqrt(1 - this.es * s * s), t.x = this.x0 + this.a * e * r * p, t.y = this.y0 + this.a * (q(a, s, r, this.en) - this.M1 + .5 * e * e * r * s * p), t) : (n = xt(this.es), h = pt(this.es), o = Et(this.es), f = gt(this.es), Math.abs(this.sin_p12 - 1) <= x ? (m = this.a * j(n, h, o, f, v), l = this.a * j(n, h, o, f, a), t.x = this.x0 + (m - l) * Math.sin(e), t.y = this.y0 - (m - l) * Math.cos(e), t) : Math.abs(this.sin_p12 + 1) <= x ? (m = this.a * j(n, h, o, f, v), l = this.a * j(n, h, o, f, a), t.x = this.x0 + (m + l) * Math.sin(e), t.y = this.y0 + (m + l) * Math.cos(e), t) : Math.abs(i) < x && Math.abs(a - this.lat0) < x ? (t.x = this.x0, t.y = this.y0, t) : (_ = Qs(this.lat0, this.long0, a, i, this.a, this.f), d = _.azi1, t.x = this.x0 + _.s12 * Math.sin(d), t.y = this.y0 + _.s12 * Math.cos(d), t)); }
+function In(t) { t.x -= this.x0, t.y -= this.y0; var i, a, s, r, e, n, h, o, f, m, l, c, u, M, _, d, p, E, g, S; if (this.sphere)
+    return i = Math.sqrt(t.x * t.x + t.y * t.y), i > 2 * v * this.a ? void 0 : (a = i / this.a, s = Math.sin(a), r = Math.cos(a), e = this.long0, Math.abs(i) <= x ? n = this.lat0 : (n = B(r * this.sin_p12 + t.y * s * this.cos_p12 / i), h = Math.abs(this.lat0) - v, Math.abs(h) <= x ? this.lat0 >= 0 ? e = y(this.long0 + Math.atan2(t.x, -t.y), this.over) : e = y(this.long0 - Math.atan2(-t.x, t.y), this.over) : e = y(this.long0 + Math.atan2(t.x * s, i * this.cos_p12 * r - t.y * this.sin_p12 * s), this.over)), t.x = e, t.y = n, t); if (this.guam) {
+    for (p = t.x / this.a, E = .5 * p * p, n = this.lat0, S = 0; S < 3; ++S)
+        g = this.e * Math.sin(n), g = Math.sqrt(1 - g * g), n = Y(this.M1 + t.y / this.a - E * Math.tan(n) * g, this.es, this.en);
+    return t.x = y(this.long0 + p * g / Math.cos(n), this.over), t.y = n, t;
+}
+else
+    return o = xt(this.es), f = pt(this.es), m = Et(this.es), l = gt(this.es), Math.abs(this.sin_p12 - 1) <= x ? (c = this.a * j(o, f, m, l, v), i = Math.sqrt(t.x * t.x + t.y * t.y), u = c - i, n = Bt(u / this.a, o, f, m, l), e = y(this.long0 + Math.atan2(t.x, -1 * t.y), this.over), t.x = e, t.y = n, t) : Math.abs(this.sin_p12 + 1) <= x ? (c = this.a * j(o, f, m, l, v), i = Math.sqrt(t.x * t.x + t.y * t.y), u = i - c, n = Bt(u / this.a, o, f, m, l), e = y(this.long0 + Math.atan2(t.x, t.y), this.over), t.x = e, t.y = n, t) : (M = Math.atan2(t.x, t.y), _ = Math.sqrt(t.x * t.x + t.y * t.y), d = Vs(this.lat0, this.long0, M, _, this.a, this.f), t.x = d.lon2, t.y = d.lat2, t); }
+var Cn = ["Azimuthal_Equidistant", "Guam_Projection", "aeqd"], Js = { init: An, forward: bn, inverse: In, names: Cn };
+var mi = 1, Ks = 2, Xs = 3, Rn = 4;
+function Tn() { var t = this.lat0 || 0; this.sin_p14 = Math.sin(t), this.cos_p14 = Math.cos(t), this.sinalpha = Math.sin(this.alpha || 0), this.cosalpha = Math.cos(this.alpha || 0), Math.abs(Math.abs(t) - v) <= x ? this.mode = t < 0 ? Ks : mi : Math.abs(t) > x ? this.mode = Rn : this.mode = Xs, this.nu0 = 1 / Math.sqrt(1 - this.es * this.sin_p14 * this.sin_p14), this.y_shift = this.es * this.nu0 * this.sin_p14 * this.cos_p14, this.y_scale = 1 / Math.sqrt(1 - this.es * this.cos_p14 * this.cos_p14); }
+function On(t) { var i, a, s, r, e, n, h, o, f, m, l, c = t.x, u = t.y; return s = y(c - (this.long0 || 0), this.over), i = Math.sin(u), a = Math.cos(u), r = Math.cos(s), e = this.sin_p14 * i + this.cos_p14 * a * r, (e > 0 || Math.abs(e) <= x) && (l = this.a * this.k0, m = 1 / Math.sqrt(1 - this.es * i * i), o = l * m * a * Math.sin(s), f = l * (m * (i * this.cos_p14 - a * this.sin_p14 * r) + this.es * (this.nu0 * this.sin_p14 - m * i) * this.cos_p14), n = (this.x0 || 0) + this.cosalpha * o - this.sinalpha * f, h = (this.y0 || 0) + this.sinalpha * o + this.cosalpha * f), t.x = n, t.y = h, t; }
+function wn(t) { var i, a, s, r, e, n, h, o, f, m, l, c, u, M, _, d, p, E, g, S, G, N, I, w, C, J, U, at, st, Ot; if (m = t.x - (this.x0 || 0), l = t.y - (this.y0 || 0), t.x = (this.cosalpha * m + this.sinalpha * l) / this.k0, t.y = (-this.sinalpha * m + this.cosalpha * l) / this.k0, this.es !== 0) {
+    if (m = t.x / this.a, l = t.y / this.a, this.mode === mi || this.mode === Ks) {
+        if (u = m * m + l * l, u >= 1 - 1e-15) {
+            if (u - 1 > x)
+                return null;
+            h = 0;
+        }
+        else
+            h = Math.acos(Math.sqrt(u * (1 - this.es) / (1 - this.es * u))) * (this.mode === mi ? 1 : -1);
+        n = Math.atan2(m, l * (this.mode === mi ? -1 : 1));
+    }
+    else if (this.mode === Xs) {
+        if (c = l * this.a / this.b, m * m + c * c > 1 + 1e-11)
+            return null;
+        e = (1 - this.es) / l, M = l === 0 ? 0 : 1 / (e * e + this.es), M > 1 - 1e-11 ? (h = v * (l > 0 ? 1 : -1), n = 0) : (h = Math.asin(Math.sqrt(M)) * (l > 0 ? 1 : -1), p = m * Math.sqrt((1 - this.es * M) / (1 - M)), n = Math.abs(p) - 1 > -1e-15 ? v * (m > 0 ? 1 : -1) : Math.asin(p));
+    }
+    else {
+        if (c = (l - this.y_shift) / this.y_scale, u = m * m + c * c, u > 1 + 1e-11)
+            return null;
+        for (i = Math.sqrt(u), i <= x ? (h = this.lat0, n = 0) : (s = Math.min(i, 1), r = Math.sqrt(1 - s * s), _ = r * this.sin_p14 + c * s * this.cos_p14 / i, h = B(_), n = Math.atan2(m * s * this.cos_p14, (r - this.sin_p14 * _) * i)), Ot = 0; Ot < 20 && (_ = Math.sin(h), d = Math.cos(h), p = Math.sin(n), E = Math.cos(n), e = 1 - this.es * _ * _, g = 1 / Math.sqrt(e), S = (1 - this.es) * g / e, G = -S * _ * p, N = g * d * E, I = S * (d * this.cos_p14 + _ * this.sin_p14 * E), w = g * this.sin_p14 * d * p, C = G * w - N * I, J = m - g * d * p, U = l - (g * (_ * this.cos_p14 - d * this.sin_p14 * E) + this.es * (this.nu0 * this.sin_p14 - g * _) * this.cos_p14), !(Math.abs(J) < 1e-15 && Math.abs(U) < 1e-15 || (at = (w * J - N * U) / C, st = (-I * J + G * U) / C, h += at, h > v ? (h = v - (h - v), n = y(n + Math.PI)) : h < -v && (h = -v + (-v - h), n = y(n + Math.PI)), n += st, Math.abs(at) < 1e-12 && Math.abs(st) < 1e-12))); Ot++)
+            ;
+        if (Ot === 20)
+            return null;
+    }
+    return t.x = y(n + (this.long0 || 0), this.over), t.y = h, t;
+} return i = Math.sqrt(t.x * t.x + t.y * t.y), a = B(i / this.a), s = Math.sin(a), r = Math.cos(a), o = this.long0 || 0, f = this.lat0 || 0, n = o, Math.abs(i) <= x ? (h = f, t.x = n, t.y = h, t) : (h = B(r * this.sin_p14 + t.y * s * this.cos_p14 / i), e = Math.abs(f) - v, Math.abs(e) <= x ? (f >= 0 ? n = y(o + Math.atan2(t.x, -t.y), this.over) : n = y(o - Math.atan2(-t.x, t.y), this.over), t.x = n, t.y = h, t) : (n = y(o + Math.atan2(t.x * s, i * this.cos_p14 * r - t.y * this.sin_p14 * s), this.over), t.x = n, t.y = h, t)); }
+var Ln = ["Orthographic", "Local_Orthographic", "ortho"], Zs = { init: Tn, forward: On, inverse: wn, names: Ln };
+var O = { FRONT: 1, RIGHT: 2, BACK: 3, LEFT: 4, TOP: 5, BOTTOM: 6 }, b = { AREA_0: 1, AREA_1: 2, AREA_2: 3, AREA_3: 4 };
+function Fn() { this.lat_ts = this.lat_ts || 0, this.title = this.title || "Quadrilateralized Spherical Cube", this.lat0 >= v - P / 2 ? this.face = O.TOP : this.lat0 <= -(v - P / 2) ? this.face = O.BOTTOM : Math.abs(this.long0) <= P ? this.face = O.FRONT : Math.abs(this.long0) <= v + P ? this.face = this.long0 > 0 ? O.RIGHT : O.LEFT : this.face = O.BACK, this.es !== 0 && (this.one_minus_f = 1 - (this.a - this.b) / this.a, this.one_minus_f_squared = this.one_minus_f * this.one_minus_f); }
+function qn(t) { var i = { x: 0, y: 0 }, a, s, r, e, n, h, o = { value: 0 }; if (t.x -= this.long0, this.es !== 0 ? a = Math.atan(this.one_minus_f_squared * Math.tan(t.y)) : a = t.y, s = t.x, this.face === O.TOP)
+    e = v - a, s >= P && s <= v + P ? (o.value = b.AREA_0, r = s - v) : s > v + P || s <= -(v + P) ? (o.value = b.AREA_1, r = s > 0 ? s - R : s + R) : s > -(v + P) && s <= -P ? (o.value = b.AREA_2, r = s + v) : (o.value = b.AREA_3, r = s);
+else if (this.face === O.BOTTOM)
+    e = v + a, s >= P && s <= v + P ? (o.value = b.AREA_0, r = -s + v) : s < P && s >= -P ? (o.value = b.AREA_1, r = -s) : s < -P && s >= -(v + P) ? (o.value = b.AREA_2, r = -s - v) : (o.value = b.AREA_3, r = s > 0 ? -s + R : -s - R);
+else {
+    var f, m, l, c, u, M, _;
+    this.face === O.RIGHT ? s = Rt(s, +v) : this.face === O.BACK ? s = Rt(s, +R) : this.face === O.LEFT && (s = Rt(s, -v)), c = Math.sin(a), u = Math.cos(a), M = Math.sin(s), _ = Math.cos(s), f = u * _, m = u * M, l = c, this.face === O.FRONT ? (e = Math.acos(f), r = ci(e, l, m, o)) : this.face === O.RIGHT ? (e = Math.acos(m), r = ci(e, l, -f, o)) : this.face === O.BACK ? (e = Math.acos(-f), r = ci(e, l, -m, o)) : this.face === O.LEFT ? (e = Math.acos(-m), r = ci(e, l, f, o)) : (e = r = 0, o.value = b.AREA_0);
+} return h = Math.atan(12 / R * (r + Math.acos(Math.sin(r) * Math.cos(P)) - v)), n = Math.sqrt((1 - Math.cos(e)) / (Math.cos(h) * Math.cos(h)) / (1 - Math.cos(Math.atan(1 / Math.cos(r))))), o.value === b.AREA_1 ? h += v : o.value === b.AREA_2 ? h += R : o.value === b.AREA_3 && (h += 1.5 * R), i.x = n * Math.cos(h), i.y = n * Math.sin(h), i.x = i.x * this.a + this.x0, i.y = i.y * this.a + this.y0, t.x = i.x, t.y = i.y, t; }
+function Un(t) { var i = { lam: 0, phi: 0 }, a, s, r, e, n, h, o, f, m, l = { value: 0 }; if (t.x = (t.x - this.x0) / this.a, t.y = (t.y - this.y0) / this.a, s = Math.atan(Math.sqrt(t.x * t.x + t.y * t.y)), a = Math.atan2(t.y, t.x), t.x >= 0 && t.x >= Math.abs(t.y) ? l.value = b.AREA_0 : t.y >= 0 && t.y >= Math.abs(t.x) ? (l.value = b.AREA_1, a -= v) : t.x < 0 && -t.x >= Math.abs(t.y) ? (l.value = b.AREA_2, a = a < 0 ? a + R : a - R) : (l.value = b.AREA_3, a += v), m = R / 12 * Math.tan(a), n = Math.sin(m) / (Math.cos(m) - 1 / Math.sqrt(2)), h = Math.atan(n), r = Math.cos(a), e = Math.tan(s), o = 1 - r * r * e * e * (1 - Math.cos(Math.atan(1 / Math.cos(h)))), o < -1 ? o = -1 : o > 1 && (o = 1), this.face === O.TOP)
+    f = Math.acos(o), i.phi = v - f, l.value === b.AREA_0 ? i.lam = h + v : l.value === b.AREA_1 ? i.lam = h < 0 ? h + R : h - R : l.value === b.AREA_2 ? i.lam = h - v : i.lam = h;
+else if (this.face === O.BOTTOM)
+    f = Math.acos(o), i.phi = f - v, l.value === b.AREA_0 ? i.lam = -h + v : l.value === b.AREA_1 ? i.lam = -h : l.value === b.AREA_2 ? i.lam = -h - v : i.lam = h < 0 ? -h - R : -h + R;
+else {
+    var c, u, M;
+    c = o, m = c * c, m >= 1 ? M = 0 : M = Math.sqrt(1 - m) * Math.sin(h), m += M * M, m >= 1 ? u = 0 : u = Math.sqrt(1 - m), l.value === b.AREA_1 ? (m = u, u = -M, M = m) : l.value === b.AREA_2 ? (u = -u, M = -M) : l.value === b.AREA_3 && (m = u, u = M, M = -m), this.face === O.RIGHT ? (m = c, c = -u, u = m) : this.face === O.BACK ? (c = -c, u = -u) : this.face === O.LEFT && (m = c, c = u, u = -m), i.phi = Math.acos(-M) - v, i.lam = Math.atan2(u, c), this.face === O.RIGHT ? i.lam = Rt(i.lam, -v) : this.face === O.BACK ? i.lam = Rt(i.lam, -R) : this.face === O.LEFT && (i.lam = Rt(i.lam, +v));
+} if (this.es !== 0) {
+    var _, d, p;
+    _ = i.phi < 0 ? 1 : 0, d = Math.tan(i.phi), p = this.b / Math.sqrt(d * d + this.one_minus_f_squared), i.phi = Math.atan(Math.sqrt(this.a * this.a - p * p) / (this.one_minus_f * p)), _ && (i.phi = -i.phi);
+} return i.lam += this.long0, t.x = i.lam, t.y = i.phi, t; }
+function ci(t, i, a, s) { var r; return t < x ? (s.value = b.AREA_0, r = 0) : (r = Math.atan2(i, a), Math.abs(r) <= P ? s.value = b.AREA_0 : r > P && r <= v + P ? (s.value = b.AREA_1, r -= v) : r > v + P || r <= -(v + P) ? (s.value = b.AREA_2, r = r >= 0 ? r - R : r + R) : (s.value = b.AREA_3, r += v)), r; }
+function Rt(t, i) { var a = t + i; return a < -R ? a += lt : a > +R && (a -= lt), a; }
+var Dn = ["Quadrilateralized Spherical Cube", "Quadrilateralized_Spherical_Cube", "qsc"], Ys = { init: Fn, forward: qn, inverse: Un, names: Dn };
+var Qi = [[1, 22199e-21, -715515e-10, 31103e-10], [.9986, -482243e-9, -24897e-9, -13309e-10], [.9954, -83103e-8, -448605e-10, -986701e-12], [.99, -.00135364, -59661e-9, 36777e-10], [.9822, -.00167442, -449547e-11, -572411e-11], [.973, -.00214868, -903571e-10, 18736e-12], [.96, -.00305085, -900761e-10, 164917e-11], [.9427, -.00382792, -653386e-10, -26154e-10], [.9216, -.00467746, -10457e-8, 481243e-11], [.8962, -.00536223, -323831e-10, -543432e-11], [.8679, -.00609363, -113898e-9, 332484e-11], [.835, -.00698325, -640253e-10, 934959e-12], [.7986, -.00755338, -500009e-10, 935324e-12], [.7597, -.00798324, -35971e-9, -227626e-11], [.7186, -.00851367, -701149e-10, -86303e-10], [.6732, -.00986209, -199569e-9, 191974e-10], [.6213, -.010418, 883923e-10, 624051e-11], [.5722, -.00906601, 182e-6, 624051e-11], [.5322, -.00677797, 275608e-9, 624051e-11]], Ht = [[-520417e-23, .0124, 121431e-23, -845284e-16], [.062, .0124, -126793e-14, 422642e-15], [.124, .0124, 507171e-14, -160604e-14], [.186, .0123999, -190189e-13, 600152e-14], [.248, .0124002, 710039e-13, -224e-10], [.31, .0123992, -264997e-12, 835986e-13], [.372, .0124029, 988983e-12, -311994e-12], [.434, .0123893, -369093e-11, -435621e-12], [.4958, .0123198, -102252e-10, -345523e-12], [.5571, .0121916, -154081e-10, -582288e-12], [.6176, .0119938, -241424e-10, -525327e-12], [.6769, .011713, -320223e-10, -516405e-12], [.7346, .0113541, -397684e-10, -609052e-12], [.7903, .0109107, -489042e-10, -104739e-11], [.8435, .0103431, -64615e-9, -140374e-14], [.8936, .00969686, -64636e-9, -8547e-9], [.9394, .00840947, -192841e-9, -42106e-10], [.9761, .00616527, -256e-6, -42106e-10], [1, .00328947, -319159e-9, -42106e-10]], $s = .8487, tr = 1.3523, ir = F / 5, jn = 1 / ir, Tt = 18, ui = function (t, i) { return t[0] + i * (t[1] + i * (t[2] + i * t[3])); }, kn = function (t, i) { return t[1] + i * (2 * t[2] + i * 3 * t[3]); };
+function zn(t, i, a, s) { for (var r = i; s; --s) {
+    var e = t(r);
+    if (r -= e, Math.abs(e) < a)
+        break;
+} return r; }
+function Bn() { this.es = 0, this.title = this.title || "Robinson"; }
+function Hn(t) { var i = y(t.x - this.long0, this.over), a = Math.abs(t.y), s = Math.floor(a * ir); s < 0 ? s = 0 : s >= Tt && (s = Tt - 1), a = F * (a - jn * s); var r = { x: ui(Qi[s], a) * i, y: ui(Ht[s], a) }; return t.y < 0 && (r.y = -r.y), r.x = r.x * this.a * $s + this.x0, r.y = r.y * this.a * tr + this.y0, t.z !== void 0 && (r.z = t.z), t.m !== void 0 && (r.m = t.m), r; }
+function Wn(t) { var i = { x: (t.x - this.x0) / (this.a * $s), y: Math.abs(t.y - this.y0) / (this.a * tr) }; if (i.y >= 1)
+    i.x /= Qi[Tt][0], i.y = t.y < 0 ? -v : v;
+else {
+    var a = Math.floor(i.y * Tt);
+    for (a < 0 ? a = 0 : a >= Tt && (a = Tt - 1);;)
+        if (Ht[a][0] > i.y)
+            --a;
+        else if (Ht[a + 1][0] <= i.y)
+            ++a;
+        else
+            break;
+    var s = Ht[a], r = 5 * (i.y - s[0]) / (Ht[a + 1][0] - s[0]);
+    r = zn(function (e) { return (ui(s, e) - i.y) / kn(s, e); }, r, x, 100), i.x /= ui(Qi[a], r), i.y = (5 * a + r) * A, t.y < 0 && (i.y = -i.y);
+} return !this.over && Math.abs(i.x) > Math.PI && (i.x = T(i.x) * Math.PI), i.x = y(i.x + this.long0, this.over), t.z !== void 0 && (i.z = t.z), t.m !== void 0 && (i.m = t.m), i; }
+var Qn = ["Robinson", "robin"], ar = { init: Bn, forward: Hn, inverse: Wn, names: Qn };
+function Vn() { this.name = "geocent"; }
+function Jn(t) { var i = ai(t, this.es, this.a); return i; }
+function Kn(t) { var i = si(t, this.es, this.a, this.b); return i; }
+var Xn = ["Geocentric", "geocentric", "geocent", "Geocent"], sr = { init: Vn, forward: Jn, inverse: Kn, names: Xn };
+var k = { N_POLE: 0, S_POLE: 1, EQUIT: 2, OBLIQ: 3 }, Wt = { h: { def: 1e5, num: !0 }, azi: { def: 0, num: !0, degrees: !0 }, tilt: { def: 0, num: !0, degrees: !0 }, long0: { def: 0, num: !0 }, lat0: { def: 0, num: !0 } };
+function Zn() { if (Object.keys(Wt).forEach(function (a) { if (typeof this[a] > "u")
+    this[a] = Wt[a].def;
+else {
+    if (Wt[a].num && isNaN(this[a]))
+        throw new Error("Invalid parameter value, must be numeric " + a + " = " + this[a]);
+    Wt[a].num && (this[a] = parseFloat(this[a]));
+} Wt[a].degrees && (this[a] = this[a] * A); }.bind(this)), Math.abs(Math.abs(this.lat0) - v) < x ? this.mode = this.lat0 < 0 ? k.S_POLE : k.N_POLE : Math.abs(this.lat0) < x ? this.mode = k.EQUIT : (this.mode = k.OBLIQ, this.sinph0 = Math.sin(this.lat0), this.cosph0 = Math.cos(this.lat0)), this.pn1 = this.h / this.a, this.pn1 <= 0 || this.pn1 > 1e10)
+    throw new Error("Invalid height"); this.p = 1 + this.pn1, this.rp = 1 / this.p, this.h1 = 1 / this.pn1, this.pfact = (this.p + 1) * this.h1, this.es = 0; var t = this.tilt, i = this.azi; this.cg = Math.cos(i), this.sg = Math.sin(i), this.cw = Math.cos(t), this.sw = Math.sin(t); }
+function Yn(t) { t.x -= this.long0; var i = Math.sin(t.y), a = Math.cos(t.y), s = Math.cos(t.x), r, e; switch (this.mode) {
+    case k.OBLIQ:
+        e = this.sinph0 * i + this.cosph0 * a * s;
+        break;
+    case k.EQUIT:
+        e = a * s;
+        break;
+    case k.S_POLE:
+        e = -i;
+        break;
+    case k.N_POLE:
+        e = i;
+        break;
+} switch (e = this.pn1 / (this.p - e), r = e * a * Math.sin(t.x), this.mode) {
+    case k.OBLIQ:
+        e *= this.cosph0 * i - this.sinph0 * a * s;
+        break;
+    case k.EQUIT:
+        e *= i;
+        break;
+    case k.N_POLE:
+        e *= -(a * s);
+        break;
+    case k.S_POLE:
+        e *= a * s;
+        break;
+} var n, h; return n = e * this.cg + r * this.sg, h = 1 / (n * this.sw * this.h1 + this.cw), r = (r * this.cg - e * this.sg) * this.cw * h, e = n * h, t.x = r * this.a, t.y = e * this.a, t; }
+function $n(t) { t.x /= this.a, t.y /= this.a; var i = { x: t.x, y: t.y }, a, s, r; r = 1 / (this.pn1 - t.y * this.sw), a = this.pn1 * t.x * r, s = this.pn1 * t.y * this.cw * r, t.x = a * this.cg + s * this.sg, t.y = s * this.cg - a * this.sg; var e = L(t.x, t.y); if (Math.abs(e) < x)
+    i.x = 0, i.y = t.y;
+else {
+    var n, h;
+    switch (h = 1 - e * e * this.pfact, h = (this.p - Math.sqrt(h)) / (this.pn1 / e + e / this.pn1), n = Math.sqrt(1 - h * h), this.mode) {
+        case k.OBLIQ:
+            i.y = Math.asin(n * this.sinph0 + t.y * h * this.cosph0 / e), t.y = (n - this.sinph0 * Math.sin(i.y)) * e, t.x *= h * this.cosph0;
+            break;
+        case k.EQUIT:
+            i.y = Math.asin(t.y * h / e), t.y = n * e, t.x *= h;
+            break;
+        case k.N_POLE:
+            i.y = Math.asin(n), t.y = -t.y;
+            break;
+        case k.S_POLE:
+            i.y = -Math.asin(n);
+            break;
+    }
+    i.x = Math.atan2(t.x, t.y);
+} return t.x = i.x + this.long0, t.y = i.y, t; }
+var to = ["Tilted_Perspective", "tpers"], rr = { init: Zn, forward: Yn, inverse: $n, names: to };
+function io() { if (this.flip_axis = this.sweep === "x" ? 1 : 0, this.h = Number(this.h), this.radius_g_1 = this.h / this.a, this.radius_g_1 <= 0 || this.radius_g_1 > 1e10)
+    throw new Error; if (this.radius_g = 1 + this.radius_g_1, this.C = this.radius_g * this.radius_g - 1, this.es !== 0) {
+    var t = 1 - this.es, i = 1 / t;
+    this.radius_p = Math.sqrt(t), this.radius_p2 = t, this.radius_p_inv2 = i, this.shape = "ellipse";
+}
+else
+    this.radius_p = 1, this.radius_p2 = 1, this.radius_p_inv2 = 1, this.shape = "sphere"; this.title || (this.title = "Geostationary Satellite View"); }
+function ao(t) { var i = t.x, a = t.y, s, r, e, n; if (i = i - this.long0, this.shape === "ellipse") {
+    a = Math.atan(this.radius_p2 * Math.tan(a));
+    var h = this.radius_p / L(this.radius_p * Math.cos(a), Math.sin(a));
+    if (r = h * Math.cos(i) * Math.cos(a), e = h * Math.sin(i) * Math.cos(a), n = h * Math.sin(a), (this.radius_g - r) * r - e * e - n * n * this.radius_p_inv2 < 0)
+        return t.x = Number.NaN, t.y = Number.NaN, t;
+    s = this.radius_g - r, this.flip_axis ? (t.x = this.radius_g_1 * Math.atan(e / L(n, s)), t.y = this.radius_g_1 * Math.atan(n / s)) : (t.x = this.radius_g_1 * Math.atan(e / s), t.y = this.radius_g_1 * Math.atan(n / L(e, s)));
+}
+else
+    this.shape === "sphere" && (s = Math.cos(a), r = Math.cos(i) * s, e = Math.sin(i) * s, n = Math.sin(a), s = this.radius_g - r, this.flip_axis ? (t.x = this.radius_g_1 * Math.atan(e / L(n, s)), t.y = this.radius_g_1 * Math.atan(n / s)) : (t.x = this.radius_g_1 * Math.atan(e / s), t.y = this.radius_g_1 * Math.atan(n / L(e, s)))); return t.x = t.x * this.a, t.y = t.y * this.a, t; }
+function so(t) { var i = -1, a = 0, s = 0, r, e, n, h; if (t.x = t.x / this.a, t.y = t.y / this.a, this.shape === "ellipse") {
+    this.flip_axis ? (s = Math.tan(t.y / this.radius_g_1), a = Math.tan(t.x / this.radius_g_1) * L(1, s)) : (a = Math.tan(t.x / this.radius_g_1), s = Math.tan(t.y / this.radius_g_1) * L(1, a));
+    var o = s / this.radius_p;
+    if (r = a * a + o * o + i * i, e = 2 * this.radius_g * i, n = e * e - 4 * r * this.C, n < 0)
+        return t.x = Number.NaN, t.y = Number.NaN, t;
+    h = (-e - Math.sqrt(n)) / (2 * r), i = this.radius_g + h * i, a *= h, s *= h, t.x = Math.atan2(a, i), t.y = Math.atan(s * Math.cos(t.x) / i), t.y = Math.atan(this.radius_p_inv2 * Math.tan(t.y));
+}
+else if (this.shape === "sphere") {
+    if (this.flip_axis ? (s = Math.tan(t.y / this.radius_g_1), a = Math.tan(t.x / this.radius_g_1) * Math.sqrt(1 + s * s)) : (a = Math.tan(t.x / this.radius_g_1), s = Math.tan(t.y / this.radius_g_1) * Math.sqrt(1 + a * a)), r = a * a + s * s + i * i, e = 2 * this.radius_g * i, n = e * e - 4 * r * this.C, n < 0)
+        return t.x = Number.NaN, t.y = Number.NaN, t;
+    h = (-e - Math.sqrt(n)) / (2 * r), i = this.radius_g + h * i, a *= h, s *= h, t.x = Math.atan2(a, i), t.y = Math.atan(s * Math.cos(t.x) / i);
+} return t.x = t.x + this.long0, t; }
+var ro = ["Geostationary Satellite View", "Geostationary_Satellite", "geos"], er = { init: io, forward: ao, inverse: so, names: ro };
+var Qt = 1.340264, Vt = -.081106, Jt = 893e-6, Kt = .003796, Mi = Math.sqrt(3) / 2;
+function eo() { this.es !== 0 && (this.apa = kt(this.es), this.qp = V(this.e, 1), this.rqda = Math.sqrt(.5 * this.qp)); }
+function ho(t) { var i = y(t.x - this.long0, this.over), a = t.y, s = Math.sin(a); this.es !== 0 && (s = V(this.e, s) / this.qp); var r = Math.asin(Mi * s), e = r * r, n = e * e * e; return t.x = i * Math.cos(r) / (Mi * (Qt + 3 * Vt * e + n * (7 * Jt + 9 * Kt * e))), t.y = r * (Qt + Vt * e + n * (Jt + Kt * e)), this.es !== 0 && (t.x *= this.rqda, t.y *= this.rqda), t.x = this.a * t.x + this.x0, t.y = this.a * t.y + this.y0, t; }
+function no(t) { t.x = (t.x - this.x0) / this.a, t.y = (t.y - this.y0) / this.a, this.es !== 0 && (t.x /= this.rqda, t.y /= this.rqda); var i = 1e-9, a = 12, s = t.y, r, e, n, h, o, f; for (f = 0; f < a && (r = s * s, e = r * r * r, n = s * (Qt + Vt * r + e * (Jt + Kt * r)) - t.y, h = Qt + 3 * Vt * r + e * (7 * Jt + 9 * Kt * r), s -= o = n / h, !(Math.abs(o) < i)); ++f)
+    ; return Math.abs(s) > Math.PI / 3 && (s = T(s) * Math.PI / 3), r = s * s, e = r * r * r, t.x = Mi * t.x * (Qt + 3 * Vt * r + e * (7 * Jt + 9 * Kt * r)) / Math.cos(s), !this.over && Math.abs(t.x) > Math.PI && (t.x = T(t.x) * Math.PI), t.y = Math.asin(Math.sin(s) / Mi), this.es !== 0 && (t.y = zt(t.y, this.apa)), t.x = y(t.x + this.long0, this.over), t; }
+var oo = ["eqearth", "Equal Earth", "Equal_Earth"], hr = { init: eo, forward: ho, inverse: no, names: oo };
+var Xt = 1e-10;
+function fo() { var t; if (this.phi1 = this.lat1, Math.abs(this.phi1) < Xt)
+    throw new Error; this.es ? (this.en = Z(this.es), this.m1 = q(this.phi1, this.am1 = Math.sin(this.phi1), t = Math.cos(this.phi1), this.en), this.am1 = t / (Math.sqrt(1 - this.es * this.am1 * this.am1) * this.am1), this.inverse = _o, this.forward = lo) : (Math.abs(this.phi1) + Xt >= v ? this.cphi1 = 0 : this.cphi1 = 1 / Math.tan(this.phi1), this.inverse = co, this.forward = mo); }
+function lo(t) { var i = y(t.x - (this.long0 || 0), this.over), a = t.y, s, r, e; return s = this.am1 + this.m1 - q(a, r = Math.sin(a), e = Math.cos(a), this.en), r = e * i / (s * Math.sqrt(1 - this.es * r * r)), t.x = s * Math.sin(r), t.y = this.am1 - s * Math.cos(r), t.x = this.a * t.x + (this.x0 || 0), t.y = this.a * t.y + (this.y0 || 0), t; }
+function _o(t) { t.x = (t.x - (this.x0 || 0)) / this.a, t.y = (t.y - (this.y0 || 0)) / this.a; var i, a, s, r; if (a = L(t.x, t.y = this.am1 - t.y), r = Y(this.am1 + this.m1 - a, this.es, this.en), (i = Math.abs(r)) < v)
+    i = Math.sin(r), s = a * Math.atan2(t.x, t.y) * Math.sqrt(1 - this.es * i * i) / Math.cos(r);
+else if (Math.abs(i - v) <= Xt)
+    s = 0;
+else
+    throw new Error; return t.x = y(s + (this.long0 || 0), this.over), t.y = ft(r), t; }
+function mo(t) { var i = y(t.x - (this.long0 || 0), this.over), a = t.y, s, r; return r = this.cphi1 + this.phi1 - a, Math.abs(r) > Xt ? (t.x = r * Math.sin(s = i * Math.cos(a) / r), t.y = this.cphi1 - r * Math.cos(s)) : t.x = t.y = 0, t.x = this.a * t.x + (this.x0 || 0), t.y = this.a * t.y + (this.y0 || 0), t; }
+function co(t) { t.x = (t.x - (this.x0 || 0)) / this.a, t.y = (t.y - (this.y0 || 0)) / this.a; var i, a, s = L(t.x, t.y = this.cphi1 - t.y); if (a = this.cphi1 + this.phi1 - s, Math.abs(a) > v)
+    throw new Error; return Math.abs(Math.abs(a) - v) <= Xt ? i = 0 : i = s * Math.atan2(t.x, t.y) / Math.cos(a), t.x = y(i + (this.long0 || 0), this.over), t.y = ft(a), t; }
+var uo = ["bonne", "Bonne (Werner lat_1=90)"], nr = { init: fo, names: uo };
+var or = { OBLIQUE: { forward: po, inverse: go }, TRANSVERSE: { forward: Eo, inverse: So } }, vi = { ROTATE: { o_alpha: "oAlpha", o_lon_c: "oLongC", o_lat_c: "oLatC" }, NEW_POLE: { o_lat_p: "oLatP", o_lon_p: "oLongP" }, NEW_EQUATOR: { o_lon_1: "oLong1", o_lat_1: "oLat1", o_lon_2: "oLong2", o_lat_2: "oLat2" } };
+function Mo() { if (this.title = this.title || "General Oblique Transformation", this.isIdentity = Ni.includes(this.o_proj), !this.o_proj)
+    throw new Error("Missing parameter: o_proj"); if (this.o_proj === "ob_tran")
+    throw new Error("Invalid value for o_proj: " + this.o_proj); let t = this.projStr.replace("+proj=ob_tran", "").replace("+o_proj=", "+proj=").trim(), i = it(t); if (!i)
+    throw new Error("Invalid parameter: o_proj. Unknown projection " + this.o_proj); i.long0 = 0, this.obliqueProjection = i; let a, s = Object.keys(vi), r = h => { if (typeof this[h] > "u")
+    return; let o = parseFloat(this[h]) * A; if (isNaN(o))
+    throw new Error("Invalid value for " + h + ": " + this[h]); return o; }; for (let h = 0; h < s.length; h++) {
+    let o = s[h], f = vi[o], m = Object.entries(f);
+    if (m.some(([c]) => typeof this[c] < "u")) {
+        a = f;
+        for (let c = 0; c < m.length; c++) {
+            let [u, M] = m[c], _ = r(u);
+            if (typeof _ > "u")
+                throw new Error("Missing parameter: " + u + ".");
+            this[M] = _;
         }
         break;
     }
-  }
-  p.x = this.a * x + this.x0;
-  p.y = this.a * y + this.y0;
-  return p;
-}
-function inverse13(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var x = p.x / this.a;
-  var y = p.y / this.a;
-  var lam, phi, cCe, sCe, q, rho, ab;
-  if (this.sphere) {
-    var cosz = 0, rh, sinz = 0;
-    rh = Math.sqrt(x * x + y * y);
-    phi = rh * 0.5;
-    if (phi > 1) {
-      return null;
-    }
-    phi = 2 * Math.asin(phi);
-    if (this.mode === this.OBLIQ || this.mode === this.EQUIT) {
-      sinz = Math.sin(phi);
-      cosz = Math.cos(phi);
-    }
-    switch (this.mode) {
-      case this.EQUIT:
-        phi = Math.abs(rh) <= EPSLN ? 0 : Math.asin(y * sinz / rh);
-        x *= sinz;
-        y = cosz * rh;
-        break;
-      case this.OBLIQ:
-        phi = Math.abs(rh) <= EPSLN ? this.lat0 : Math.asin(cosz * this.sinph0 + y * sinz * this.cosph0 / rh);
-        x *= sinz * this.cosph0;
-        y = (cosz - Math.sin(phi) * this.sinph0) * rh;
-        break;
-      case this.N_POLE:
-        y = -y;
-        phi = HALF_PI - phi;
-        break;
-      case this.S_POLE:
-        phi -= HALF_PI;
-        break;
-    }
-    lam = y === 0 && (this.mode === this.EQUIT || this.mode === this.OBLIQ) ? 0 : Math.atan2(x, y);
-  } else {
-    ab = 0;
-    if (this.mode === this.OBLIQ || this.mode === this.EQUIT) {
-      x /= this.dd;
-      y *= this.dd;
-      rho = Math.sqrt(x * x + y * y);
-      if (rho < EPSLN) {
-        p.x = this.long0;
-        p.y = this.lat0;
-        return p;
-      }
-      sCe = 2 * Math.asin(0.5 * rho / this.rq);
-      cCe = Math.cos(sCe);
-      x *= sCe = Math.sin(sCe);
-      if (this.mode === this.OBLIQ) {
-        ab = cCe * this.sinb1 + y * sCe * this.cosb1 / rho;
-        q = this.qp * ab;
-        y = rho * this.cosb1 * cCe - y * this.sinb1 * sCe;
-      } else {
-        ab = y * sCe / rho;
-        q = this.qp * ab;
-        y = rho * cCe;
-      }
-    } else if (this.mode === this.N_POLE || this.mode === this.S_POLE) {
-      if (this.mode === this.N_POLE) {
-        y = -y;
-      }
-      q = x * x + y * y;
-      if (!q) {
-        p.x = this.long0;
-        p.y = this.lat0;
-        return p;
-      }
-      ab = 1 - q / this.qp;
-      if (this.mode === this.S_POLE) {
-        ab = -ab;
-      }
-    }
-    lam = Math.atan2(x, y);
-    phi = authlat(Math.asin(ab), this.apa);
-  }
-  p.x = adjust_lon_default(this.long0 + lam, this.over);
-  p.y = phi;
-  return p;
-}
-var names15 = ["Lambert Azimuthal Equal Area", "Lambert_Azimuthal_Equal_Area", "laea"];
-var laea_default = {
-  init: init14,
-  forward: forward13,
-  inverse: inverse13,
-  names: names15,
-  S_POLE,
-  N_POLE,
-  EQUIT,
-  OBLIQ
-};
-
-// node_modules/proj4/lib/common/asinz.js
-function asinz_default(x) {
-  if (Math.abs(x) > 1) {
-    x = x > 1 ? 1 : -1;
-  }
-  return Math.asin(x);
-}
-
-// node_modules/proj4/lib/projections/aea.js
-function init15() {
-  if (Math.abs(this.lat1 + this.lat2) < EPSLN) {
-    return;
-  }
-  this.temp = this.b / this.a;
-  this.es = 1 - Math.pow(this.temp, 2);
-  this.e3 = Math.sqrt(this.es);
-  this.sin_po = Math.sin(this.lat1);
-  this.cos_po = Math.cos(this.lat1);
-  this.t1 = this.sin_po;
-  this.con = this.sin_po;
-  this.ms1 = msfnz_default(this.e3, this.sin_po, this.cos_po);
-  this.qs1 = qsfnz_default(this.e3, this.sin_po);
-  this.sin_po = Math.sin(this.lat2);
-  this.cos_po = Math.cos(this.lat2);
-  this.t2 = this.sin_po;
-  this.ms2 = msfnz_default(this.e3, this.sin_po, this.cos_po);
-  this.qs2 = qsfnz_default(this.e3, this.sin_po);
-  this.sin_po = Math.sin(this.lat0);
-  this.cos_po = Math.cos(this.lat0);
-  this.t3 = this.sin_po;
-  this.qs0 = qsfnz_default(this.e3, this.sin_po);
-  if (Math.abs(this.lat1 - this.lat2) > EPSLN) {
-    this.ns0 = (this.ms1 * this.ms1 - this.ms2 * this.ms2) / (this.qs2 - this.qs1);
-  } else {
-    this.ns0 = this.con;
-  }
-  this.c = this.ms1 * this.ms1 + this.ns0 * this.qs1;
-  this.rh = this.a * Math.sqrt(this.c - this.ns0 * this.qs0) / this.ns0;
-}
-function forward14(p) {
-  var lon = p.x;
-  var lat = p.y;
-  this.sin_phi = Math.sin(lat);
-  this.cos_phi = Math.cos(lat);
-  var qs = qsfnz_default(this.e3, this.sin_phi);
-  var rh1 = this.a * Math.sqrt(this.c - this.ns0 * qs) / this.ns0;
-  var theta = this.ns0 * adjust_lon_default(lon - this.long0, this.over);
-  var x = rh1 * Math.sin(theta) + this.x0;
-  var y = this.rh - rh1 * Math.cos(theta) + this.y0;
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse14(p) {
-  var rh1, qs, con, theta, lon, lat;
-  p.x -= this.x0;
-  p.y = this.rh - p.y + this.y0;
-  if (this.ns0 >= 0) {
-    rh1 = Math.sqrt(p.x * p.x + p.y * p.y);
-    con = 1;
-  } else {
-    rh1 = -Math.sqrt(p.x * p.x + p.y * p.y);
-    con = -1;
-  }
-  theta = 0;
-  if (rh1 !== 0) {
-    theta = Math.atan2(con * p.x, con * p.y);
-  }
-  con = rh1 * this.ns0 / this.a;
-  if (this.sphere) {
-    lat = Math.asin((this.c - con * con) / (2 * this.ns0));
-  } else {
-    qs = (this.c - con * con) / this.ns0;
-    lat = this.phi1z(this.e3, qs);
-  }
-  lon = adjust_lon_default(theta / this.ns0 + this.long0, this.over);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-function phi1z(eccent, qs) {
-  var sinphi, cosphi, con, com, dphi;
-  var phi = asinz_default(0.5 * qs);
-  if (eccent < EPSLN) {
-    return phi;
-  }
-  var eccnts = eccent * eccent;
-  for (var i = 1; i <= 25; i++) {
-    sinphi = Math.sin(phi);
-    cosphi = Math.cos(phi);
-    con = eccent * sinphi;
-    com = 1 - con * con;
-    dphi = 0.5 * com * com / cosphi * (qs / (1 - eccnts) - sinphi / com + 0.5 / eccent * Math.log((1 - con) / (1 + con)));
-    phi = phi + dphi;
-    if (Math.abs(dphi) <= 1e-7) {
-      return phi;
-    }
-  }
-  return null;
-}
-var names16 = ["Albers_Conic_Equal_Area", "Albers_Equal_Area", "Albers", "aea"];
-var aea_default = {
-  init: init15,
-  forward: forward14,
-  inverse: inverse14,
-  names: names16,
-  phi1z
-};
-
-// node_modules/proj4/lib/projections/gnom.js
-function init16() {
-  this.sin_p14 = Math.sin(this.lat0);
-  this.cos_p14 = Math.cos(this.lat0);
-  this.infinity_dist = 1e3 * this.a;
-  this.rc = 1;
-}
-function forward15(p) {
-  var sinphi, cosphi;
-  var dlon;
-  var coslon;
-  var ksp;
-  var g;
-  var x, y;
-  var lon = p.x;
-  var lat = p.y;
-  dlon = adjust_lon_default(lon - this.long0, this.over);
-  sinphi = Math.sin(lat);
-  cosphi = Math.cos(lat);
-  coslon = Math.cos(dlon);
-  g = this.sin_p14 * sinphi + this.cos_p14 * cosphi * coslon;
-  ksp = 1;
-  if (g > 0 || Math.abs(g) <= EPSLN) {
-    x = this.x0 + this.a * ksp * cosphi * Math.sin(dlon) / g;
-    y = this.y0 + this.a * ksp * (this.cos_p14 * sinphi - this.sin_p14 * cosphi * coslon) / g;
-  } else {
-    x = this.x0 + this.infinity_dist * cosphi * Math.sin(dlon);
-    y = this.y0 + this.infinity_dist * (this.cos_p14 * sinphi - this.sin_p14 * cosphi * coslon);
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse15(p) {
-  var rh;
-  var sinc, cosc;
-  var c;
-  var lon, lat;
-  p.x = (p.x - this.x0) / this.a;
-  p.y = (p.y - this.y0) / this.a;
-  p.x /= this.k0;
-  p.y /= this.k0;
-  if (rh = Math.sqrt(p.x * p.x + p.y * p.y)) {
-    c = Math.atan2(rh, this.rc);
-    sinc = Math.sin(c);
-    cosc = Math.cos(c);
-    lat = asinz_default(cosc * this.sin_p14 + p.y * sinc * this.cos_p14 / rh);
-    lon = Math.atan2(p.x * sinc, rh * this.cos_p14 * cosc - p.y * this.sin_p14 * sinc);
-    lon = adjust_lon_default(this.long0 + lon, this.over);
-  } else {
-    lat = this.phic0;
-    lon = 0;
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names17 = ["gnom"];
-var gnom_default = {
-  init: init16,
-  forward: forward15,
-  inverse: inverse15,
-  names: names17
-};
-
-// node_modules/proj4/lib/common/iqsfnz.js
-function iqsfnz_default(eccent, q) {
-  var temp = 1 - (1 - eccent * eccent) / (2 * eccent) * Math.log((1 - eccent) / (1 + eccent));
-  if (Math.abs(Math.abs(q) - temp) < 1e-6) {
-    if (q < 0) {
-      return -1 * HALF_PI;
-    } else {
-      return HALF_PI;
-    }
-  }
-  var phi = Math.asin(0.5 * q);
-  var dphi;
-  var sin_phi;
-  var cos_phi;
-  var con;
-  for (var i = 0; i < 30; i++) {
-    sin_phi = Math.sin(phi);
-    cos_phi = Math.cos(phi);
-    con = eccent * sin_phi;
-    dphi = Math.pow(1 - con * con, 2) / (2 * cos_phi) * (q / (1 - eccent * eccent) - sin_phi / (1 - con * con) + 0.5 / eccent * Math.log((1 - con) / (1 + con)));
-    phi += dphi;
-    if (Math.abs(dphi) <= 1e-10) {
-      return phi;
-    }
-  }
-  return NaN;
-}
-
-// node_modules/proj4/lib/projections/cea.js
-function init17() {
-  if (!this.sphere) {
-    this.k0 = msfnz_default(this.e, Math.sin(this.lat_ts), Math.cos(this.lat_ts));
-  }
-}
-function forward16(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var x, y;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  if (this.sphere) {
-    x = this.x0 + this.a * dlon * Math.cos(this.lat_ts);
-    y = this.y0 + this.a * Math.sin(lat) / Math.cos(this.lat_ts);
-  } else {
-    var qs = qsfnz_default(this.e, Math.sin(lat));
-    x = this.x0 + this.a * this.k0 * dlon;
-    y = this.y0 + this.a * qs * 0.5 / this.k0;
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse16(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var lon, lat;
-  if (this.sphere) {
-    lon = adjust_lon_default(this.long0 + p.x / this.a / Math.cos(this.lat_ts), this.over);
-    lat = Math.asin(p.y / this.a * Math.cos(this.lat_ts));
-  } else {
-    lat = iqsfnz_default(this.e, 2 * p.y * this.k0 / this.a);
-    lon = adjust_lon_default(this.long0 + p.x / (this.a * this.k0), this.over);
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names18 = ["cea"];
-var cea_default = {
-  init: init17,
-  forward: forward16,
-  inverse: inverse16,
-  names: names18
-};
-
-// node_modules/proj4/lib/projections/eqc.js
-function init18() {
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.lat0 = this.lat0 || 0;
-  this.long0 = this.long0 || 0;
-  this.lat_ts = this.lat_ts || 0;
-  this.title = this.title || "Equidistant Cylindrical (Plate Carre)";
-  this.rc = Math.cos(this.lat_ts);
-}
-function forward17(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  var dlat = adjust_lat_default(lat - this.lat0);
-  p.x = this.x0 + this.a * dlon * this.rc;
-  p.y = this.y0 + this.a * dlat;
-  return p;
-}
-function inverse17(p) {
-  var x = p.x;
-  var y = p.y;
-  p.x = adjust_lon_default(this.long0 + (x - this.x0) / (this.a * this.rc), this.over);
-  p.y = adjust_lat_default(this.lat0 + (y - this.y0) / this.a);
-  return p;
-}
-var names19 = ["Equirectangular", "Equidistant_Cylindrical", "Equidistant_Cylindrical_Spherical", "eqc"];
-var eqc_default = {
-  init: init18,
-  forward: forward17,
-  inverse: inverse17,
-  names: names19
-};
-
-// node_modules/proj4/lib/projections/poly.js
-var MAX_ITER3 = 20;
-function init19() {
-  this.temp = this.b / this.a;
-  this.es = 1 - Math.pow(this.temp, 2);
-  this.e = Math.sqrt(this.es);
-  this.e0 = e0fn_default(this.es);
-  this.e1 = e1fn_default(this.es);
-  this.e2 = e2fn_default(this.es);
-  this.e3 = e3fn_default(this.es);
-  this.ml0 = this.a * mlfn_default(this.e0, this.e1, this.e2, this.e3, this.lat0);
-}
-function forward18(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var x, y, el;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  el = dlon * Math.sin(lat);
-  if (this.sphere) {
-    if (Math.abs(lat) <= EPSLN) {
-      x = this.a * dlon;
-      y = -1 * this.a * this.lat0;
-    } else {
-      x = this.a * Math.sin(el) / Math.tan(lat);
-      y = this.a * (adjust_lat_default(lat - this.lat0) + (1 - Math.cos(el)) / Math.tan(lat));
-    }
-  } else {
-    if (Math.abs(lat) <= EPSLN) {
-      x = this.a * dlon;
-      y = -1 * this.ml0;
-    } else {
-      var nl = gN_default(this.a, this.e, Math.sin(lat)) / Math.tan(lat);
-      x = nl * Math.sin(el);
-      y = this.a * mlfn_default(this.e0, this.e1, this.e2, this.e3, lat) - this.ml0 + nl * (1 - Math.cos(el));
-    }
-  }
-  p.x = x + this.x0;
-  p.y = y + this.y0;
-  return p;
-}
-function inverse18(p) {
-  var lon, lat, x, y, i;
-  var al, bl;
-  var phi, dphi;
-  x = p.x - this.x0;
-  y = p.y - this.y0;
-  if (this.sphere) {
-    if (Math.abs(y + this.a * this.lat0) <= EPSLN) {
-      lon = adjust_lon_default(x / this.a + this.long0, this.over);
-      lat = 0;
-    } else {
-      al = this.lat0 + y / this.a;
-      bl = x * x / this.a / this.a + al * al;
-      phi = al;
-      var tanphi;
-      for (i = MAX_ITER3; i; --i) {
-        tanphi = Math.tan(phi);
-        dphi = -1 * (al * (phi * tanphi + 1) - phi - 0.5 * (phi * phi + bl) * tanphi) / ((phi - al) / tanphi - 1);
-        phi += dphi;
-        if (Math.abs(dphi) <= EPSLN) {
-          lat = phi;
-          break;
-        }
-      }
-      lon = adjust_lon_default(this.long0 + Math.asin(x * Math.tan(phi) / this.a) / Math.sin(lat), this.over);
-    }
-  } else {
-    if (Math.abs(y + this.ml0) <= EPSLN) {
-      lat = 0;
-      lon = adjust_lon_default(this.long0 + x / this.a, this.over);
-    } else {
-      al = (this.ml0 + y) / this.a;
-      bl = x * x / this.a / this.a + al * al;
-      phi = al;
-      var cl, mln, mlnp, ma;
-      var con;
-      for (i = MAX_ITER3; i; --i) {
-        con = this.e * Math.sin(phi);
-        cl = Math.sqrt(1 - con * con) * Math.tan(phi);
-        mln = this.a * mlfn_default(this.e0, this.e1, this.e2, this.e3, phi);
-        mlnp = this.e0 - 2 * this.e1 * Math.cos(2 * phi) + 4 * this.e2 * Math.cos(4 * phi) - 6 * this.e3 * Math.cos(6 * phi);
-        ma = mln / this.a;
-        dphi = (al * (cl * ma + 1) - ma - 0.5 * cl * (ma * ma + bl)) / (this.es * Math.sin(2 * phi) * (ma * ma + bl - 2 * al * ma) / (4 * cl) + (al - ma) * (cl * mlnp - 2 / Math.sin(2 * phi)) - mlnp);
-        phi -= dphi;
-        if (Math.abs(dphi) <= EPSLN) {
-          lat = phi;
-          break;
-        }
-      }
-      cl = Math.sqrt(1 - this.es * Math.pow(Math.sin(lat), 2)) * Math.tan(lat);
-      lon = adjust_lon_default(this.long0 + Math.asin(x * cl / this.a) / Math.sin(lat), this.over);
-    }
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names20 = ["Polyconic", "American_Polyconic", "poly"];
-var poly_default = {
-  init: init19,
-  forward: forward18,
-  inverse: inverse18,
-  names: names20
-};
-
-// node_modules/proj4/lib/projections/nzmg.js
-var iterations = 1;
-function init20() {
-  this.A = [];
-  this.A[1] = 0.6399175073;
-  this.A[2] = -0.1358797613;
-  this.A[3] = 0.063294409;
-  this.A[4] = -0.02526853;
-  this.A[5] = 0.0117879;
-  this.A[6] = -55161e-7;
-  this.A[7] = 26906e-7;
-  this.A[8] = -1333e-6;
-  this.A[9] = 67e-5;
-  this.A[10] = -34e-5;
-  this.B_re = [];
-  this.B_im = [];
-  this.B_re[1] = 0.7557853228;
-  this.B_im[1] = 0;
-  this.B_re[2] = 0.249204646;
-  this.B_im[2] = 3371507e-9;
-  this.B_re[3] = -1541739e-9;
-  this.B_im[3] = 0.04105856;
-  this.B_re[4] = -0.10162907;
-  this.B_im[4] = 0.01727609;
-  this.B_re[5] = -0.26623489;
-  this.B_im[5] = -0.36249218;
-  this.B_re[6] = -0.6870983;
-  this.B_im[6] = -1.1651967;
-  this.C_re = [];
-  this.C_im = [];
-  this.C_re[1] = 1.3231270439;
-  this.C_im[1] = 0;
-  this.C_re[2] = -0.577245789;
-  this.C_im[2] = -7809598e-9;
-  this.C_re[3] = 0.508307513;
-  this.C_im[3] = -0.112208952;
-  this.C_re[4] = -0.15094762;
-  this.C_im[4] = 0.18200602;
-  this.C_re[5] = 1.01418179;
-  this.C_im[5] = 1.64497696;
-  this.C_re[6] = 1.9660549;
-  this.C_im[6] = 2.5127645;
-  this.D = [];
-  this.D[1] = 1.5627014243;
-  this.D[2] = 0.5185406398;
-  this.D[3] = -0.03333098;
-  this.D[4] = -0.1052906;
-  this.D[5] = -0.0368594;
-  this.D[6] = 7317e-6;
-  this.D[7] = 0.0122;
-  this.D[8] = 394e-5;
-  this.D[9] = -13e-4;
-}
-function forward19(p) {
-  var n;
-  var lon = p.x;
-  var lat = p.y;
-  var delta_lat = lat - this.lat0;
-  var delta_lon = lon - this.long0;
-  var d_phi = delta_lat / SEC_TO_RAD * 1e-5;
-  var d_lambda = delta_lon;
-  var d_phi_n = 1;
-  var d_psi = 0;
-  for (n = 1; n <= 10; n++) {
-    d_phi_n = d_phi_n * d_phi;
-    d_psi = d_psi + this.A[n] * d_phi_n;
-  }
-  var th_re = d_psi;
-  var th_im = d_lambda;
-  var th_n_re = 1;
-  var th_n_im = 0;
-  var th_n_re1;
-  var th_n_im1;
-  var z_re = 0;
-  var z_im = 0;
-  for (n = 1; n <= 6; n++) {
-    th_n_re1 = th_n_re * th_re - th_n_im * th_im;
-    th_n_im1 = th_n_im * th_re + th_n_re * th_im;
-    th_n_re = th_n_re1;
-    th_n_im = th_n_im1;
-    z_re = z_re + this.B_re[n] * th_n_re - this.B_im[n] * th_n_im;
-    z_im = z_im + this.B_im[n] * th_n_re + this.B_re[n] * th_n_im;
-  }
-  p.x = z_im * this.a + this.x0;
-  p.y = z_re * this.a + this.y0;
-  return p;
-}
-function inverse19(p) {
-  var n;
-  var x = p.x;
-  var y = p.y;
-  var delta_x = x - this.x0;
-  var delta_y = y - this.y0;
-  var z_re = delta_y / this.a;
-  var z_im = delta_x / this.a;
-  var z_n_re = 1;
-  var z_n_im = 0;
-  var z_n_re1;
-  var z_n_im1;
-  var th_re = 0;
-  var th_im = 0;
-  for (n = 1; n <= 6; n++) {
-    z_n_re1 = z_n_re * z_re - z_n_im * z_im;
-    z_n_im1 = z_n_im * z_re + z_n_re * z_im;
-    z_n_re = z_n_re1;
-    z_n_im = z_n_im1;
-    th_re = th_re + this.C_re[n] * z_n_re - this.C_im[n] * z_n_im;
-    th_im = th_im + this.C_im[n] * z_n_re + this.C_re[n] * z_n_im;
-  }
-  for (var i = 0; i < this.iterations; i++) {
-    var th_n_re = th_re;
-    var th_n_im = th_im;
-    var th_n_re1;
-    var th_n_im1;
-    var num_re = z_re;
-    var num_im = z_im;
-    for (n = 2; n <= 6; n++) {
-      th_n_re1 = th_n_re * th_re - th_n_im * th_im;
-      th_n_im1 = th_n_im * th_re + th_n_re * th_im;
-      th_n_re = th_n_re1;
-      th_n_im = th_n_im1;
-      num_re = num_re + (n - 1) * (this.B_re[n] * th_n_re - this.B_im[n] * th_n_im);
-      num_im = num_im + (n - 1) * (this.B_im[n] * th_n_re + this.B_re[n] * th_n_im);
-    }
-    th_n_re = 1;
-    th_n_im = 0;
-    var den_re = this.B_re[1];
-    var den_im = this.B_im[1];
-    for (n = 2; n <= 6; n++) {
-      th_n_re1 = th_n_re * th_re - th_n_im * th_im;
-      th_n_im1 = th_n_im * th_re + th_n_re * th_im;
-      th_n_re = th_n_re1;
-      th_n_im = th_n_im1;
-      den_re = den_re + n * (this.B_re[n] * th_n_re - this.B_im[n] * th_n_im);
-      den_im = den_im + n * (this.B_im[n] * th_n_re + this.B_re[n] * th_n_im);
-    }
-    var den2 = den_re * den_re + den_im * den_im;
-    th_re = (num_re * den_re + num_im * den_im) / den2;
-    th_im = (num_im * den_re - num_re * den_im) / den2;
-  }
-  var d_psi = th_re;
-  var d_lambda = th_im;
-  var d_psi_n = 1;
-  var d_phi = 0;
-  for (n = 1; n <= 9; n++) {
-    d_psi_n = d_psi_n * d_psi;
-    d_phi = d_phi + this.D[n] * d_psi_n;
-  }
-  var lat = this.lat0 + d_phi * SEC_TO_RAD * 1e5;
-  var lon = this.long0 + d_lambda;
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names21 = ["New_Zealand_Map_Grid", "nzmg"];
-var nzmg_default = {
-  init: init20,
-  forward: forward19,
-  inverse: inverse19,
-  names: names21,
-  iterations
-};
-
-// node_modules/proj4/lib/projections/mill.js
-function init21() {
-}
-function forward20(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  var x = this.x0 + this.a * dlon;
-  var y = this.y0 + this.a * Math.log(Math.tan(Math.PI / 4 + lat / 2.5)) * 1.25;
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse20(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var lon = adjust_lon_default(this.long0 + p.x / this.a, this.over);
-  var lat = 2.5 * (Math.atan(Math.exp(0.8 * p.y / this.a)) - Math.PI / 4);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names22 = ["Miller_Cylindrical", "mill"];
-var mill_default = {
-  init: init21,
-  forward: forward20,
-  inverse: inverse20,
-  names: names22
-};
-
-// node_modules/proj4/lib/projections/sinu.js
-var MAX_ITER4 = 20;
-function init22() {
-  this.long0 = this.long0 || 0;
-  if (!this.sphere) {
-    this.en = pj_enfn_default(this.es);
-  } else {
-    this.n = 1;
-    this.m = 0;
-    this.es = 0;
-    this.C_y = Math.sqrt((this.m + 1) / this.n);
-    this.C_x = this.C_y / (this.m + 1);
-  }
-}
-function forward21(p) {
-  var x, y;
-  var lon = p.x;
-  var lat = p.y;
-  lon = adjust_lon_default(lon - this.long0, this.over);
-  if (this.sphere) {
-    if (!this.m) {
-      lat = this.n !== 1 ? Math.asin(this.n * Math.sin(lat)) : lat;
-    } else {
-      var k = this.n * Math.sin(lat);
-      for (var i = MAX_ITER4; i; --i) {
-        var V2 = (this.m * lat + Math.sin(lat) - k) / (this.m + Math.cos(lat));
-        lat -= V2;
-        if (Math.abs(V2) < EPSLN) {
-          break;
-        }
-      }
-    }
-    x = this.a * this.C_x * lon * (this.m + Math.cos(lat));
-    y = this.a * this.C_y * lat;
-  } else {
-    var s = Math.sin(lat);
-    var c = Math.cos(lat);
-    y = this.a * pj_mlfn_default(lat, s, c, this.en);
-    x = this.a * lon * c / Math.sqrt(1 - this.es * s * s);
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse21(p) {
-  var lat, temp, lon, s;
-  p.x -= this.x0;
-  lon = p.x / this.a;
-  p.y -= this.y0;
-  lat = p.y / this.a;
-  if (this.sphere) {
-    lat /= this.C_y;
-    lon = lon / (this.C_x * (this.m + Math.cos(lat)));
-    if (this.m) {
-      lat = asinz_default((this.m * lat + Math.sin(lat)) / this.n);
-    } else if (this.n !== 1) {
-      lat = asinz_default(Math.sin(lat) / this.n);
-    }
-    lon = adjust_lon_default(lon + this.long0, this.over);
-    lat = adjust_lat_default(lat);
-  } else {
-    lat = pj_inv_mlfn_default(p.y / this.a, this.es, this.en);
-    s = Math.abs(lat);
-    if (s < HALF_PI) {
-      s = Math.sin(lat);
-      temp = this.long0 + p.x * Math.sqrt(1 - this.es * s * s) / (this.a * Math.cos(lat));
-      lon = adjust_lon_default(temp, this.over);
-    } else if (s - EPSLN < HALF_PI) {
-      lon = this.long0;
-    }
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names23 = ["Sinusoidal", "sinu"];
-var sinu_default = {
-  init: init22,
-  forward: forward21,
-  inverse: inverse21,
-  names: names23
-};
-
-// node_modules/proj4/lib/projections/eck6.js
-function init23() {
-  this.sphere = true;
-  this.b = this.a;
-  this.m = 1;
-  this.n = 2.5707963267948966;
-  this.es = 0;
-  this.C_y = Math.sqrt((this.m + 1) / this.n);
-  this.C_x = this.C_y / (this.m + 1);
-}
-var forward22 = forward21;
-var inverse22 = inverse21;
-var names24 = ["Eckert_VI", "eck6"];
-var eck6_default = {
-  init: init23,
-  forward: forward22,
-  inverse: inverse22,
-  names: names24
-};
-
-// node_modules/proj4/lib/projections/moll.js
-function init24() {
-  this.x0 = this.x0 !== void 0 ? this.x0 : 0;
-  this.y0 = this.y0 !== void 0 ? this.y0 : 0;
-  this.long0 = this.long0 !== void 0 ? this.long0 : 0;
-}
-function forward23(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var delta_lon = adjust_lon_default(lon - this.long0, this.over);
-  var theta = lat;
-  var con = Math.PI * Math.sin(lat);
-  while (true) {
-    var delta_theta = -(theta + Math.sin(theta) - con) / (1 + Math.cos(theta));
-    theta += delta_theta;
-    if (Math.abs(delta_theta) < EPSLN) {
-      break;
-    }
-  }
-  theta /= 2;
-  if (Math.PI / 2 - Math.abs(lat) < EPSLN) {
-    delta_lon = 0;
-  }
-  var x = 0.900316316158 * this.a * delta_lon * Math.cos(theta) + this.x0;
-  var y = 1.4142135623731 * this.a * Math.sin(theta) + this.y0;
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse23(p) {
-  var theta;
-  var arg;
-  p.x -= this.x0;
-  p.y -= this.y0;
-  arg = p.y / (1.4142135623731 * this.a);
-  if (Math.abs(arg) > 0.999999999999) {
-    arg = 0.999999999999;
-  }
-  theta = Math.asin(arg);
-  var lon = adjust_lon_default(this.long0 + p.x / (0.900316316158 * this.a * Math.cos(theta)), this.over);
-  if (lon < -Math.PI) {
-    lon = -Math.PI;
-  }
-  if (lon > Math.PI) {
-    lon = Math.PI;
-  }
-  arg = (2 * theta + Math.sin(2 * theta)) / Math.PI;
-  if (Math.abs(arg) > 1) {
-    arg = 1;
-  }
-  var lat = Math.asin(arg);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names25 = ["Mollweide", "moll"];
-var moll_default = {
-  init: init24,
-  forward: forward23,
-  inverse: inverse23,
-  names: names25
-};
-
-// node_modules/proj4/lib/projections/eqdc.js
-function init25() {
-  if (Math.abs(this.lat1 + this.lat2) < EPSLN) {
-    return;
-  }
-  this.lat2 = this.lat2 || this.lat1;
-  this.temp = this.b / this.a;
-  this.es = 1 - Math.pow(this.temp, 2);
-  this.e = Math.sqrt(this.es);
-  this.e0 = e0fn_default(this.es);
-  this.e1 = e1fn_default(this.es);
-  this.e2 = e2fn_default(this.es);
-  this.e3 = e3fn_default(this.es);
-  this.sin_phi = Math.sin(this.lat1);
-  this.cos_phi = Math.cos(this.lat1);
-  this.ms1 = msfnz_default(this.e, this.sin_phi, this.cos_phi);
-  this.ml1 = mlfn_default(this.e0, this.e1, this.e2, this.e3, this.lat1);
-  if (Math.abs(this.lat1 - this.lat2) < EPSLN) {
-    this.ns = this.sin_phi;
-  } else {
-    this.sin_phi = Math.sin(this.lat2);
-    this.cos_phi = Math.cos(this.lat2);
-    this.ms2 = msfnz_default(this.e, this.sin_phi, this.cos_phi);
-    this.ml2 = mlfn_default(this.e0, this.e1, this.e2, this.e3, this.lat2);
-    this.ns = (this.ms1 - this.ms2) / (this.ml2 - this.ml1);
-  }
-  this.g = this.ml1 + this.ms1 / this.ns;
-  this.ml0 = mlfn_default(this.e0, this.e1, this.e2, this.e3, this.lat0);
-  this.rh = this.a * (this.g - this.ml0);
-}
-function forward24(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var rh1;
-  if (this.sphere) {
-    rh1 = this.a * (this.g - lat);
-  } else {
-    var ml = mlfn_default(this.e0, this.e1, this.e2, this.e3, lat);
-    rh1 = this.a * (this.g - ml);
-  }
-  var theta = this.ns * adjust_lon_default(lon - this.long0, this.over);
-  var x = this.x0 + rh1 * Math.sin(theta);
-  var y = this.y0 + this.rh - rh1 * Math.cos(theta);
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse24(p) {
-  p.x -= this.x0;
-  p.y = this.rh - p.y + this.y0;
-  var con, rh1, lat, lon;
-  if (this.ns >= 0) {
-    rh1 = Math.sqrt(p.x * p.x + p.y * p.y);
-    con = 1;
-  } else {
-    rh1 = -Math.sqrt(p.x * p.x + p.y * p.y);
-    con = -1;
-  }
-  var theta = 0;
-  if (rh1 !== 0) {
-    theta = Math.atan2(con * p.x, con * p.y);
-  }
-  if (this.sphere) {
-    lon = adjust_lon_default(this.long0 + theta / this.ns, this.over);
-    lat = adjust_lat_default(this.g - rh1 / this.a);
-    p.x = lon;
-    p.y = lat;
-    return p;
-  } else {
-    var ml = this.g - rh1 / this.a;
-    lat = imlfn_default(ml, this.e0, this.e1, this.e2, this.e3);
-    lon = adjust_lon_default(this.long0 + theta / this.ns, this.over);
-    p.x = lon;
-    p.y = lat;
-    return p;
-  }
-}
-var names26 = ["Equidistant_Conic", "eqdc"];
-var eqdc_default = {
-  init: init25,
-  forward: forward24,
-  inverse: inverse24,
-  names: names26
-};
-
-// node_modules/proj4/lib/projections/vandg.js
-function init26() {
-  this.R = this.a;
-}
-function forward25(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  var x, y;
-  if (Math.abs(lat) <= EPSLN) {
-    x = this.x0 + this.R * dlon;
-    y = this.y0;
-    p.x = x;
-    p.y = y;
-    return p;
-  }
-  var theta = asinz_default(2 * Math.abs(lat / Math.PI));
-  if (Math.abs(dlon) <= EPSLN || Math.abs(Math.abs(lat) - HALF_PI) <= EPSLN) {
-    x = this.x0;
-    if (lat >= 0) {
-      y = this.y0 + Math.PI * this.R * Math.tan(0.5 * theta);
-    } else {
-      y = this.y0 + Math.PI * this.R * -Math.tan(0.5 * theta);
-    }
-    p.x = x;
-    p.y = y;
-    return p;
-  }
-  var al = 0.5 * Math.abs(Math.PI / dlon - dlon / Math.PI);
-  var asq = al * al;
-  var sinth = Math.sin(theta);
-  var costh = Math.cos(theta);
-  var g = costh / (sinth + costh - 1);
-  var gsq = g * g;
-  var m = g * (2 / sinth - 1);
-  var msq = m * m;
-  var con = Math.PI * this.R * (al * (g - msq) + Math.sqrt(asq * (g - msq) * (g - msq) - (msq + asq) * (gsq - msq))) / (msq + asq);
-  if (dlon < 0) {
-    con = -con;
-  }
-  x = this.x0 + con;
-  var q = asq + g;
-  con = Math.PI * this.R * (m * q - al * Math.sqrt((msq + asq) * (asq + 1) - q * q)) / (msq + asq);
-  if (lat >= 0) {
-    y = this.y0 + con;
-  } else {
-    y = this.y0 - con;
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse25(p) {
-  var lon, lat;
-  var xx, yy, xys, c1, c2, c3;
-  var a1;
-  var m1;
-  var con;
-  var th1;
-  var d;
-  p.x -= this.x0;
-  p.y -= this.y0;
-  con = Math.PI * this.R;
-  xx = p.x / con;
-  yy = p.y / con;
-  xys = xx * xx + yy * yy;
-  c1 = -Math.abs(yy) * (1 + xys);
-  c2 = c1 - 2 * yy * yy + xx * xx;
-  c3 = -2 * c1 + 1 + 2 * yy * yy + xys * xys;
-  d = yy * yy / c3 + (2 * c2 * c2 * c2 / c3 / c3 / c3 - 9 * c1 * c2 / c3 / c3) / 27;
-  a1 = (c1 - c2 * c2 / 3 / c3) / c3;
-  m1 = 2 * Math.sqrt(-a1 / 3);
-  con = 3 * d / a1 / m1;
-  if (Math.abs(con) > 1) {
-    if (con >= 0) {
-      con = 1;
-    } else {
-      con = -1;
-    }
-  }
-  th1 = Math.acos(con) / 3;
-  if (p.y >= 0) {
-    lat = (-m1 * Math.cos(th1 + Math.PI / 3) - c2 / 3 / c3) * Math.PI;
-  } else {
-    lat = -(-m1 * Math.cos(th1 + Math.PI / 3) - c2 / 3 / c3) * Math.PI;
-  }
-  if (Math.abs(xx) < EPSLN) {
-    lon = this.long0;
-  } else {
-    lon = adjust_lon_default(this.long0 + Math.PI * (xys - 1 + Math.sqrt(1 + 2 * (xx * xx - yy * yy) + xys * xys)) / 2 / xx, this.over);
-  }
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names27 = ["Van_der_Grinten_I", "VanDerGrinten", "Van_der_Grinten", "vandg"];
-var vandg_default = {
-  init: init26,
-  forward: forward25,
-  inverse: inverse25,
-  names: names27
-};
-
-// node_modules/proj4/lib/common/vincenty.js
-function vincentyInverse(lat1, lon1, lat2, lon2, a, f) {
-  const L = lon2 - lon1;
-  const U1 = Math.atan((1 - f) * Math.tan(lat1));
-  const U2 = Math.atan((1 - f) * Math.tan(lat2));
-  const sinU1 = Math.sin(U1), cosU1 = Math.cos(U1);
-  const sinU2 = Math.sin(U2), cosU2 = Math.cos(U2);
-  let lambda = L, lambdaP, iterLimit = 100;
-  let sinLambda, cosLambda, sinSigma, cosSigma, sigma, sinAlpha, cos2Alpha, cos2SigmaM, C;
-  let uSq, A5, B, deltaSigma, s;
-  do {
-    sinLambda = Math.sin(lambda);
-    cosLambda = Math.cos(lambda);
-    sinSigma = Math.sqrt(
-      cosU2 * sinLambda * (cosU2 * sinLambda) + (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda) * (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda)
-    );
-    if (sinSigma === 0) {
-      return { azi1: 0, s12: 0 };
-    }
-    cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda;
-    sigma = Math.atan2(sinSigma, cosSigma);
-    sinAlpha = cosU1 * cosU2 * sinLambda / sinSigma;
-    cos2Alpha = 1 - sinAlpha * sinAlpha;
-    cos2SigmaM = cos2Alpha !== 0 ? cosSigma - 2 * sinU1 * sinU2 / cos2Alpha : 0;
-    C = f / 16 * cos2Alpha * (4 + f * (4 - 3 * cos2Alpha));
-    lambdaP = lambda;
-    lambda = L + (1 - C) * f * sinAlpha * (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
-  } while (Math.abs(lambda - lambdaP) > 1e-12 && --iterLimit > 0);
-  if (iterLimit === 0) {
-    return { azi1: NaN, s12: NaN };
-  }
-  uSq = cos2Alpha * (a * a - a * (1 - f) * (a * (1 - f))) / (a * (1 - f) * (a * (1 - f)));
-  A5 = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
-  B = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
-  deltaSigma = B * sinSigma * (cos2SigmaM + B / 4 * (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) - B / 6 * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
-  s = a * (1 - f) * A5 * (sigma - deltaSigma);
-  const azi1 = Math.atan2(cosU2 * sinLambda, cosU1 * sinU2 - sinU1 * cosU2 * cosLambda);
-  return { azi1, s12: s };
-}
-function vincentyDirect(lat1, lon1, azi1, s12, a, f) {
-  const U1 = Math.atan((1 - f) * Math.tan(lat1));
-  const sinU1 = Math.sin(U1), cosU1 = Math.cos(U1);
-  const sinAlpha1 = Math.sin(azi1), cosAlpha1 = Math.cos(azi1);
-  const sigma1 = Math.atan2(sinU1, cosU1 * cosAlpha1);
-  const sinAlpha = cosU1 * sinAlpha1;
-  const cos2Alpha = 1 - sinAlpha * sinAlpha;
-  const uSq = cos2Alpha * (a * a - a * (1 - f) * (a * (1 - f))) / (a * (1 - f) * (a * (1 - f)));
-  const A5 = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
-  const B = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
-  let sigma = s12 / (a * (1 - f) * A5), sigmaP, iterLimit = 100;
-  let cos2SigmaM, sinSigma, cosSigma, deltaSigma;
-  do {
-    cos2SigmaM = Math.cos(2 * sigma1 + sigma);
-    sinSigma = Math.sin(sigma);
-    cosSigma = Math.cos(sigma);
-    deltaSigma = B * sinSigma * (cos2SigmaM + B / 4 * (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) - B / 6 * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
-    sigmaP = sigma;
-    sigma = s12 / (a * (1 - f) * A5) + deltaSigma;
-  } while (Math.abs(sigma - sigmaP) > 1e-12 && --iterLimit > 0);
-  if (iterLimit === 0) {
-    return { lat2: NaN, lon2: NaN };
-  }
-  const tmp = sinU1 * sinSigma - cosU1 * cosSigma * cosAlpha1;
-  const lat2 = Math.atan2(
-    sinU1 * cosSigma + cosU1 * sinSigma * cosAlpha1,
-    (1 - f) * Math.sqrt(sinAlpha * sinAlpha + tmp * tmp)
-  );
-  const lambda = Math.atan2(
-    sinSigma * sinAlpha1,
-    cosU1 * cosSigma - sinU1 * sinSigma * cosAlpha1
-  );
-  const C = f / 16 * cos2Alpha * (4 + f * (4 - 3 * cos2Alpha));
-  const L = lambda - (1 - C) * f * sinAlpha * (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
-  const lon2 = lon1 + L;
-  return { lat2, lon2 };
-}
-
-// node_modules/proj4/lib/projections/aeqd.js
-function init27() {
-  this.sin_p12 = Math.sin(this.lat0);
-  this.cos_p12 = Math.cos(this.lat0);
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.long0 = this.long0 || 0;
-  this.f = this.es / (1 + Math.sqrt(1 - this.es));
-}
-function forward26(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var sinphi = Math.sin(p.y);
-  var cosphi = Math.cos(p.y);
-  var dlon = adjust_lon_default(lon - this.long0, this.over);
-  var e0, e1, e2, e3, Mlp, Ml, c, kp, cos_c, vars, azi1;
-  if (this.sphere) {
-    if (Math.abs(this.sin_p12 - 1) <= EPSLN) {
-      p.x = this.x0 + this.a * (HALF_PI - lat) * Math.sin(dlon);
-      p.y = this.y0 - this.a * (HALF_PI - lat) * Math.cos(dlon);
-      return p;
-    } else if (Math.abs(this.sin_p12 + 1) <= EPSLN) {
-      p.x = this.x0 + this.a * (HALF_PI + lat) * Math.sin(dlon);
-      p.y = this.y0 + this.a * (HALF_PI + lat) * Math.cos(dlon);
-      return p;
-    } else {
-      cos_c = this.sin_p12 * sinphi + this.cos_p12 * cosphi * Math.cos(dlon);
-      c = Math.acos(cos_c);
-      kp = c ? c / Math.sin(c) : 1;
-      p.x = this.x0 + this.a * kp * cosphi * Math.sin(dlon);
-      p.y = this.y0 + this.a * kp * (this.cos_p12 * sinphi - this.sin_p12 * cosphi * Math.cos(dlon));
-      return p;
-    }
-  } else {
-    e0 = e0fn_default(this.es);
-    e1 = e1fn_default(this.es);
-    e2 = e2fn_default(this.es);
-    e3 = e3fn_default(this.es);
-    if (Math.abs(this.sin_p12 - 1) <= EPSLN) {
-      Mlp = this.a * mlfn_default(e0, e1, e2, e3, HALF_PI);
-      Ml = this.a * mlfn_default(e0, e1, e2, e3, lat);
-      p.x = this.x0 + (Mlp - Ml) * Math.sin(dlon);
-      p.y = this.y0 - (Mlp - Ml) * Math.cos(dlon);
-      return p;
-    } else if (Math.abs(this.sin_p12 + 1) <= EPSLN) {
-      Mlp = this.a * mlfn_default(e0, e1, e2, e3, HALF_PI);
-      Ml = this.a * mlfn_default(e0, e1, e2, e3, lat);
-      p.x = this.x0 + (Mlp + Ml) * Math.sin(dlon);
-      p.y = this.y0 + (Mlp + Ml) * Math.cos(dlon);
-      return p;
-    } else {
-      if (Math.abs(lon) < EPSLN && Math.abs(lat - this.lat0) < EPSLN) {
-        p.x = this.x0;
-        p.y = this.y0;
-        return p;
-      }
-      vars = vincentyInverse(this.lat0, this.long0, lat, lon, this.a, this.f);
-      azi1 = vars.azi1;
-      p.x = this.x0 + vars.s12 * Math.sin(azi1);
-      p.y = this.y0 + vars.s12 * Math.cos(azi1);
-      return p;
-    }
-  }
-}
-function inverse26(p) {
-  p.x -= this.x0;
-  p.y -= this.y0;
-  var rh, z, sinz, cosz, lon, lat, con, e0, e1, e2, e3, Mlp, M2, azi1, s12, vars;
-  if (this.sphere) {
-    rh = Math.sqrt(p.x * p.x + p.y * p.y);
-    if (rh > 2 * HALF_PI * this.a) {
-      return;
-    }
-    z = rh / this.a;
-    sinz = Math.sin(z);
-    cosz = Math.cos(z);
-    lon = this.long0;
-    if (Math.abs(rh) <= EPSLN) {
-      lat = this.lat0;
-    } else {
-      lat = asinz_default(cosz * this.sin_p12 + p.y * sinz * this.cos_p12 / rh);
-      con = Math.abs(this.lat0) - HALF_PI;
-      if (Math.abs(con) <= EPSLN) {
-        if (this.lat0 >= 0) {
-          lon = adjust_lon_default(this.long0 + Math.atan2(p.x, -p.y), this.over);
-        } else {
-          lon = adjust_lon_default(this.long0 - Math.atan2(-p.x, p.y), this.over);
-        }
-      } else {
-        lon = adjust_lon_default(this.long0 + Math.atan2(p.x * sinz, rh * this.cos_p12 * cosz - p.y * this.sin_p12 * sinz), this.over);
-      }
-    }
-    p.x = lon;
-    p.y = lat;
-    return p;
-  } else {
-    e0 = e0fn_default(this.es);
-    e1 = e1fn_default(this.es);
-    e2 = e2fn_default(this.es);
-    e3 = e3fn_default(this.es);
-    if (Math.abs(this.sin_p12 - 1) <= EPSLN) {
-      Mlp = this.a * mlfn_default(e0, e1, e2, e3, HALF_PI);
-      rh = Math.sqrt(p.x * p.x + p.y * p.y);
-      M2 = Mlp - rh;
-      lat = imlfn_default(M2 / this.a, e0, e1, e2, e3);
-      lon = adjust_lon_default(this.long0 + Math.atan2(p.x, -1 * p.y), this.over);
-      p.x = lon;
-      p.y = lat;
-      return p;
-    } else if (Math.abs(this.sin_p12 + 1) <= EPSLN) {
-      Mlp = this.a * mlfn_default(e0, e1, e2, e3, HALF_PI);
-      rh = Math.sqrt(p.x * p.x + p.y * p.y);
-      M2 = rh - Mlp;
-      lat = imlfn_default(M2 / this.a, e0, e1, e2, e3);
-      lon = adjust_lon_default(this.long0 + Math.atan2(p.x, p.y), this.over);
-      p.x = lon;
-      p.y = lat;
-      return p;
-    } else {
-      azi1 = Math.atan2(p.x, p.y);
-      s12 = Math.sqrt(p.x * p.x + p.y * p.y);
-      vars = vincentyDirect(this.lat0, this.long0, azi1, s12, this.a, this.f);
-      p.x = vars.lon2;
-      p.y = vars.lat2;
-      return p;
-    }
-  }
-}
-var names28 = ["Azimuthal_Equidistant", "aeqd"];
-var aeqd_default = {
-  init: init27,
-  forward: forward26,
-  inverse: inverse26,
-  names: names28
-};
-
-// node_modules/proj4/lib/projections/ortho.js
-function init28() {
-  this.sin_p14 = Math.sin(this.lat0 || 0);
-  this.cos_p14 = Math.cos(this.lat0 || 0);
-}
-function forward27(p) {
-  var sinphi, cosphi;
-  var dlon;
-  var coslon;
-  var ksp;
-  var g, x, y;
-  var lon = p.x;
-  var lat = p.y;
-  dlon = adjust_lon_default(lon - (this.long0 || 0), this.over);
-  sinphi = Math.sin(lat);
-  cosphi = Math.cos(lat);
-  coslon = Math.cos(dlon);
-  g = this.sin_p14 * sinphi + this.cos_p14 * cosphi * coslon;
-  ksp = 1;
-  if (g > 0 || Math.abs(g) <= EPSLN) {
-    x = (this.x0 || 0) + this.a * ksp * cosphi * Math.sin(dlon);
-    y = (this.y0 || 0) + this.a * ksp * (this.cos_p14 * sinphi - this.sin_p14 * cosphi * coslon);
-  }
-  p.x = x;
-  p.y = y;
-  return p;
-}
-function inverse27(p) {
-  var rh;
-  var z;
-  var sinz, cosz;
-  var con;
-  var lon, lat;
-  var long0, lat0;
-  p.x -= this.x0 || 0;
-  p.y -= this.y0 || 0;
-  rh = Math.sqrt(p.x * p.x + p.y * p.y);
-  z = asinz_default(rh / this.a);
-  sinz = Math.sin(z);
-  cosz = Math.cos(z);
-  long0 = this.long0 || 0;
-  lat0 = this.lat0 || 0;
-  lon = long0;
-  if (Math.abs(rh) <= EPSLN) {
-    lat = lat0;
-    p.x = lon;
-    p.y = lat;
-    return p;
-  }
-  lat = asinz_default(cosz * this.sin_p14 + p.y * sinz * this.cos_p14 / rh);
-  con = Math.abs(lat0) - HALF_PI;
-  if (Math.abs(con) <= EPSLN) {
-    if (lat0 >= 0) {
-      lon = adjust_lon_default(long0 + Math.atan2(p.x, -p.y), this.over);
-    } else {
-      lon = adjust_lon_default(long0 - Math.atan2(-p.x, p.y), this.over);
-    }
-    p.x = lon;
-    p.y = lat;
-    return p;
-  }
-  lon = adjust_lon_default(long0 + Math.atan2(p.x * sinz, rh * this.cos_p14 * cosz - p.y * this.sin_p14 * sinz), this.over);
-  p.x = lon;
-  p.y = lat;
-  return p;
-}
-var names29 = ["ortho"];
-var ortho_default = {
-  init: init28,
-  forward: forward27,
-  inverse: inverse27,
-  names: names29
-};
-
-// node_modules/proj4/lib/projections/qsc.js
-var FACE_ENUM = {
-  FRONT: 1,
-  RIGHT: 2,
-  BACK: 3,
-  LEFT: 4,
-  TOP: 5,
-  BOTTOM: 6
-};
-var AREA_ENUM = {
-  AREA_0: 1,
-  AREA_1: 2,
-  AREA_2: 3,
-  AREA_3: 4
-};
-function init29() {
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.lat0 = this.lat0 || 0;
-  this.long0 = this.long0 || 0;
-  this.lat_ts = this.lat_ts || 0;
-  this.title = this.title || "Quadrilateralized Spherical Cube";
-  if (this.lat0 >= HALF_PI - FORTPI / 2) {
-    this.face = FACE_ENUM.TOP;
-  } else if (this.lat0 <= -(HALF_PI - FORTPI / 2)) {
-    this.face = FACE_ENUM.BOTTOM;
-  } else if (Math.abs(this.long0) <= FORTPI) {
-    this.face = FACE_ENUM.FRONT;
-  } else if (Math.abs(this.long0) <= HALF_PI + FORTPI) {
-    this.face = this.long0 > 0 ? FACE_ENUM.RIGHT : FACE_ENUM.LEFT;
-  } else {
-    this.face = FACE_ENUM.BACK;
-  }
-  if (this.es !== 0) {
-    this.one_minus_f = 1 - (this.a - this.b) / this.a;
-    this.one_minus_f_squared = this.one_minus_f * this.one_minus_f;
-  }
-}
-function forward28(p) {
-  var xy = { x: 0, y: 0 };
-  var lat, lon;
-  var theta, phi;
-  var t, mu;
-  var area = { value: 0 };
-  p.x -= this.long0;
-  if (this.es !== 0) {
-    lat = Math.atan(this.one_minus_f_squared * Math.tan(p.y));
-  } else {
-    lat = p.y;
-  }
-  lon = p.x;
-  if (this.face === FACE_ENUM.TOP) {
-    phi = HALF_PI - lat;
-    if (lon >= FORTPI && lon <= HALF_PI + FORTPI) {
-      area.value = AREA_ENUM.AREA_0;
-      theta = lon - HALF_PI;
-    } else if (lon > HALF_PI + FORTPI || lon <= -(HALF_PI + FORTPI)) {
-      area.value = AREA_ENUM.AREA_1;
-      theta = lon > 0 ? lon - SPI : lon + SPI;
-    } else if (lon > -(HALF_PI + FORTPI) && lon <= -FORTPI) {
-      area.value = AREA_ENUM.AREA_2;
-      theta = lon + HALF_PI;
-    } else {
-      area.value = AREA_ENUM.AREA_3;
-      theta = lon;
-    }
-  } else if (this.face === FACE_ENUM.BOTTOM) {
-    phi = HALF_PI + lat;
-    if (lon >= FORTPI && lon <= HALF_PI + FORTPI) {
-      area.value = AREA_ENUM.AREA_0;
-      theta = -lon + HALF_PI;
-    } else if (lon < FORTPI && lon >= -FORTPI) {
-      area.value = AREA_ENUM.AREA_1;
-      theta = -lon;
-    } else if (lon < -FORTPI && lon >= -(HALF_PI + FORTPI)) {
-      area.value = AREA_ENUM.AREA_2;
-      theta = -lon - HALF_PI;
-    } else {
-      area.value = AREA_ENUM.AREA_3;
-      theta = lon > 0 ? -lon + SPI : -lon - SPI;
-    }
-  } else {
-    var q, r, s;
-    var sinlat, coslat;
-    var sinlon, coslon;
-    if (this.face === FACE_ENUM.RIGHT) {
-      lon = qsc_shift_lon_origin(lon, +HALF_PI);
-    } else if (this.face === FACE_ENUM.BACK) {
-      lon = qsc_shift_lon_origin(lon, +SPI);
-    } else if (this.face === FACE_ENUM.LEFT) {
-      lon = qsc_shift_lon_origin(lon, -HALF_PI);
-    }
-    sinlat = Math.sin(lat);
-    coslat = Math.cos(lat);
-    sinlon = Math.sin(lon);
-    coslon = Math.cos(lon);
-    q = coslat * coslon;
-    r = coslat * sinlon;
-    s = sinlat;
-    if (this.face === FACE_ENUM.FRONT) {
-      phi = Math.acos(q);
-      theta = qsc_fwd_equat_face_theta(phi, s, r, area);
-    } else if (this.face === FACE_ENUM.RIGHT) {
-      phi = Math.acos(r);
-      theta = qsc_fwd_equat_face_theta(phi, s, -q, area);
-    } else if (this.face === FACE_ENUM.BACK) {
-      phi = Math.acos(-q);
-      theta = qsc_fwd_equat_face_theta(phi, s, -r, area);
-    } else if (this.face === FACE_ENUM.LEFT) {
-      phi = Math.acos(-r);
-      theta = qsc_fwd_equat_face_theta(phi, s, q, area);
-    } else {
-      phi = theta = 0;
-      area.value = AREA_ENUM.AREA_0;
-    }
-  }
-  mu = Math.atan(12 / SPI * (theta + Math.acos(Math.sin(theta) * Math.cos(FORTPI)) - HALF_PI));
-  t = Math.sqrt((1 - Math.cos(phi)) / (Math.cos(mu) * Math.cos(mu)) / (1 - Math.cos(Math.atan(1 / Math.cos(theta)))));
-  if (area.value === AREA_ENUM.AREA_1) {
-    mu += HALF_PI;
-  } else if (area.value === AREA_ENUM.AREA_2) {
-    mu += SPI;
-  } else if (area.value === AREA_ENUM.AREA_3) {
-    mu += 1.5 * SPI;
-  }
-  xy.x = t * Math.cos(mu);
-  xy.y = t * Math.sin(mu);
-  xy.x = xy.x * this.a + this.x0;
-  xy.y = xy.y * this.a + this.y0;
-  p.x = xy.x;
-  p.y = xy.y;
-  return p;
-}
-function inverse28(p) {
-  var lp = { lam: 0, phi: 0 };
-  var mu, nu, cosmu, tannu;
-  var tantheta, theta, cosphi, phi;
-  var t;
-  var area = { value: 0 };
-  p.x = (p.x - this.x0) / this.a;
-  p.y = (p.y - this.y0) / this.a;
-  nu = Math.atan(Math.sqrt(p.x * p.x + p.y * p.y));
-  mu = Math.atan2(p.y, p.x);
-  if (p.x >= 0 && p.x >= Math.abs(p.y)) {
-    area.value = AREA_ENUM.AREA_0;
-  } else if (p.y >= 0 && p.y >= Math.abs(p.x)) {
-    area.value = AREA_ENUM.AREA_1;
-    mu -= HALF_PI;
-  } else if (p.x < 0 && -p.x >= Math.abs(p.y)) {
-    area.value = AREA_ENUM.AREA_2;
-    mu = mu < 0 ? mu + SPI : mu - SPI;
-  } else {
-    area.value = AREA_ENUM.AREA_3;
-    mu += HALF_PI;
-  }
-  t = SPI / 12 * Math.tan(mu);
-  tantheta = Math.sin(t) / (Math.cos(t) - 1 / Math.sqrt(2));
-  theta = Math.atan(tantheta);
-  cosmu = Math.cos(mu);
-  tannu = Math.tan(nu);
-  cosphi = 1 - cosmu * cosmu * tannu * tannu * (1 - Math.cos(Math.atan(1 / Math.cos(theta))));
-  if (cosphi < -1) {
-    cosphi = -1;
-  } else if (cosphi > 1) {
-    cosphi = 1;
-  }
-  if (this.face === FACE_ENUM.TOP) {
-    phi = Math.acos(cosphi);
-    lp.phi = HALF_PI - phi;
-    if (area.value === AREA_ENUM.AREA_0) {
-      lp.lam = theta + HALF_PI;
-    } else if (area.value === AREA_ENUM.AREA_1) {
-      lp.lam = theta < 0 ? theta + SPI : theta - SPI;
-    } else if (area.value === AREA_ENUM.AREA_2) {
-      lp.lam = theta - HALF_PI;
-    } else {
-      lp.lam = theta;
-    }
-  } else if (this.face === FACE_ENUM.BOTTOM) {
-    phi = Math.acos(cosphi);
-    lp.phi = phi - HALF_PI;
-    if (area.value === AREA_ENUM.AREA_0) {
-      lp.lam = -theta + HALF_PI;
-    } else if (area.value === AREA_ENUM.AREA_1) {
-      lp.lam = -theta;
-    } else if (area.value === AREA_ENUM.AREA_2) {
-      lp.lam = -theta - HALF_PI;
-    } else {
-      lp.lam = theta < 0 ? -theta - SPI : -theta + SPI;
-    }
-  } else {
-    var q, r, s;
-    q = cosphi;
-    t = q * q;
-    if (t >= 1) {
-      s = 0;
-    } else {
-      s = Math.sqrt(1 - t) * Math.sin(theta);
-    }
-    t += s * s;
-    if (t >= 1) {
-      r = 0;
-    } else {
-      r = Math.sqrt(1 - t);
-    }
-    if (area.value === AREA_ENUM.AREA_1) {
-      t = r;
-      r = -s;
-      s = t;
-    } else if (area.value === AREA_ENUM.AREA_2) {
-      r = -r;
-      s = -s;
-    } else if (area.value === AREA_ENUM.AREA_3) {
-      t = r;
-      r = s;
-      s = -t;
-    }
-    if (this.face === FACE_ENUM.RIGHT) {
-      t = q;
-      q = -r;
-      r = t;
-    } else if (this.face === FACE_ENUM.BACK) {
-      q = -q;
-      r = -r;
-    } else if (this.face === FACE_ENUM.LEFT) {
-      t = q;
-      q = r;
-      r = -t;
-    }
-    lp.phi = Math.acos(-s) - HALF_PI;
-    lp.lam = Math.atan2(r, q);
-    if (this.face === FACE_ENUM.RIGHT) {
-      lp.lam = qsc_shift_lon_origin(lp.lam, -HALF_PI);
-    } else if (this.face === FACE_ENUM.BACK) {
-      lp.lam = qsc_shift_lon_origin(lp.lam, -SPI);
-    } else if (this.face === FACE_ENUM.LEFT) {
-      lp.lam = qsc_shift_lon_origin(lp.lam, +HALF_PI);
-    }
-  }
-  if (this.es !== 0) {
-    var invert_sign;
-    var tanphi, xa;
-    invert_sign = lp.phi < 0 ? 1 : 0;
-    tanphi = Math.tan(lp.phi);
-    xa = this.b / Math.sqrt(tanphi * tanphi + this.one_minus_f_squared);
-    lp.phi = Math.atan(Math.sqrt(this.a * this.a - xa * xa) / (this.one_minus_f * xa));
-    if (invert_sign) {
-      lp.phi = -lp.phi;
-    }
-  }
-  lp.lam += this.long0;
-  p.x = lp.lam;
-  p.y = lp.phi;
-  return p;
-}
-function qsc_fwd_equat_face_theta(phi, y, x, area) {
-  var theta;
-  if (phi < EPSLN) {
-    area.value = AREA_ENUM.AREA_0;
-    theta = 0;
-  } else {
-    theta = Math.atan2(y, x);
-    if (Math.abs(theta) <= FORTPI) {
-      area.value = AREA_ENUM.AREA_0;
-    } else if (theta > FORTPI && theta <= HALF_PI + FORTPI) {
-      area.value = AREA_ENUM.AREA_1;
-      theta -= HALF_PI;
-    } else if (theta > HALF_PI + FORTPI || theta <= -(HALF_PI + FORTPI)) {
-      area.value = AREA_ENUM.AREA_2;
-      theta = theta >= 0 ? theta - SPI : theta + SPI;
-    } else {
-      area.value = AREA_ENUM.AREA_3;
-      theta += HALF_PI;
-    }
-  }
-  return theta;
-}
-function qsc_shift_lon_origin(lon, offset) {
-  var slon = lon + offset;
-  if (slon < -SPI) {
-    slon += TWO_PI;
-  } else if (slon > +SPI) {
-    slon -= TWO_PI;
-  }
-  return slon;
-}
-var names30 = ["Quadrilateralized Spherical Cube", "Quadrilateralized_Spherical_Cube", "qsc"];
-var qsc_default = {
-  init: init29,
-  forward: forward28,
-  inverse: inverse28,
-  names: names30
-};
-
-// node_modules/proj4/lib/projections/robin.js
-var COEFS_X = [
-  [1, 22199e-21, -715515e-10, 31103e-10],
-  [0.9986, -482243e-9, -24897e-9, -13309e-10],
-  [0.9954, -83103e-8, -448605e-10, -986701e-12],
-  [0.99, -135364e-8, -59661e-9, 36777e-10],
-  [0.9822, -167442e-8, -449547e-11, -572411e-11],
-  [0.973, -214868e-8, -903571e-10, 18736e-12],
-  [0.96, -305085e-8, -900761e-10, 164917e-11],
-  [0.9427, -382792e-8, -653386e-10, -26154e-10],
-  [0.9216, -467746e-8, -10457e-8, 481243e-11],
-  [0.8962, -536223e-8, -323831e-10, -543432e-11],
-  [0.8679, -609363e-8, -113898e-9, 332484e-11],
-  [0.835, -698325e-8, -640253e-10, 934959e-12],
-  [0.7986, -755338e-8, -500009e-10, 935324e-12],
-  [0.7597, -798324e-8, -35971e-9, -227626e-11],
-  [0.7186, -851367e-8, -701149e-10, -86303e-10],
-  [0.6732, -986209e-8, -199569e-9, 191974e-10],
-  [0.6213, -0.010418, 883923e-10, 624051e-11],
-  [0.5722, -906601e-8, 182e-6, 624051e-11],
-  [0.5322, -677797e-8, 275608e-9, 624051e-11]
-];
-var COEFS_Y = [
-  [-520417e-23, 0.0124, 121431e-23, -845284e-16],
-  [0.062, 0.0124, -126793e-14, 422642e-15],
-  [0.124, 0.0124, 507171e-14, -160604e-14],
-  [0.186, 0.0123999, -190189e-13, 600152e-14],
-  [0.248, 0.0124002, 710039e-13, -224e-10],
-  [0.31, 0.0123992, -264997e-12, 835986e-13],
-  [0.372, 0.0124029, 988983e-12, -311994e-12],
-  [0.434, 0.0123893, -369093e-11, -435621e-12],
-  [0.4958, 0.0123198, -102252e-10, -345523e-12],
-  [0.5571, 0.0121916, -154081e-10, -582288e-12],
-  [0.6176, 0.0119938, -241424e-10, -525327e-12],
-  [0.6769, 0.011713, -320223e-10, -516405e-12],
-  [0.7346, 0.0113541, -397684e-10, -609052e-12],
-  [0.7903, 0.0109107, -489042e-10, -104739e-11],
-  [0.8435, 0.0103431, -64615e-9, -140374e-14],
-  [0.8936, 969686e-8, -64636e-9, -8547e-9],
-  [0.9394, 840947e-8, -192841e-9, -42106e-10],
-  [0.9761, 616527e-8, -256e-6, -42106e-10],
-  [1, 328947e-8, -319159e-9, -42106e-10]
-];
-var FXC = 0.8487;
-var FYC = 1.3523;
-var C1 = R2D / 5;
-var RC1 = 1 / C1;
-var NODES = 18;
-var poly3_val = function(coefs, x) {
-  return coefs[0] + x * (coefs[1] + x * (coefs[2] + x * coefs[3]));
-};
-var poly3_der = function(coefs, x) {
-  return coefs[1] + x * (2 * coefs[2] + x * 3 * coefs[3]);
-};
-function newton_rapshon(f_df, start2, max_err, iters) {
-  var x = start2;
-  for (; iters; --iters) {
-    var upd = f_df(x);
-    x -= upd;
-    if (Math.abs(upd) < max_err) {
-      break;
-    }
-  }
-  return x;
-}
-function init30() {
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.long0 = this.long0 || 0;
-  this.es = 0;
-  this.title = this.title || "Robinson";
-}
-function forward29(ll) {
-  var lon = adjust_lon_default(ll.x - this.long0, this.over);
-  var dphi = Math.abs(ll.y);
-  var i = Math.floor(dphi * C1);
-  if (i < 0) {
-    i = 0;
-  } else if (i >= NODES) {
-    i = NODES - 1;
-  }
-  dphi = R2D * (dphi - RC1 * i);
-  var xy = {
-    x: poly3_val(COEFS_X[i], dphi) * lon,
-    y: poly3_val(COEFS_Y[i], dphi)
-  };
-  if (ll.y < 0) {
-    xy.y = -xy.y;
-  }
-  xy.x = xy.x * this.a * FXC + this.x0;
-  xy.y = xy.y * this.a * FYC + this.y0;
-  if (ll.z !== void 0) {
-    xy.z = ll.z;
-  }
-  if (ll.m !== void 0) {
-    xy.m = ll.m;
-  }
-  return xy;
-}
-function inverse29(xy) {
-  var ll = {
-    x: (xy.x - this.x0) / (this.a * FXC),
-    y: Math.abs(xy.y - this.y0) / (this.a * FYC)
-  };
-  if (ll.y >= 1) {
-    ll.x /= COEFS_X[NODES][0];
-    ll.y = xy.y < 0 ? -HALF_PI : HALF_PI;
-  } else {
-    var i = Math.floor(ll.y * NODES);
-    if (i < 0) {
-      i = 0;
-    } else if (i >= NODES) {
-      i = NODES - 1;
-    }
-    for (; ; ) {
-      if (COEFS_Y[i][0] > ll.y) {
-        --i;
-      } else if (COEFS_Y[i + 1][0] <= ll.y) {
-        ++i;
-      } else {
-        break;
-      }
-    }
-    var coefs = COEFS_Y[i];
-    var t = 5 * (ll.y - coefs[0]) / (COEFS_Y[i + 1][0] - coefs[0]);
-    t = newton_rapshon(function(x) {
-      return (poly3_val(coefs, x) - ll.y) / poly3_der(coefs, x);
-    }, t, EPSLN, 100);
-    ll.x /= poly3_val(COEFS_X[i], t);
-    ll.y = (5 * i + t) * D2R;
-    if (xy.y < 0) {
-      ll.y = -ll.y;
-    }
-  }
-  ll.x = adjust_lon_default(ll.x + this.long0, this.over);
-  if (xy.z !== void 0) {
-    ll.z = xy.z;
-  }
-  if (xy.m !== void 0) {
-    ll.m = xy.m;
-  }
-  return ll;
-}
-var names31 = ["Robinson", "robin"];
-var robin_default = {
-  init: init30,
-  forward: forward29,
-  inverse: inverse29,
-  names: names31
-};
-
-// node_modules/proj4/lib/projections/geocent.js
-function init31() {
-  this.name = "geocent";
-}
-function forward30(p) {
-  var point = geodeticToGeocentric(p, this.es, this.a);
-  return point;
-}
-function inverse30(p) {
-  var point = geocentricToGeodetic(p, this.es, this.a, this.b);
-  return point;
-}
-var names32 = ["Geocentric", "geocentric", "geocent", "Geocent"];
-var geocent_default = {
-  init: init31,
-  forward: forward30,
-  inverse: inverse30,
-  names: names32
-};
-
-// node_modules/proj4/lib/projections/tpers.js
-var mode = {
-  N_POLE: 0,
-  S_POLE: 1,
-  EQUIT: 2,
-  OBLIQ: 3
-};
-var params = {
-  h: { def: 1e5, num: true },
-  // default is Karman line, no default in PROJ.7
-  azi: { def: 0, num: true, degrees: true },
-  // default is North
-  tilt: { def: 0, num: true, degrees: true },
-  // default is Nadir
-  long0: { def: 0, num: true },
-  // default is Greenwich, conversion to rad is automatic
-  lat0: { def: 0, num: true }
-  // default is Equator, conversion to rad is automatic
-};
-function init32() {
-  Object.keys(params).forEach(function(p) {
-    if (typeof this[p] === "undefined") {
-      this[p] = params[p].def;
-    } else if (params[p].num && isNaN(this[p])) {
-      throw new Error("Invalid parameter value, must be numeric " + p + " = " + this[p]);
-    } else if (params[p].num) {
-      this[p] = parseFloat(this[p]);
-    }
-    if (params[p].degrees) {
-      this[p] = this[p] * D2R;
-    }
-  }.bind(this));
-  if (Math.abs(Math.abs(this.lat0) - HALF_PI) < EPSLN) {
-    this.mode = this.lat0 < 0 ? mode.S_POLE : mode.N_POLE;
-  } else if (Math.abs(this.lat0) < EPSLN) {
-    this.mode = mode.EQUIT;
-  } else {
-    this.mode = mode.OBLIQ;
-    this.sinph0 = Math.sin(this.lat0);
-    this.cosph0 = Math.cos(this.lat0);
-  }
-  this.pn1 = this.h / this.a;
-  if (this.pn1 <= 0 || this.pn1 > 1e10) {
-    throw new Error("Invalid height");
-  }
-  this.p = 1 + this.pn1;
-  this.rp = 1 / this.p;
-  this.h1 = 1 / this.pn1;
-  this.pfact = (this.p + 1) * this.h1;
-  this.es = 0;
-  var omega = this.tilt;
-  var gamma = this.azi;
-  this.cg = Math.cos(gamma);
-  this.sg = Math.sin(gamma);
-  this.cw = Math.cos(omega);
-  this.sw = Math.sin(omega);
-}
-function forward31(p) {
-  p.x -= this.long0;
-  var sinphi = Math.sin(p.y);
-  var cosphi = Math.cos(p.y);
-  var coslam = Math.cos(p.x);
-  var x, y;
-  switch (this.mode) {
-    case mode.OBLIQ:
-      y = this.sinph0 * sinphi + this.cosph0 * cosphi * coslam;
-      break;
-    case mode.EQUIT:
-      y = cosphi * coslam;
-      break;
-    case mode.S_POLE:
-      y = -sinphi;
-      break;
-    case mode.N_POLE:
-      y = sinphi;
-      break;
-  }
-  y = this.pn1 / (this.p - y);
-  x = y * cosphi * Math.sin(p.x);
-  switch (this.mode) {
-    case mode.OBLIQ:
-      y *= this.cosph0 * sinphi - this.sinph0 * cosphi * coslam;
-      break;
-    case mode.EQUIT:
-      y *= sinphi;
-      break;
-    case mode.N_POLE:
-      y *= -(cosphi * coslam);
-      break;
-    case mode.S_POLE:
-      y *= cosphi * coslam;
-      break;
-  }
-  var yt, ba;
-  yt = y * this.cg + x * this.sg;
-  ba = 1 / (yt * this.sw * this.h1 + this.cw);
-  x = (x * this.cg - y * this.sg) * this.cw * ba;
-  y = yt * ba;
-  p.x = x * this.a;
-  p.y = y * this.a;
-  return p;
-}
-function inverse31(p) {
-  p.x /= this.a;
-  p.y /= this.a;
-  var r = { x: p.x, y: p.y };
-  var bm, bq, yt;
-  yt = 1 / (this.pn1 - p.y * this.sw);
-  bm = this.pn1 * p.x * yt;
-  bq = this.pn1 * p.y * this.cw * yt;
-  p.x = bm * this.cg + bq * this.sg;
-  p.y = bq * this.cg - bm * this.sg;
-  var rh = hypot_default(p.x, p.y);
-  if (Math.abs(rh) < EPSLN) {
-    r.x = 0;
-    r.y = p.y;
-  } else {
-    var cosz, sinz;
-    sinz = 1 - rh * rh * this.pfact;
-    sinz = (this.p - Math.sqrt(sinz)) / (this.pn1 / rh + rh / this.pn1);
-    cosz = Math.sqrt(1 - sinz * sinz);
-    switch (this.mode) {
-      case mode.OBLIQ:
-        r.y = Math.asin(cosz * this.sinph0 + p.y * sinz * this.cosph0 / rh);
-        p.y = (cosz - this.sinph0 * Math.sin(r.y)) * rh;
-        p.x *= sinz * this.cosph0;
-        break;
-      case mode.EQUIT:
-        r.y = Math.asin(p.y * sinz / rh);
-        p.y = cosz * rh;
-        p.x *= sinz;
-        break;
-      case mode.N_POLE:
-        r.y = Math.asin(cosz);
-        p.y = -p.y;
-        break;
-      case mode.S_POLE:
-        r.y = -Math.asin(cosz);
-        break;
-    }
-    r.x = Math.atan2(p.x, p.y);
-  }
-  p.x = r.x + this.long0;
-  p.y = r.y;
-  return p;
-}
-var names33 = ["Tilted_Perspective", "tpers"];
-var tpers_default = {
-  init: init32,
-  forward: forward31,
-  inverse: inverse31,
-  names: names33
-};
-
-// node_modules/proj4/lib/projections/geos.js
-function init33() {
-  this.flip_axis = this.sweep === "x" ? 1 : 0;
-  this.h = Number(this.h);
-  this.radius_g_1 = this.h / this.a;
-  if (this.radius_g_1 <= 0 || this.radius_g_1 > 1e10) {
-    throw new Error();
-  }
-  this.radius_g = 1 + this.radius_g_1;
-  this.C = this.radius_g * this.radius_g - 1;
-  if (this.es !== 0) {
-    var one_es = 1 - this.es;
-    var rone_es = 1 / one_es;
-    this.radius_p = Math.sqrt(one_es);
-    this.radius_p2 = one_es;
-    this.radius_p_inv2 = rone_es;
-    this.shape = "ellipse";
-  } else {
-    this.radius_p = 1;
-    this.radius_p2 = 1;
-    this.radius_p_inv2 = 1;
-    this.shape = "sphere";
-  }
-  if (!this.title) {
-    this.title = "Geostationary Satellite View";
-  }
-}
-function forward32(p) {
-  var lon = p.x;
-  var lat = p.y;
-  var tmp, v_x, v_y, v_z;
-  lon = lon - this.long0;
-  if (this.shape === "ellipse") {
-    lat = Math.atan(this.radius_p2 * Math.tan(lat));
-    var r = this.radius_p / hypot_default(this.radius_p * Math.cos(lat), Math.sin(lat));
-    v_x = r * Math.cos(lon) * Math.cos(lat);
-    v_y = r * Math.sin(lon) * Math.cos(lat);
-    v_z = r * Math.sin(lat);
-    if ((this.radius_g - v_x) * v_x - v_y * v_y - v_z * v_z * this.radius_p_inv2 < 0) {
-      p.x = Number.NaN;
-      p.y = Number.NaN;
-      return p;
-    }
-    tmp = this.radius_g - v_x;
-    if (this.flip_axis) {
-      p.x = this.radius_g_1 * Math.atan(v_y / hypot_default(v_z, tmp));
-      p.y = this.radius_g_1 * Math.atan(v_z / tmp);
-    } else {
-      p.x = this.radius_g_1 * Math.atan(v_y / tmp);
-      p.y = this.radius_g_1 * Math.atan(v_z / hypot_default(v_y, tmp));
-    }
-  } else if (this.shape === "sphere") {
-    tmp = Math.cos(lat);
-    v_x = Math.cos(lon) * tmp;
-    v_y = Math.sin(lon) * tmp;
-    v_z = Math.sin(lat);
-    tmp = this.radius_g - v_x;
-    if (this.flip_axis) {
-      p.x = this.radius_g_1 * Math.atan(v_y / hypot_default(v_z, tmp));
-      p.y = this.radius_g_1 * Math.atan(v_z / tmp);
-    } else {
-      p.x = this.radius_g_1 * Math.atan(v_y / tmp);
-      p.y = this.radius_g_1 * Math.atan(v_z / hypot_default(v_y, tmp));
-    }
-  }
-  p.x = p.x * this.a;
-  p.y = p.y * this.a;
-  return p;
-}
-function inverse32(p) {
-  var v_x = -1;
-  var v_y = 0;
-  var v_z = 0;
-  var a, b, det, k;
-  p.x = p.x / this.a;
-  p.y = p.y / this.a;
-  if (this.shape === "ellipse") {
-    if (this.flip_axis) {
-      v_z = Math.tan(p.y / this.radius_g_1);
-      v_y = Math.tan(p.x / this.radius_g_1) * hypot_default(1, v_z);
-    } else {
-      v_y = Math.tan(p.x / this.radius_g_1);
-      v_z = Math.tan(p.y / this.radius_g_1) * hypot_default(1, v_y);
-    }
-    var v_zp = v_z / this.radius_p;
-    a = v_y * v_y + v_zp * v_zp + v_x * v_x;
-    b = 2 * this.radius_g * v_x;
-    det = b * b - 4 * a * this.C;
-    if (det < 0) {
-      p.x = Number.NaN;
-      p.y = Number.NaN;
-      return p;
-    }
-    k = (-b - Math.sqrt(det)) / (2 * a);
-    v_x = this.radius_g + k * v_x;
-    v_y *= k;
-    v_z *= k;
-    p.x = Math.atan2(v_y, v_x);
-    p.y = Math.atan(v_z * Math.cos(p.x) / v_x);
-    p.y = Math.atan(this.radius_p_inv2 * Math.tan(p.y));
-  } else if (this.shape === "sphere") {
-    if (this.flip_axis) {
-      v_z = Math.tan(p.y / this.radius_g_1);
-      v_y = Math.tan(p.x / this.radius_g_1) * Math.sqrt(1 + v_z * v_z);
-    } else {
-      v_y = Math.tan(p.x / this.radius_g_1);
-      v_z = Math.tan(p.y / this.radius_g_1) * Math.sqrt(1 + v_y * v_y);
-    }
-    a = v_y * v_y + v_z * v_z + v_x * v_x;
-    b = 2 * this.radius_g * v_x;
-    det = b * b - 4 * a * this.C;
-    if (det < 0) {
-      p.x = Number.NaN;
-      p.y = Number.NaN;
-      return p;
-    }
-    k = (-b - Math.sqrt(det)) / (2 * a);
-    v_x = this.radius_g + k * v_x;
-    v_y *= k;
-    v_z *= k;
-    p.x = Math.atan2(v_y, v_x);
-    p.y = Math.atan(v_z * Math.cos(p.x) / v_x);
-  }
-  p.x = p.x + this.long0;
-  return p;
-}
-var names34 = ["Geostationary Satellite View", "Geostationary_Satellite", "geos"];
-var geos_default = {
-  init: init33,
-  forward: forward32,
-  inverse: inverse32,
-  names: names34
-};
-
-// node_modules/proj4/lib/projections/eqearth.js
-var A1 = 1.340264;
-var A2 = -0.081106;
-var A3 = 893e-6;
-var A4 = 3796e-6;
-var M = Math.sqrt(3) / 2;
-function init34() {
-  this.long0 = this.long0 !== void 0 ? this.long0 : 0;
-  this.x0 = this.x0 !== void 0 ? this.x0 : 0;
-  this.y0 = this.y0 !== void 0 ? this.y0 : 0;
-  if (this.es !== 0) {
-    this.apa = authset(this.es);
-    this.qp = qsfnz_default(this.e, 1);
-    this.rqda = Math.sqrt(0.5 * this.qp);
-  }
-}
-function forward33(p) {
-  var lam = adjust_lon_default(p.x - this.long0, this.over);
-  var phi = p.y;
-  var sinphi = Math.sin(phi);
-  if (this.es !== 0) {
-    sinphi = qsfnz_default(this.e, sinphi) / this.qp;
-  }
-  var paramLat = Math.asin(M * sinphi), paramLatSq = paramLat * paramLat, paramLatPow6 = paramLatSq * paramLatSq * paramLatSq;
-  p.x = lam * Math.cos(paramLat) / (M * (A1 + 3 * A2 * paramLatSq + paramLatPow6 * (7 * A3 + 9 * A4 * paramLatSq)));
-  p.y = paramLat * (A1 + A2 * paramLatSq + paramLatPow6 * (A3 + A4 * paramLatSq));
-  if (this.es !== 0) {
-    p.x *= this.rqda;
-    p.y *= this.rqda;
-  }
-  p.x = this.a * p.x + this.x0;
-  p.y = this.a * p.y + this.y0;
-  return p;
-}
-function inverse33(p) {
-  p.x = (p.x - this.x0) / this.a;
-  p.y = (p.y - this.y0) / this.a;
-  if (this.es !== 0) {
-    p.x /= this.rqda;
-    p.y /= this.rqda;
-  }
-  var EPS = 1e-9, NITER = 12, paramLat = p.y, paramLatSq, paramLatPow6, fy, fpy, dlat, i;
-  for (i = 0; i < NITER; ++i) {
-    paramLatSq = paramLat * paramLat;
-    paramLatPow6 = paramLatSq * paramLatSq * paramLatSq;
-    fy = paramLat * (A1 + A2 * paramLatSq + paramLatPow6 * (A3 + A4 * paramLatSq)) - p.y;
-    fpy = A1 + 3 * A2 * paramLatSq + paramLatPow6 * (7 * A3 + 9 * A4 * paramLatSq);
-    paramLat -= dlat = fy / fpy;
-    if (Math.abs(dlat) < EPS) {
-      break;
-    }
-  }
-  paramLatSq = paramLat * paramLat;
-  paramLatPow6 = paramLatSq * paramLatSq * paramLatSq;
-  p.x = M * p.x * (A1 + 3 * A2 * paramLatSq + paramLatPow6 * (7 * A3 + 9 * A4 * paramLatSq)) / Math.cos(paramLat);
-  p.y = Math.asin(Math.sin(paramLat) / M);
-  if (this.es !== 0) {
-    p.y = authlat(p.y, this.apa);
-  }
-  p.x = adjust_lon_default(p.x + this.long0, this.over);
-  return p;
-}
-var names35 = ["eqearth", "Equal Earth", "Equal_Earth"];
-var eqearth_default = {
-  init: init34,
-  forward: forward33,
-  inverse: inverse33,
-  names: names35
-};
-
-// node_modules/proj4/lib/projections/bonne.js
-var EPS10 = 1e-10;
-function init35() {
-  var c;
-  this.phi1 = this.lat1;
-  if (Math.abs(this.phi1) < EPS10) {
-    throw new Error();
-  }
-  if (this.es) {
-    this.en = pj_enfn_default(this.es);
-    this.m1 = pj_mlfn_default(
-      this.phi1,
-      this.am1 = Math.sin(this.phi1),
-      c = Math.cos(this.phi1),
-      this.en
-    );
-    this.am1 = c / (Math.sqrt(1 - this.es * this.am1 * this.am1) * this.am1);
-    this.inverse = e_inv;
-    this.forward = e_fwd;
-  } else {
-    if (Math.abs(this.phi1) + EPS10 >= HALF_PI) {
-      this.cphi1 = 0;
-    } else {
-      this.cphi1 = 1 / Math.tan(this.phi1);
-    }
-    this.inverse = s_inv;
-    this.forward = s_fwd;
-  }
-}
-function e_fwd(p) {
-  var lam = adjust_lon_default(p.x - (this.long0 || 0), this.over);
-  var phi = p.y;
-  var rh, E, c;
-  rh = this.am1 + this.m1 - pj_mlfn_default(phi, E = Math.sin(phi), c = Math.cos(phi), this.en);
-  E = c * lam / (rh * Math.sqrt(1 - this.es * E * E));
-  p.x = rh * Math.sin(E);
-  p.y = this.am1 - rh * Math.cos(E);
-  p.x = this.a * p.x + (this.x0 || 0);
-  p.y = this.a * p.y + (this.y0 || 0);
-  return p;
-}
-function e_inv(p) {
-  p.x = (p.x - (this.x0 || 0)) / this.a;
-  p.y = (p.y - (this.y0 || 0)) / this.a;
-  var s, rh, lam, phi;
-  rh = hypot_default(p.x, p.y = this.am1 - p.y);
-  phi = pj_inv_mlfn_default(this.am1 + this.m1 - rh, this.es, this.en);
-  if ((s = Math.abs(phi)) < HALF_PI) {
-    s = Math.sin(phi);
-    lam = rh * Math.atan2(p.x, p.y) * Math.sqrt(1 - this.es * s * s) / Math.cos(phi);
-  } else if (Math.abs(s - HALF_PI) <= EPS10) {
-    lam = 0;
-  } else {
-    throw new Error();
-  }
-  p.x = adjust_lon_default(lam + (this.long0 || 0), this.over);
-  p.y = adjust_lat_default(phi);
-  return p;
-}
-function s_fwd(p) {
-  var lam = adjust_lon_default(p.x - (this.long0 || 0), this.over);
-  var phi = p.y;
-  var E, rh;
-  rh = this.cphi1 + this.phi1 - phi;
-  if (Math.abs(rh) > EPS10) {
-    p.x = rh * Math.sin(E = lam * Math.cos(phi) / rh);
-    p.y = this.cphi1 - rh * Math.cos(E);
-  } else {
-    p.x = p.y = 0;
-  }
-  p.x = this.a * p.x + (this.x0 || 0);
-  p.y = this.a * p.y + (this.y0 || 0);
-  return p;
-}
-function s_inv(p) {
-  p.x = (p.x - (this.x0 || 0)) / this.a;
-  p.y = (p.y - (this.y0 || 0)) / this.a;
-  var lam, phi;
-  var rh = hypot_default(p.x, p.y = this.cphi1 - p.y);
-  phi = this.cphi1 + this.phi1 - rh;
-  if (Math.abs(phi) > HALF_PI) {
-    throw new Error();
-  }
-  if (Math.abs(Math.abs(phi) - HALF_PI) <= EPS10) {
-    lam = 0;
-  } else {
-    lam = rh * Math.atan2(p.x, p.y) / Math.cos(phi);
-  }
-  p.x = adjust_lon_default(lam + (this.long0 || 0), this.over);
-  p.y = adjust_lat_default(phi);
-  return p;
-}
-var names36 = ["bonne", "Bonne (Werner lat_1=90)"];
-var bonne_default = {
-  init: init35,
-  names: names36
-};
-
-// node_modules/proj4/lib/projections/ob_tran.js
-var projectionType = {
-  OBLIQUE: {
-    forward: forwardOblique,
-    inverse: inverseOblique
-  },
-  TRANSVERSE: {
-    forward: forwardTransverse,
-    inverse: inverseTransverse
-  }
-};
-var paramSets = {
-  ROTATE: {
-    o_alpha: "oAlpha",
-    o_lon_c: "oLongC",
-    o_lat_c: "oLatC"
-  },
-  NEW_POLE: {
-    o_lat_p: "oLatP",
-    o_lon_p: "oLongP"
-  },
-  NEW_EQUATOR: {
-    o_lon_1: "oLong1",
-    o_lat_1: "oLat1",
-    o_lon_2: "oLong2",
-    o_lat_2: "oLat2"
-  }
-};
-function init36() {
-  this.x0 = this.x0 || 0;
-  this.y0 = this.y0 || 0;
-  this.long0 = this.long0 || 0;
-  this.title = this.title || "General Oblique Transformation";
-  this.isIdentity = names2.includes(this.o_proj);
-  if (!this.o_proj) {
-    throw new Error("Missing parameter: o_proj");
-  }
-  if (this.o_proj === `ob_tran`) {
-    throw new Error("Invalid value for o_proj: " + this.o_proj);
-  }
-  const newProjStr = this.projStr.replace("+proj=ob_tran", "").replace("+o_proj=", "+proj=").trim();
-  const oProj = Proj_default(newProjStr);
-  if (!oProj) {
-    throw new Error("Invalid parameter: o_proj. Unknown projection " + this.o_proj);
-  }
-  oProj.long0 = 0;
-  this.obliqueProjection = oProj;
-  let matchedSet;
-  const paramSetsKeys = Object.keys(paramSets);
-  const parseParam = (name) => {
-    if (typeof this[name] === `undefined`) {
-      return void 0;
-    }
-    const val = parseFloat(this[name]) * D2R;
-    if (isNaN(val)) {
-      throw new Error("Invalid value for " + name + ": " + this[name]);
-    }
-    return val;
-  };
-  for (let i = 0; i < paramSetsKeys.length; i++) {
-    const setKey = paramSetsKeys[i];
-    const set = paramSets[setKey];
-    const params2 = Object.entries(set);
-    const setHasParams = params2.some(
-      ([p]) => typeof this[p] !== "undefined"
-    );
-    if (!setHasParams) {
-      continue;
-    }
-    matchedSet = set;
-    for (let ii = 0; ii < params2.length; ii++) {
-      const [inputParam, param] = params2[ii];
-      const val = parseParam(inputParam);
-      if (typeof val === "undefined") {
-        throw new Error("Missing parameter: " + inputParam + ".");
-      }
-      this[param] = val;
-    }
-    break;
-  }
-  if (!matchedSet) {
-    throw new Error("No valid parameters provided for ob_tran projection.");
-  }
-  const { lamp, phip } = createRotation(this, matchedSet);
-  this.lamp = lamp;
-  if (Math.abs(phip) > EPSLN) {
-    this.cphip = Math.cos(phip);
-    this.sphip = Math.sin(phip);
-    this.projectionType = projectionType.OBLIQUE;
-  } else {
-    this.projectionType = projectionType.TRANSVERSE;
-  }
-}
-function forward34(p) {
-  return this.projectionType.forward(this, p);
-}
-function inverse34(p) {
-  return this.projectionType.inverse(this, p);
-}
-function createRotation(params2, how) {
-  let phip, lamp;
-  if (how === paramSets.ROTATE) {
-    let lamc = params2.oLongC;
-    let phic = params2.oLatC;
-    let alpha = params2.oAlpha;
-    if (Math.abs(Math.abs(phic) - HALF_PI) <= EPSLN) {
-      throw new Error("Invalid value for o_lat_c: " + params2.o_lat_c + " should be < 90\xB0");
-    }
-    lamp = lamc + Math.atan2(-1 * Math.cos(alpha), -1 * Math.sin(alpha) * Math.sin(phic));
-    phip = Math.asin(Math.cos(phic) * Math.sin(alpha));
-  } else if (how === paramSets.NEW_POLE) {
-    lamp = params2.oLongP;
-    phip = params2.oLatP;
-  } else {
-    let lam1 = params2.oLong1;
-    let phi1 = params2.oLat1;
-    let lam2 = params2.oLong2;
-    let phi2 = params2.oLat2;
-    let con = Math.abs(phi1);
-    if (Math.abs(phi1) > HALF_PI - EPSLN) {
-      throw new Error("Invalid value for o_lat_1: " + params2.o_lat_1 + " should be < 90\xB0");
-    }
-    if (Math.abs(phi2) > HALF_PI - EPSLN) {
-      throw new Error("Invalid value for o_lat_2: " + params2.o_lat_2 + " should be < 90\xB0");
-    }
-    if (Math.abs(phi1 - phi2) < EPSLN) {
-      throw new Error("Invalid value for o_lat_1 and o_lat_2: o_lat_1 should be different from o_lat_2");
-    }
-    if (con < EPSLN) {
-      throw new Error("Invalid value for o_lat_1: o_lat_1 should be different from zero");
-    }
-    lamp = Math.atan2(
-      Math.cos(phi1) * Math.sin(phi2) * Math.cos(lam1) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(lam2),
-      Math.sin(phi1) * Math.cos(phi2) * Math.sin(lam2) - Math.cos(phi1) * Math.sin(phi2) * Math.sin(lam1)
-    );
-    phip = Math.atan(-1 * Math.cos(lamp - lam1) / Math.tan(phi1));
-  }
-  return { lamp, phip };
-}
-function forwardOblique(self, lp) {
-  let { x: lam, y: phi } = lp;
-  lam = adjust_lon_default(lam - self.long0, self.over);
-  const coslam = Math.cos(lam);
-  const sinphi = Math.sin(phi);
-  const cosphi = Math.cos(phi);
-  lp.x = adjust_lon_default(
-    Math.atan2(
-      cosphi * Math.sin(lam),
-      self.sphip * cosphi * coslam + self.cphip * sinphi
-    ) + self.lamp
-  );
-  lp.y = Math.asin(
-    self.sphip * sinphi - self.cphip * cosphi * coslam
-  );
-  const result = self.obliqueProjection.forward(lp);
-  if (self.isIdentity) {
-    result.x *= R2D;
-    result.y *= R2D;
-  }
-  return result;
-}
-function forwardTransverse(self, lp) {
-  let { x: lam, y: phi } = lp;
-  lam = adjust_lon_default(lam - self.long0, self.over);
-  const cosphi = Math.cos(phi);
-  const coslam = Math.cos(lam);
-  lp.x = adjust_lon_default(
-    Math.atan2(
-      cosphi * Math.sin(lam),
-      Math.sin(phi)
-    ) + self.lamp
-  );
-  lp.y = Math.asin(-1 * cosphi * coslam);
-  const result = self.obliqueProjection.forward(lp);
-  if (self.isIdentity) {
-    result.x *= R2D;
-    result.y *= R2D;
-  }
-  return result;
-}
-function inverseOblique(self, lp) {
-  if (self.isIdentity) {
-    lp.x *= D2R;
-    lp.y *= D2R;
-  }
-  const innerLp = self.obliqueProjection.inverse(lp);
-  let { x: lam, y: phi } = innerLp;
-  if (lam < Number.MAX_VALUE) {
-    lam -= self.lamp;
-    const coslam = Math.cos(lam);
-    const sinphi = Math.sin(phi);
-    const cosphi = Math.cos(phi);
-    lp.x = Math.atan2(
-      cosphi * Math.sin(lam),
-      self.sphip * cosphi * coslam - self.cphip * sinphi
-    );
-    lp.y = Math.asin(
-      self.sphip * sinphi + self.cphip * cosphi * coslam
-    );
-  }
-  lp.x = adjust_lon_default(lp.x + self.long0);
-  return lp;
-}
-function inverseTransverse(self, lp) {
-  if (self.isIdentity) {
-    lp.x *= D2R;
-    lp.y *= D2R;
-  }
-  const innerLp = self.obliqueProjection.inverse(lp);
-  let { x: lam, y: phi } = innerLp;
-  if (lam < Number.MAX_VALUE) {
-    const cosphi = Math.cos(phi);
-    lam -= self.lamp;
-    lp.x = Math.atan2(
-      cosphi * Math.sin(lam),
-      -1 * Math.sin(phi)
-    );
-    lp.y = Math.asin(
-      cosphi * Math.cos(lam)
-    );
-  }
-  lp.x = adjust_lon_default(lp.x + self.long0);
-  return lp;
-}
-var names37 = ["General Oblique Transformation", "General_Oblique_Transformation", "ob_tran"];
-var ob_tran_default = {
-  init: init36,
-  forward: forward34,
-  inverse: inverse34,
-  names: names37
-};
-
-// node_modules/proj4/projs.js
-function projs_default(proj43) {
-  proj43.Proj.projections.add(tmerc_default);
-  proj43.Proj.projections.add(etmerc_default);
-  proj43.Proj.projections.add(utm_default);
-  proj43.Proj.projections.add(sterea_default);
-  proj43.Proj.projections.add(stere_default);
-  proj43.Proj.projections.add(somerc_default);
-  proj43.Proj.projections.add(omerc_default);
-  proj43.Proj.projections.add(lcc_default);
-  proj43.Proj.projections.add(krovak_default);
-  proj43.Proj.projections.add(cass_default);
-  proj43.Proj.projections.add(laea_default);
-  proj43.Proj.projections.add(aea_default);
-  proj43.Proj.projections.add(gnom_default);
-  proj43.Proj.projections.add(cea_default);
-  proj43.Proj.projections.add(eqc_default);
-  proj43.Proj.projections.add(poly_default);
-  proj43.Proj.projections.add(nzmg_default);
-  proj43.Proj.projections.add(mill_default);
-  proj43.Proj.projections.add(sinu_default);
-  proj43.Proj.projections.add(eck6_default);
-  proj43.Proj.projections.add(moll_default);
-  proj43.Proj.projections.add(eqdc_default);
-  proj43.Proj.projections.add(vandg_default);
-  proj43.Proj.projections.add(aeqd_default);
-  proj43.Proj.projections.add(ortho_default);
-  proj43.Proj.projections.add(qsc_default);
-  proj43.Proj.projections.add(robin_default);
-  proj43.Proj.projections.add(geocent_default);
-  proj43.Proj.projections.add(tpers_default);
-  proj43.Proj.projections.add(geos_default);
-  proj43.Proj.projections.add(eqearth_default);
-  proj43.Proj.projections.add(bonne_default);
-  proj43.Proj.projections.add(ob_tran_default);
-}
-
-// node_modules/proj4/lib/index.js
-var proj42 = Object.assign(core_default, {
-  defaultDatum: "WGS84",
-  Proj: Proj_default,
-  WGS84: new Proj_default("WGS84"),
-  Point: Point_default,
-  toPoint: toPoint_default,
-  defs: defs_default,
-  nadgrid,
-  transform,
-  mgrs: mgrs_default,
-  version: "__VERSION__"
-});
-projs_default(proj42);
-var index_default = proj42;
-export {
-  index_default as default
-};
+} if (!a)
+    throw new Error("No valid parameters provided for ob_tran projection."); let { lamp: e, phip: n } = xo(this, a); this.lamp = e, Math.abs(n) > x ? (this.cphip = Math.cos(n), this.sphip = Math.sin(n), this.projectionType = or.OBLIQUE) : this.projectionType = or.TRANSVERSE; }
+function vo(t) { return this.projectionType.forward(this, t); }
+function yo(t) { return this.projectionType.inverse(this, t); }
+function xo(t, i) { let a, s; if (i === vi.ROTATE) {
+    let r = t.oLongC, e = t.oLatC, n = t.oAlpha;
+    if (Math.abs(Math.abs(e) - v) <= x)
+        throw new Error("Invalid value for o_lat_c: " + t.o_lat_c + " should be < 90\xB0");
+    s = r + Math.atan2(-1 * Math.cos(n), -1 * Math.sin(n) * Math.sin(e)), a = Math.asin(Math.cos(e) * Math.sin(n));
+}
+else if (i === vi.NEW_POLE)
+    s = t.oLongP, a = t.oLatP;
+else {
+    let r = t.oLong1, e = t.oLat1, n = t.oLong2, h = t.oLat2, o = Math.abs(e);
+    if (Math.abs(e) > v - x)
+        throw new Error("Invalid value for o_lat_1: " + t.o_lat_1 + " should be < 90\xB0");
+    if (Math.abs(h) > v - x)
+        throw new Error("Invalid value for o_lat_2: " + t.o_lat_2 + " should be < 90\xB0");
+    if (Math.abs(e - h) < x)
+        throw new Error("Invalid value for o_lat_1 and o_lat_2: o_lat_1 should be different from o_lat_2");
+    if (o < x)
+        throw new Error("Invalid value for o_lat_1: o_lat_1 should be different from zero");
+    s = Math.atan2(Math.cos(e) * Math.sin(h) * Math.cos(r) - Math.sin(e) * Math.cos(h) * Math.cos(n), Math.sin(e) * Math.cos(h) * Math.sin(n) - Math.cos(e) * Math.sin(h) * Math.sin(r)), a = Math.atan(-1 * Math.cos(s - r) / Math.tan(e));
+} return { lamp: s, phip: a }; }
+function po(t, i) { let { x: a, y: s } = i; a = y(a - t.long0, t.over); let r = Math.cos(a), e = Math.sin(s), n = Math.cos(s); i.x = y(Math.atan2(n * Math.sin(a), t.sphip * n * r + t.cphip * e) + t.lamp), i.y = Math.asin(t.sphip * e - t.cphip * n * r); let h = t.obliqueProjection.forward(i); return t.isIdentity && (h.x *= F, h.y *= F), h; }
+function Eo(t, i) { let { x: a, y: s } = i; a = y(a - t.long0, t.over); let r = Math.cos(s), e = Math.cos(a); i.x = y(Math.atan2(r * Math.sin(a), Math.sin(s)) + t.lamp), i.y = Math.asin(-1 * r * e); let n = t.obliqueProjection.forward(i); return t.isIdentity && (n.x *= F, n.y *= F), n; }
+function go(t, i) { t.isIdentity && (i.x *= A, i.y *= A); let a = t.obliqueProjection.inverse(i); if (!a)
+    return null; let { x: s, y: r } = a; if (s < Number.MAX_VALUE) {
+    s -= t.lamp;
+    let e = Math.cos(s), n = Math.sin(r), h = Math.cos(r);
+    i.x = Math.atan2(h * Math.sin(s), t.sphip * h * e - t.cphip * n), i.y = Math.asin(t.sphip * n + t.cphip * h * e);
+} return i.x = y(i.x + t.long0), i; }
+function So(t, i) { t.isIdentity && (i.x *= A, i.y *= A); let a = t.obliqueProjection.inverse(i); if (!a)
+    return null; let { x: s, y: r } = a; if (s < Number.MAX_VALUE) {
+    let e = Math.cos(r);
+    s -= t.lamp, i.x = Math.atan2(e * Math.sin(s), -1 * Math.sin(r)), i.y = Math.asin(e * Math.cos(s));
+} return i.x = y(i.x + t.long0), i; }
+var Po = ["General Oblique Transformation", "General_Oblique_Transformation", "ob_tran"], fr = { init: Mo, forward: vo, inverse: yo, names: Po };
+function Go() { this.h = this.h || 0; var t = this.h / this.a, i = Math.sin(this.lat0), a = 1 / Math.sqrt(1 - this.es * i * i); this.A = 1 + t / a, this.rho0 = (1 - this.es) / Math.pow(1 - this.es * i * i, 1.5), this.B = Math.tan(this.lat0) / (2 * this.rho0 * a), this.C = 1 + t, this.D = this.rho0 * (1 + t / (1 - this.es)); }
+function No(t) { var i = y(t.x - this.long0, this.over), a = t.y, s = Math.sin(a), r = 1 / Math.sqrt(1 - this.es * s * s), e = i * r * Math.cos(a), n = Math.sin(.5 * (a + this.lat0)), h = (1 - this.es) / Math.pow(1 - this.es * n * n, 1.5), o = 1 + this.h / (this.a * h); return t.x = this.a * this.A * e + this.x0, t.y = this.a * o * this.rho0 * (a - this.lat0 + this.B * e * e) + this.y0, t; }
+function Ao(t) { var i = (t.x - this.x0) / this.a, a = (t.y - this.y0) / this.a, s = this.lat0 + a / this.D - this.B * (i / this.C) * (i / this.C), r = Math.sin(s), e = 1 / Math.sqrt(1 - this.es * r * r), n = i / (this.C * e * Math.cos(s)); return t.x = y(n + this.long0, this.over), t.y = s, t; }
+var bo = ["Colombia Urban", "IGAC_Plano_Cartesiano", "col_urban"], lr = { init: Go, forward: No, inverse: Ao, names: bo };
+function _r(t) { t.Proj.projections.add(ns), t.Proj.projections.add(ct), t.Proj.projections.add(ut), t.Proj.projections.add(fs), t.Proj.projections.add(ls), t.Proj.projections.add(_s), t.Proj.projections.add(ms), t.Proj.projections.add(cs), t.Proj.projections.add(us), t.Proj.projections.add(Ns), t.Proj.projections.add(bs), t.Proj.projections.add(Is), t.Proj.projections.add(Cs), t.Proj.projections.add(Rs), t.Proj.projections.add(Os), t.Proj.projections.add(ws), t.Proj.projections.add(Ls), t.Proj.projections.add(Us), t.Proj.projections.add(Ds), t.Proj.projections.add(js), t.Proj.projections.add(ks), t.Proj.projections.add(zs), t.Proj.projections.add(Bs), t.Proj.projections.add(Hs), t.Proj.projections.add(Ws), t.Proj.projections.add(Js), t.Proj.projections.add(Zs), t.Proj.projections.add(Ys), t.Proj.projections.add(ar), t.Proj.projections.add(sr), t.Proj.projections.add(rr), t.Proj.projections.add(er), t.Proj.projections.add(hr), t.Proj.projections.add(nr), t.Proj.projections.add(fr), t.Proj.projections.add(lr); }
+var mr = Object.assign(Wa, { defaultDatum: "WGS84", Proj: it, WGS84: new it("WGS84"), Point: $a, toPoint: At, defs: ht, nadgrid: Ti, transform: Oi, mgrs: Xa, version: "2.23.0" });
+_r(mr);
+var cr = mr;
+var Sm = cr;
+export { Sm as default };

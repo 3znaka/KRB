@@ -1,0 +1,8 @@
+xml-utils 1.10.2 — CC0-1.0
+Used by: src/js_TP/geotiff.bundle.js (dependency of geotiff)
+Upstream: https://github.com/DanielJDufour/xml-utils
+
+Dedicated to the public domain under CC0 1.0 Universal. No attribution is
+required. The full CC0 1.0 Universal legal code is at
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+(the package ships it as its LICENSE file).

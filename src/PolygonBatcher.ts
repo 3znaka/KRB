@@ -698,10 +698,21 @@ for (let r = 0; r < ringStarts.length; r++) {
         return true;
     }
 
+    /** Батч устарел (геометрия в прошлой проекции): не рисуем, до замены. */
+    private _stale = false;
+    isStale(): boolean { return this._stale; }
+    setStale(stale: boolean): void {
+        this._stale = stale;
+        if (stale) {
+            if (this.mesh) this.mesh.visible = false;
+            if (this.strokeLine) this.strokeLine.visible = false;
+        }
+    }
+
     update(map: any, layerVisible: boolean): void {
         if (!this.mesh) return;
         const z = map.continuousZoom;
-        const visible = layerVisible && z >= this._minZoom && z <= this._maxZoom;
+        const visible = !this._stale && layerVisible && z >= this._minZoom && z <= this._maxZoom;
         this.mesh.visible = visible;
         if (this.strokeLine) this.strokeLine.visible = visible;
         if (!visible) return;
@@ -768,6 +779,10 @@ export class PolygonBatcher {
     /** Последние известные размеры для дешёвой проверки _shouldRebuild. */
     private _lastObjectCount = -1;
     private _lastBatchedCount = -1;
+    /** Проекция, для которой собраны текущие батчи. Смена проекции делает их устаревшими. */
+    private _builtForCrs: string | null = null;
+    /** @internal только для диагностики */
+    _builtForCrsPrev: string | null = null;
     private _debounceMs = 100;
     /** Пересборка откладывается, пока камера движется: нужно «тихо» idleMs. */
     private _idleMs = 250;
@@ -779,6 +794,31 @@ export class PolygonBatcher {
     private _lastWG: { x: number; y: number; z: number } | null = null;
     private _lastCam: { x: number; y: number; z: number } | null = null;
     private _disposed = false;
+
+    /**
+     * Удержание показа полигонов: пока новые батчи не готовы, ни батчи, ни
+     * индивидуальные группы полигонов не рисуются. Иначе индивидуальная
+     * геометрия (новая проекция) накладывается на старые батчи.
+     */
+    private _holding = false;
+    /** Вызывается синхронно из Layer.reproject() — до переаттача полигонов. */
+    _beginReprojectHold(): void {
+        if ((globalThis as any).__KRB_DIAG__ !== false) {
+            console.log('[DIAG] hold BEGIN, batches=', this._batches.size,
+                'inGroup=', this._group?.children?.length,
+                'crs=', this._map?.getCrs?.());
+        }
+        for (const batch of this._batches.values()) batch.setStale(true);
+        this._setHold(true);
+    }
+    private _setHold(hold: boolean): void {
+        this._holding = hold;
+        const polys = (this._layer?._objects ?? []) as any[];
+        for (const p of polys) {
+            if (p?._group) p._group.visible = hold ? false : p._group.visible;
+            if (hold && p) p._holdShow = false;
+        }
+    }
 
     constructor(layer: any) {
         this._layer = layer;
@@ -908,10 +948,30 @@ export class PolygonBatcher {
         for (const batch of this._batches.values()) {
             batch.update(map, layerVisible);
         }
+
+        if ((globalThis as any).__KRB_DIAG__ !== false) {
+            let visBatches = 0, totalBatches = 0, staleVis = 0;
+            for (const b of this._batches.values()) {
+                totalBatches++;
+                if (b.mesh?.visible) { visBatches++; if (b.isStale()) staleVis++; }
+            }
+            const polys = (this._layer?._objects ?? []) as any[];
+            let ownVis = 0;
+            for (const p of polys) if (p?._group?.visible && p._group.parent) ownVis++;
+            const state = `b=${visBatches}/${totalBatches} staleVis=${staleVis} own=${ownVis}/${polys.length}` +
+                ` hold=${this._holding} pendBuild=${this._pendingBuild.length}` +
+                ` pendAdd=${this._pendingAdd.length} pendDispose=${this._pendingDispose.length}`;
+            if (state !== (this as any).__diagLast) {
+                (this as any).__diagLast = state;
+                console.log('[DIAG] frame', state, 'crs=', map.getCrs?.());
+            }
+        }
     }
 
     private _shouldRebuild(): boolean {
         const objects: any[] = this._layer._objects ?? [];
+        // Смена проекции — всегда повод пересобрать батчи.
+        if (this._map?.getCrs?.() !== this._builtForCrs) return true;
         // Дёшево: если состав слоя не менялся по длине и по последнему набору —
         // полный обход (вызов _getBatchStyleKey для каждого объекта) не нужен.
         if (objects.length === this._lastObjectCount && this._polygonToBatch.size === this._lastBatchedCount) {
@@ -952,14 +1012,44 @@ export class PolygonBatcher {
             arr.push(obj);
         }
 
-        // Переиспользуем батч, если ключ и состав полигонов не изменились.
+        // Смена проекции карты делает ВСЕ существующие батчи устаревшими:
+        // их геометрия посчитана в старой проекции. Переиспользовать их нельзя,
+        // иначе старые и новые полигоны накладываются друг на друга.
+        const currentCrs: string | null = this._map?.getCrs?.() ?? null;
+        const crsChanged = this._builtForCrs !== null && currentCrs !== this._builtForCrs;
+        this._builtForCrs = currentCrs;
+        if (crsChanged) {
+            // Старая геометрия в старой проекции должна уйти с экрана сразу,
+            // до появления новой. Иначе на время сборки видны оба набора.
+            for (const batch of this._batches.values()) batch.setStale(true);
+            this._setHold(true);
+        }
+
+        // Переиспользуем батч, если ключ и состав полигонов не изменились
+        // и проекция та же, для которой батч собран.
         const reuse = new Map<string, BatchedGroup>();
-        for (const [key, polys] of groups) {
-            const old = this._batches.get(key);
-            if (old && old.polygons.length === polys.length
-                && polys.every(p => old.polygonSet.has(p))) {
-                reuse.set(key, old);
+        if (!crsChanged) {
+            for (const [key, polys] of groups) {
+                const old = this._batches.get(key);
+                if (old && old.polygons.length === polys.length
+                    && polys.every(p => old.polygonSet.has(p))) {
+                    reuse.set(key, old);
+                }
             }
+        }
+
+        if ((globalThis as any).__KRB_DIAG__ !== false) {
+            const polys = (this._layer?._objects ?? []) as any[];
+            let ownGroupsVisible = 0;
+            for (const p of polys) if (p?._group?.visible) ownGroupsVisible++;
+            let staleBatches = 0, totalBatches = 0;
+            for (const b of this._batches.values()) { totalBatches++; if (b.isStale()) staleBatches++; }
+            console.log('[DIAG] _rebuild crs=', currentCrs, 'prev=', this._builtForCrsPrev,
+                'changed=', crsChanged, 'groups=', groups.size,
+                'reuse=', reuse.size, 'batches=', totalBatches, 'stale=', staleBatches,
+                'ownVisible=', ownGroupsVisible, '/', polys.length,
+                'hold=', this._holding);
+            this._builtForCrsPrev = currentCrs;
         }
 
         // Старые батчи, которые не переиспользуем, НЕ удаляем сразу: они остаются
@@ -1017,6 +1107,8 @@ export class PolygonBatcher {
     private _pendingOld: Set<Batchable> | null = null;
     /** Устаревшие батчи, которые освобождаем после построения всех новых (без пропадания полигонов). */
     private _pendingDispose: BatchedGroup[] = [];
+    // Новые батчи, которые показываем только после снятия старых.
+    private _pendingAdd: BatchedGroup[] = [];
     /** Бюджет времени на сборку батчей за кадр, мс. */
     private _buildBudgetMs = 6;
 
@@ -1037,8 +1129,9 @@ export class PolygonBatcher {
             const batch = new BatchedGroup(polys);
             batch.build(this._map, (url) => this._getPatternTexture(url));
             if (batch.mesh) {
-                this._group.add(batch.mesh);
-                if (batch.strokeLine) this._group.add(batch.strokeLine);
+                // Новые меши НЕ добавляем в группу здесь: иначе старые и новые полигоны
+                // одновременно видны и наслаиваются. Добавим их только после удаления старых.
+                this._pendingAdd.push(batch);
                 // Старый батч с тем же ключом заменяем только сейчас, когда новый готов.
                 const old = this._batches.get(key);
                 if (old && old !== batch && !this._pendingDispose.includes(old)) this._pendingDispose.push(old);
@@ -1052,7 +1145,7 @@ export class PolygonBatcher {
             if (performance.now() - start >= this._buildBudgetMs) break;
         }
         if (!this._pendingBuild.length) {
-            // Очередь пуста: только теперь освобождаем устаревшие батчи.
+            // Очередь пуста: сначала полностью убираем устаревшие батчи...
             for (const old of this._pendingDispose) {
                 old.dispose();
                 if (old.mesh) this._group.remove(old.mesh);
@@ -1060,6 +1153,18 @@ export class PolygonBatcher {
                 for (const [k, b] of this._batches) if (b === old) this._batches.delete(k);
             }
             this._pendingDispose = [];
+            // ...и только потом показываем новые. Так в кадре никогда нет двух наборов сразу.
+            for (const batch of this._pendingAdd) {
+                if (batch.mesh) this._group.add(batch.mesh);
+                if (batch.strokeLine) this._group.add(batch.strokeLine);
+            }
+            this._pendingAdd = [];
+            if ((globalThis as any).__KRB_DIAG__ !== false) {
+                console.log('[DIAG] hold RELEASE, batches=', this._batches.size,
+                    'inGroup=', this._group?.children?.length, 'crs=', this._map?.getCrs?.());
+            }
+            // Новый набор готов и старые сняты — снимаем удержание.
+            this._setHold(false);
         }
         if (!this._pendingBuild.length && this._pendingOld) {
             // Полигоны, которые больше не входят ни в один батч.

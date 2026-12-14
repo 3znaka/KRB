@@ -271,6 +271,9 @@ export class Layer {
     reproject() {
         if (!this._map)
             return;
+        // Hold ставим синхронно, до переаттача полигонов: иначе их индивидуальные
+        // группы успеют показаться в новой проекции, пока старые батчи ещё на сцене.
+        this._polygonBatcher?._beginReprojectHold?.();
         for (const obj of this._objects) {
             try {
                 obj.reproject?.();

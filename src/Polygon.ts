@@ -360,6 +360,9 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         this._buildFillGeometry(map);
         this._buildStrokeGeometry(map);
         map.worldGroup.add(this._group);
+        // Во время смены проекции новую индивидуальную геометрию не показываем,
+        // пока старые батчи не сняты (см. PolygonBatcher._setHold).
+        if (this._group && this._isBatcherHolding()) this._group.visible = false;
 
         this._registerInteraction(map);
 
@@ -1341,11 +1344,16 @@ this._crs = this._crsCode ? Projections.get(this._crsCode) : null;
         } else {
             if (!this._fillPatternTexture && this._fillPatternSource) this._loadFillPattern();
             if (this._map) this._rebuildGeometry();
-            if (this._group) this._group.visible = true;
+            if (this._group) this._group.visible = !this._isBatcherHolding();
             if (this._map) this._registerInteraction(this._map);
             this._heightsDirty = true;
             this._heightsFinalized = false;
         }
+    }
+
+    /** Батчер удерживает показ (идёт смена проекции): индивидуальную группу не показываем. */
+    _isBatcherHolding(): boolean {
+        return !!(this._layer as any)?._polygonBatcher?._holding;
     }
 
     _invalidateBatch(): void {

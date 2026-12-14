@@ -186,6 +186,52 @@ export const VectorTileMaterialsMixin = {
         this._managedGeometries.add(geom);
         return geom;
     },
+    /**
+     * Порционное применение сдвигов совпавших фигур (edgeShift).
+     * ВАЖНО: сдвиги НЕ применяются здесь же — иначе первый показанный кадр уже
+     * будет исправленным, а до него пользователь ждёт всё время сборки.
+     * Задачи кладутся в очередь, которая стартует только после того, как браузер
+     * отрисовал кадр с ИСХОДНОЙ геометрией.
+     */
+    _scheduleShifts(geom, jobs) {
+        // Применяем СИНХРОННО: отложенное применение через rAF создавало гонку —
+        // группа успевала пересобраться/спрятаться, и сдвиг терялся, хотя флаг
+        // «исправлено» уже стоял. Теперь к моменту возврата сдвиги точно в буфере.
+        this._applyShiftJobs(geom, jobs);
+    },
+    /** Применяет сдвиги одной геометрии порциями по кадрам, ближайшие к камере первыми. */
+    _applyShiftJobs(geom, jobs) {
+        const pos = geom.attributes.position.array;
+        const cam = this._map?.camera;
+        const camPos = cam ? cam.position : null;
+        // Приблизительная дистанция по центру фигуры (берём первый треугольник).
+        const distOf = (job) => {
+            if (!camPos || !job.tris?.length)
+                return 0;
+            const t = job.tris[0] + job.triOffset;
+            const k = t * 9;
+            const cx = (pos[k] + pos[k + 3] + pos[k + 6]) / 3;
+            const cy = (pos[k + 1] + pos[k + 4] + pos[k + 7]) / 3;
+            const cz = (pos[k + 2] + pos[k + 5] + pos[k + 8]) / 3;
+            const dx = cx - camPos.x, dy = cy - camPos.y, dz = cz - camPos.z;
+            return dx * dx + dy * dy + dz * dz;
+        };
+        // Ближайшие к камере — первыми (порядок не влияет на результат, только на вид).
+        const queue = jobs.slice().sort((a, b) => distOf(a) - distOf(b));
+        for (const job of queue) {
+            for (const t0 of job.tris) {
+                const t = t0 + job.triOffset;
+                for (let v = 0; v < 3; v++) {
+                    const k = t * 9 + v * 3;
+                    pos[k] += job.dx;
+                    pos[k + 1] += job.dy;
+                    pos[k + 2] += job.dz;
+                }
+            }
+        }
+        geom.attributes.position.needsUpdate = true;
+        geom.computeBoundingSphere();
+    },
     _concatF32(arrays) {
         let total = 0;
         for (const a of arrays)

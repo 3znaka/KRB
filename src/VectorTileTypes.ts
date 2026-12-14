@@ -42,6 +42,10 @@ export interface VectorTileOptions {
     buildings3d?: boolean;
     buildings3dMinZoom?: number;
     buildingEdges?: boolean;
+    dedupMatchTol?: number;
+    dedupRemoveTol?: number;
+    /** Сдвиг совпадающих граней зданий для устранения z-fighting (по умолчанию true). false — прежнее поведение. */
+    edgeShift?: boolean;
     buildings3dOpacity?: number;
     buildings3dEdgeOpacity?: number;
     maxTextLabels?: number;
@@ -90,6 +94,14 @@ export interface WorkerFill {
 export interface WorkerBuilding {
     color: number; stroke?: number;
     positions: Float32Array; normals: Float32Array; edgePositions?: Float32Array;
+    /** Происхождение здания (слой, фича, свойства) — для диагностики граней. */
+    origin?: any;
+    /** Метаданные граней по треугольникам. */
+    faces?: any[];
+    /** Индексы треугольников, найденных как совпадающие. */
+    matched?: number[] | null;
+    /** Сдвиги треугольников (диагностика). */
+    shifts?: any;
 }
 export interface WorkerLine {
     layerName: string; color: number;
@@ -159,6 +171,8 @@ export interface WorkerResult {
     globe?: boolean;
     fills?: WorkerFill[];
     buildings?: WorkerBuilding[];
+    /** Отложенные сдвиги совпавших фигур зданий (применяются порциями по кадрам). */
+    shiftJobs?: any[];
     lines?: WorkerLine[];
     strokes?: WorkerStroke[];
     points?: WorkerPoint[];

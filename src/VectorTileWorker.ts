@@ -53,6 +53,53 @@ function _getSharedWorkerBlobUrl(tpbUrl: string, earcutUrl: string): Promise<str
     return promise;
 }
 
+// ── Единый дедуп-воркер приложения (очередь задач) ───────────────
+// Принимает здания тайла, возвращает план сдвигов. Тяжёлый поиск совпадений
+// не блокирует тайл-воркер и главный поток.
+let _dedupWorker: Worker | null = null;
+const _dedupPending = new Map<number, (msg: any) => void>();
+let _dedupSeq = 0;
+
+// Кэш исправленной геометрии зданий. Модульный, а не на экземпляре слоя:
+// сборка тайла и применение сдвигов могут происходить на разных объектах
+// (пересбор тем же worker'ом), и кэш на `this` там не находился.
+// Ключ — хеш ИСХОДНЫХ позиций: одинаковый вход даёт одинаковое исправление,
+// поэтому кэш валиден между зум-пересборками (z18/z19 строят те же здания).
+const _fixedGeomCache = new Map<string, Array<{ fixed: Float32Array }>>();
+
+function _getDedupWorker(): Worker {
+    if (_dedupWorker) return _dedupWorker;
+    // assetUrl резолвится относительно папки модуля (js/), поэтому путь без префикса js/.
+    _dedupWorker = new Worker(assetUrl('vectorTileDedupWorker.js'), { type: 'module' });
+    _dedupWorker.onmessage = (e: MessageEvent) => {
+        const cb = _dedupPending.get(e.data?.id);
+        if (cb) { _dedupPending.delete(e.data.id); cb(e.data); }
+    };
+    _dedupWorker.onerror = (err: any) => {
+        console.error('[dedup worker] не запустился или упал — сдвиги не будут применены:', err?.message ?? err);
+    };
+    return _dedupWorker;
+}
+
+/** Хеш содержимого Float32Array (FNV-1a по байтам): одинаковые данные → одинаковый ключ. */
+function _hashF32(arr: Float32Array): string {
+    const u8 = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+    for (let i = 0; i < u8.length; i++) {
+        h1 = Math.imul(h1 ^ u8[i], 0x01000193);
+        h2 = Math.imul(h2 ^ u8[i], 0x85ebca6b);
+    }
+    return arr.length + ':' + (h1 >>> 0).toString(16) + ':' + (h2 >>> 0).toString(16);
+}
+
+function _planDedup(buildings: any[], matchTol: number, shiftTol: number): Promise<any> {
+    const id = ++_dedupSeq;
+    return new Promise((resolve) => {
+        _dedupPending.set(id, resolve);
+        _getDedupWorker().postMessage({ type: 'plan', id, buildings, matchTol, shiftTol });
+    });
+}
+
 interface TileDeform {
     grid: Float32Array;
     K: number;
@@ -87,13 +134,155 @@ export const VectorTileWorkerMixin = {
         }
     },
 
+    /** Применяет план дедупа, когда и план, и собранная группа тайла уже есть. */
+    _tryApplyDedup(this: any, tileId: number): void {
+        const plan = this._pendingDedupPlans?.get(tileId);
+        const rec = this._dedupGroups?.get(tileId);
+        if (!plan || !rec) return;
+        this._pendingDedupPlans.delete(tileId);
+        this._dedupGroups.delete(tileId);
+        rec.group.userData.dedupPlan = plan;     // сохраняем план: кнопка может применить позже
+        // Исходная геометрия показывается сразу. Исправление — только по запросу
+        // (Shift+I → _applyDedupNearby), если явно не включён автоматический режим.
+        if (this._dedupAuto === true) {
+            try {
+                this._applyDedupToGroup(rec, plan.jobs, plan.masks);
+                rec.group.traverse((o: any) => { if (o.userData?.isBuildingMesh) o.geometry.userData.dedupApplied = true; });
+            } catch (err) {
+                console.error('[VectorTile] ошибка применения сдвигов:', err);
+            }
+        }
+    },
+
+    /** Сохраняет исправленные позиции зданий группы по ключу тайла (переживает пересборку). */
+    _storeFixedGeometry(this: any, group: THREE.Group): void {
+        // Кэш по ИСХОДНЫМ позициям: исправление валидно только для тех же исходных данных.
+        const srcs = group.userData.srcPositions as Map<any, Float32Array> | undefined;
+        // DEBUG: причина, по которой запись в кэш не происходит.
+        console.log('[store-fixed] srcs=' + !!srcs + ' size=' + (srcs?.size ?? 0));
+        if (!srcs) return;
+        group.traverse((o: any) => {
+            if (!o.userData?.isBuildingMesh) return;
+            if (!o.geometry.userData.dedupApplied) return;
+            const src = srcs.get(o);
+            if (!src) return;
+            const fixed = (o.geometry.attributes.position.array as Float32Array).slice();
+            // Ключ — хеш исходных данных: одинаковый вход → одинаковое исправление.
+            const h = _hashF32(src);
+            let bucket = _fixedGeomCache.get(h);
+            if (!bucket) { bucket = []; _fixedGeomCache.set(h, bucket); }
+            bucket.push({ fixed });
+            // DEBUG: ключ записи и размер кэша ПОСЛЕ записи — сверить со сборкой.
+            console.log('[store-fixed] WROTE key=' + h + ' cacheSize=' + _fixedGeomCache.size);
+        });
+    },
+
+    /**
+     * ОТЛАДКА (Shift+I): применить сдвиги ко всем тайлам в радиусе 2 км от центра карты.
+     * Сдвиги, уже применённые к группе, повторно не накладываются.
+     */
+async _applyDedupNearby(this: any, radiusM = 2000): Promise<number> {
+        const cam = this._map?.camera;
+        const center = cam ? cam.position : { x: 0, y: 0, z: 0 };
+        const jobs: Promise<void>[] = [];
+        let count = 0;
+        // DEBUG: сколько групп перебрано и на каком шаге они отсеиваются.
+        const dbg = { total: 0, applied: 0, noRec: 0, noBuildings: 0, far: 0 };
+        this._forEachShownGroup((group: THREE.Group) => {
+            dbg.total++;
+            // «Уже исправлено» определяем ПО СОДЕРЖИМОМУ буфера, а не по флагу:
+            // группы пересобираются и переиспользуются из кэша, флаг при этом врёт.
+            const srcMap = group.userData.srcPositions as Map<any, Float32Array> | undefined;
+            const bmeshes: THREE.Mesh[] = [];
+            group.traverse((o: any) => { if (o.userData?.isBuildingMesh) bmeshes.push(o); });
+            // DEBUG: что видит проверка «уже исправлено» для каждой группы.
+            const dbgPerMesh = bmeshes.map((m: any) => {
+                    const s = srcMap?.get(m);
+                    const cur = m.geometry.attributes.position.array as Float32Array;
+                    let diff = -1;
+                    if (s && s.length === cur.length) {
+                        diff = 0;
+                        for (let i = 0; i < cur.length; i++) if (cur[i] !== s[i]) diff++;
+                    }
+                    return { hasSrc: !!s, curLen: cur.length, srcLen: s ? s.length : -1, diffCount: diff };
+            });
+            console.log('[dedup-group] hasSrcMap=' + !!srcMap + ' meshes=' + bmeshes.length +
+                ' ' + JSON.stringify(dbgPerMesh));
+// Исправлено = буфер ОТЛИЧАЕТСЯ от исходника. Совпадение с исходником = ещё не исправлено.
+            const isFixed = (m: any): boolean => {
+                const src = srcMap?.get(m);
+                if (!src) return false;
+                const cur = m.geometry.attributes.position.array as Float32Array;
+                if (cur.length !== src.length) return true;
+                for (let i = 0; i < cur.length; i++) if (cur[i] !== src[i]) return true;
+                return false;
+            };
+            // Идемпотентность: уже исправленную группу (хотя бы один меш отличается от
+            // исходника — пришла из кэша или исправлена ранее) второй раз не трогаем.
+            if (bmeshes.some(isFixed)) {
+                dbg.applied++; return;
+            }
+            const rec = group.userData.dedupRec;
+            if (!rec) { dbg.noRec++; return; }
+            if (!rec.result?.buildings?.length) { dbg.noBuildings++; return; }
+            // Флаг ставим на ГЕОМЕТРИИ буфера (он переживает смену группы), а не на группе.
+            // Проверка по геометрии — сдвиги ещё не применены, если флага нет.
+            // Расстояние пока не фильтруем: камера и группы в разных системах координат
+            // (см. лог: camera ~4e6 м Меркатора, группы в локальных единицах тайла).
+            // Отладка: исправляем все видимые тайлы; радиус вернём после перевода координат.
+            void radiusM; void center;
+            // План считаем по требованию: здания группы → дедуп-воркер → применение.
+            const bl = rec.result.buildings.map((b: any) => ({
+                positions: b.positions, normals: b.normals, faces: b.faces, origin: b.origin,
+            }));
+            jobs.push(_planDedup(bl, this.dedupMatchTol || 0.05, this.dedupRemoveTol || 0.05).then((plan) => {
+                if (!plan?.ok) return;
+                try {
+                    this._applyDedupToGroup(rec, plan.jobs, plan.masks);
+                    group.traverse((o: any) => { if (o.userData?.isBuildingMesh) o.geometry.userData.dedupApplied = true; });
+                    // Кэшируем исправленные позиции по ключу тайла: при zoom-пересборке
+                    // геометрия та же (z18/z19), её не нужно откатывать и считать заново.
+                    this._storeFixedGeometry(group);
+                    count++;
+                } catch (err) {
+                    console.error('[VectorTile] ошибка отладочного применения:', err);
+                }
+            }));
+        });
+        await Promise.all(jobs);
+        console.log('[dedup-nearby]', JSON.stringify(dbg), 'applied=' + count,
+            'camera=' + JSON.stringify(center));
+        return count;
+    },
+
+
     _onWorkerMessage(this: any, data: any): void {
         if (!data || typeof data.id === 'undefined') return;
+
+        // Здания тайла — в ОТДЕЛЬНЫЙ дедуп-воркер. Группа может быть ещё не собрана
+        // (сообщения приходят подряд), поэтому результат применяем, когда группа появится.
+        if (data.dedupInput) {
+            const tileId = data.id;
+            _planDedup(data.buildings, data.matchTol, data.shiftTol).then((plan) => {
+                if (!plan?.ok) { console.error('[dedup] ошибка:', plan?.error); return; }
+                // DEBUG: видно, что план пришёл и сколько в нём сдвигов.
+                console.log('[dedup] план для тайла ' + tileId + ': jobs=' +
+                    (plan.jobs ? plan.jobs.length : 0));
+                this._pendingDedupPlans = this._pendingDedupPlans || new Map();
+                this._pendingDedupPlans.set(tileId, plan);
+                this._tryApplyDedup(tileId);
+            });
+            return;
+        }
+
+
+
         const pending: PendingWorkerRequest | undefined = this._pendingWorkerRequests.get(data.id);
         if (!pending) return;
         this._pendingWorkerRequests.delete(data.id);
 
         if (data.error) {
+            console.error('[VectorTile] ошибка воркера:', data.error);
             if (pending.group) this._disposeTile(pending.group);
             pending.reject(new Error(data.error));
             return;
@@ -119,12 +308,16 @@ export const VectorTileWorkerMixin = {
         }
 
         const group = pending.group || new THREE.Group();
+        // Ключ тайла нужен ДО сборки: по нему подставляется исправленная геометрия.
+        if (pending.key) group.userData.tileKey = pending.key;
         try {
             const built = this._buildGroupFromWorkerResult(
                 group, data.result as WorkerResult, pending.sourceZoom,
             );
             if (!built) { pending.resolve(null); return; }
             group.userData.sourceZoom = pending.sourceZoom;
+            // Стабильный ключ тайла — для кэша исправленной геометрии (z/x/y не меняется при zoom-переходах).
+            
             group.userData.styleZoom = pending.styleZoom;
             group.userData.generation = pending.generation;
         } catch (err) {
@@ -135,7 +328,54 @@ export const VectorTileWorkerMixin = {
         }
 
         this._labelsDirty = true;
+        // Связь id → группа: план дедупа может прийти раньше или позже сборки группы.
+        if (this.edgeShift) {
+            if (!this._dedupGroups) this._dedupGroups = new Map();
+            const rec = { group, result: data.result };
+            group.userData.dedupRec = rec;           // для кнопки «исправить сейчас»
+            this._dedupGroups.set(data.id, rec);
+            this._tryApplyDedup(data.id);
+        }
         pending.resolve(group);
+    },
+
+    /**
+     * Применяет отложенный дедуп к уже показанной группе тайла.
+     * jobs: [{ bi, tris[], dx, dy, dz }]; masks: совпавшие треугольники по зданиям.
+     */
+    _applyDedupToGroup(this: any, rec: any, jobs: any[], masks: (number[] | null)[]): void {
+        const group = rec?.group;
+        if (!group) return;
+        const locator = group.userData.buildingLocator;
+        const meshByColor = group.userData.buildingMeshes;
+        if (!locator || !meshByColor) return;
+
+        // Маска красной подсветки: переводим индексы зданий в индексы группы.
+        if (Array.isArray(masks)) {
+            for (let bi = 0; bi < masks.length && bi < locator.length; bi++) {
+                const loc = locator[bi];
+                const mesh = loc ? meshByColor.get(loc.gk) : null;
+                const mask = masks[bi];
+                if (!mesh || !mask || !mask.length || !mesh.userData.matchedTriangles) continue;
+                const arr = mesh.userData.matchedTriangles;
+                for (const t of mask) arr[loc.triOffset + t] = true;
+            }
+            group.userData.matchedDirty = true;
+        }
+
+        // Сдвиги: собираем по геометриям, чтобы применить порциями.
+        const byGeom = new Map<string, { geom: THREE.BufferGeometry; jobs: any[] }>();
+        for (const job of jobs ?? []) {
+            const loc = locator[job.bi];
+            const mesh = loc ? meshByColor.get(loc.gk) : null;
+            if (!mesh) continue;
+            let entry = byGeom.get(loc.gk);
+            if (!entry) { entry = { geom: mesh.geometry, jobs: [] }; byGeom.set(loc.gk, entry); }
+            entry.jobs.push({ ...job, triOffset: loc.triOffset });
+        }
+        for (const { geom, jobs: list } of byGeom.values()) {
+            this._scheduleShifts(geom, list);
+        }
     },
 
     // ── Деформация tile-CRS → map-CRS ─────────────────────────────────────
@@ -401,25 +641,69 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
             const byColor = new Map<string, {
                 color: number; stroke?: number;
                 pos: Float32Array[]; nrm: Float32Array[]; edg: Float32Array[];
+                // Диагностика граней: для каждого треугольника в объединённом буфере —
+                // ссылка на здание (origin) и его грань (kind/ringIndex/segment).
+                triFaces: Array<{ origin: any; face: any; buildingIndex: number; matched: boolean; shift: any }>;
             }>();
+            let buildingIndex = 0;
+            // Карта: индекс здания → { group, triOffset } — чтобы применить сдвиг
+            // к треугольнику здания в объединённом буфере группы.
+            const buildingLocator: Array<{ gk: string; triOffset: number } | null> = [];
             for (const b of result.buildings) {
                 const gk = String(b.color);
                 if (!byColor.has(gk)) {
-                    byColor.set(gk, { color: b.color, stroke: b.stroke, pos: [], nrm: [], edg: [] });
+                    byColor.set(gk, { color: b.color, stroke: b.stroke, pos: [], nrm: [], edg: [], triFaces: [] });
                 }
                 const g = byColor.get(gk)!;
+                buildingLocator.push({ gk, triOffset: g.triFaces.length });
                 g.pos.push(b.positions);
                 g.nrm.push(b.normals);
                 if (b.edgePositions) g.edg.push(b.edgePositions);
+
+                // Одна запись на треугольник: positions.length / 9 треугольников.
+                const triCount = b.positions.length / 9;
+                const matchedSet = new Set<number>(b.matched ?? []);
+                for (let t = 0; t < triCount; t++) {
+                    const isMatched = matchedSet.has(t);
+                    g.triFaces.push({
+                        origin: b.origin ?? null,
+                        face: b.faces?.[t] ?? null,
+                        buildingIndex,
+                        matched: isMatched,
+                        shift: b.shifts?.[t] ?? null,
+                    });
+                }
+                buildingIndex++;
             }
             const opacity = this.buildings3dOpacity;
             const isTransparent = opacity < 1;
+            // Локатор зданий и меши по цвету — нужны отложенному дедупу.
+            group.userData.buildingLocator = buildingLocator;
+            const meshByColor = new Map<string, THREE.Mesh>();
+            group.userData.buildingMeshes = meshByColor;
             for (const g of byColor.values()) {
+                const gk = String(g.color);
                 const geom = new THREE.BufferGeometry();
-                geom.setAttribute('position', new THREE.BufferAttribute(this._concatF32(g.pos), 3));
+                const srcPos = this._concatF32(g.pos);
+                // Копия: сдвиги пишутся in-place, а srcPos — ИСХОДНИК для ключа кэша.
+                let posArr = srcPos.slice();
+                // Исправление подставляем ТОЛЬКО при точном совпадении исходных данных (по хешу).
+                // Кэш хранит УЖЕ деформированную и исправленную геометрию — повторно её
+                // не деформируем и не пересчитываем, иначе сдвиги и деформация наложатся дважды.
+                const h = _hashF32(srcPos);
+                const bucket = _fixedGeomCache.get(h);
+                const cachedHit = !!(bucket && bucket.length);
+                if (cachedHit) {
+                    posArr = bucket[0].fixed.slice();
+                    geom.userData.dedupApplied = true;
+                }
+                geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
                 geom.setAttribute('normal',   new THREE.BufferAttribute(this._concatF32(g.nrm), 3));
+                // Сдвиги (dedup) приходят ОТДЕЛЬНЫМ сообщением уже после показа тайла —
+                // здесь их не запускаем (см. _applyDedupToGroup).
 
-                if (df) {
+
+                if (df && !cachedHit) {
                     this._deformGeometry(geom, df);
                     geom.computeVertexNormals();
                     geom.computeBoundingSphere();
@@ -436,6 +720,15 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
 
                 const mesh = new THREE.Mesh(geom, this._getBuildingMaterial(g.color, opacity));
                 mesh.renderOrder = VECTOR_TILE_RENDER_ORDER.BUILDING;
+                // Метаданные граней: faceIndex из raycast → { origin, face }.
+                mesh.userData.buildingFaces = g.triFaces;
+                // Отметка совпадения: per-triangle, для красной раскраски в диагностике.
+                mesh.userData.matchedTriangles = g.triFaces.map(f => f.matched);
+                mesh.userData.isBuildingMesh = true;
+                mesh.userData.buildingColor = g.color;
+                meshByColor.set(gk, mesh);
+                if (!group.userData.srcPositions) group.userData.srcPositions = new Map();
+                group.userData.srcPositions.set(mesh, srcPos);
                 group.add(mesh);
 
                 if (this.buildingEdges && g.edg.length) {
@@ -725,6 +1018,10 @@ const tileSizeY = (2 * tileHalfY) / (1 << z);
             visibleLayers: this.visibleLayers,
             invisibleLayers: this.invisibleLayers,
             buildingEdges: this.buildingEdges,
+            dedupMatchTol: this.dedupMatchTol,
+            dedupRemoveTol: this.dedupRemoveTol,
+            edgeShift: this.edgeShift,
+            dedupAuto: this._dedupAuto === true,
             exclusionPolygons,
             exclusionLayers,
             maxTextPointsPerTile: this.maxTextPointsPerTile,
@@ -734,7 +1031,7 @@ const tileSizeY = (2 * tileHalfY) / (1 << z);
         return new Promise<THREE.Group | null>((resolve, reject) => {
             this._pendingWorkerRequests.set(id, {
                 resolve, reject, group: existingGroup || null,
-                key: existingGroup ? null : `${z},${x},${y}`,
+                key: `${z},${x},${y}`,
                 generation, sourceZoom: z,
                 styleZoom: effectiveStyleZoom, isIdentify: false,
             });

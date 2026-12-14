@@ -44,6 +44,9 @@ export class VectorTile {
     buildings3d;
     buildings3dMinZoom;
     buildingEdges;
+    dedupMatchTol;
+    dedupRemoveTol;
+    edgeShift;
     buildings3dOpacity;
     buildings3dEdgeOpacity;
     maxTextLabels;
@@ -178,6 +181,13 @@ export class VectorTile {
         this.buildings3d = options.buildings3d ?? true;
         this.buildings3dMinZoom = options.buildings3dMinZoom ?? 17;
         this.buildingEdges = options.buildingEdges ?? true;
+        // Сдвиг совпадающих граней зданий (устранение z-fighting).
+        // edgeShift: false — вернуть прежнее поведение (без сдвига и без поиска граней).
+        // При включённом edgeShift: совпавшие фигуры получают случайный сдвиг
+        // в диапазоне ±dedupShift (по умолчанию 0.05 м), допуск совпадения — dedupMatchTol.
+        this.edgeShift = options.edgeShift !== false;
+        this.dedupMatchTol = options.dedupMatchTol ?? (this.edgeShift ? 0.05 : 0);
+        this.dedupRemoveTol = options.dedupRemoveTol ?? (this.edgeShift ? 0.05 : 0);
         this.maxVisibleTiles = options.maxVisibleTiles ?? 50;
         this.maxTileDistanceFactor = options.maxTileDistanceFactor ?? 4;
         this._tileDataCacheMaxSize = options.tileDataCacheMaxSize

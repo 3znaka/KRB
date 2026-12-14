@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta charset="UTF-8">
+    <link href="../KRB.css" rel="stylesheet">
+    <style>
+        body { margin:0; overflow:hidden; }
+        #map { width:100%; height:100dvh; touch-action:none; position:relative; }
+        #hud {
+            position:absolute; left:10px; top:10px; z-index:1000;
+            background:rgba(255,255,255,.92); padding:8px 10px; border-radius:6px;
+            font:13px/1.45 monospace; white-space:pre;
+            pointer-events:auto; user-select:text; -webkit-user-select:text; cursor:text;
+            max-height:60vh; overflow:auto;
+        }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="hud">loading...</div>
+<script type="module">
+// Изолированная проверка: РЕАЛЬНАЯ библиотека VectorTile (тот же воркер, те же
+// стили), но на один тайл. Тайл 14/9905/5121 подменяется локальным файлом
+// test/5121.pbf через перехват fetch — остальные тайлы не грузятся.
+import * as KRB from '../js/KRB.js';
+import { THREE } from '../js/js_TP/tpb.js';
+
+const TILE = { z: 14, x: 9905, y: 5121 };
+const LOCAL_FILE = './5121.pbf';
+const TEMPLATE = 'https://storage.mwsapis.ru/b-winzaf/pbf/{z}/{x}/{y}.pbf';
+const hud = document.getElementById('hud');
+const THREE_ = THREE;   // тот же THREE, что у библиотеки (js_TP/tpb.js)
+
+const targetPath = TEMPLATE
+    .replace('{z}', TILE.z).replace('{x}', TILE.x).replace('{y}', TILE.y);
+
+// Перехват: нужный тайл — из файла, всё остальное — пустой ответ.
+const realFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === targetPath) return realFetch(LOCAL_FILE);
+    if (/\/pbf\/\d+\/\d+\/\d+\.pbf/.test(url)) {
+        return Promise.resolve(new Response(new Uint8Array(0), { status: 200 }));
+    }
+    return realFetch(input, init);
+};
+
+const map = new KRB.Map({
+    target: 'map',
+    debug: true,
+    layers: [],
+    view: new KRB.View({
+        centerLonLat: [37.660, 55.764],
+        zoom: 16,
+        pitch: 54.1,
+        bearing: 51.7,
+        maxZoom: 22,
+    }),
+});
+
+// Пороги из параметров ?match=... и ?remove=...; если не заданы — дефолты библиотеки.
+const qs = new URLSearchParams(location.search);
+const matchTol = qs.has('match') ? Number(qs.get('match')) : 0.05;
+const removeTol = qs.has('remove') ? Number(qs.get('remove')) : 0.05;
+
+const layer = new KRB.VectorTile({
+    url: TEMPLATE,
+    maxNativeZoom: 14,
+    zoomOffset: -2,
+    buildings3d: true,
+    buildings3dMinZoom: 0,
+    dedupMatchTol: matchTol,
+    dedupRemoveTol: removeTol,
+}).addTo(map);
+
+// ── Слайдеры: перезагружают страницу с новыми порогами ──────────────
+const panel = document.createElement('div');
+panel.style.cssText = 'position:absolute;right:10px;top:10px;z-index:1000;background:rgba(255,255,255,.92);padding:8px 10px;border-radius:6px;font:13px monospace;';
+function slider(label, value, key, max = 1, step = 0.01, unit = '') {
+    const wrap = document.createElement('label');
+    wrap.style.display = 'block';
+    wrap.textContent = label + ': ';
+    const out = document.createElement('span');
+    out.textContent = value + unit;
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = 0; input.max = max; input.step = step; input.value = value;
+    input.style.width = '180px';
+    input.addEventListener('change', () => {
+        const u = new URL(location.href);
+        u.searchParams.set(key, input.value);
+        location.href = u.toString();
+    });
+    input.addEventListener('input', () => { out.textContent = input.value + unit; });
+    wrap.appendChild(input);
+    wrap.appendChild(out);
+    return wrap;
+}
+panel.appendChild(slider('чувствительность совпадения граней', matchTol, 'match', 1, 0.01));
+panel.appendChild(slider('сдвиг по нормали', removeTol, 'remove', 2, 0.05, ' м'));
+
+// Тумблер красной подсветки (без перезагрузки).
+const hlWrap = document.createElement('label');
+hlWrap.style.cssText = 'display:block;margin-top:4px;';
+const hlInput = document.createElement('input');
+hlInput.type = 'checkbox';
+hlInput.checked = true;
+hlInput.addEventListener('change', () => {
+    setHighlight(hlInput.checked);
+    hlLabel.textContent = hlInput.checked ? ' красная подсветка: вкл' : ' красная подсветка: выкл';
+});
+const hlLabel = document.createElement('span');
+hlLabel.textContent = ' красная подсветка: вкл';
+hlWrap.appendChild(hlInput);
+hlWrap.appendChild(hlLabel);
+panel.appendChild(hlWrap);
+
+document.body.appendChild(panel);
+
+const baseHud =
+    'tile: z=' + TILE.z + ' x=' + TILE.x + ' y=' + TILE.y + '\n' +
+    'source: ' + LOCAL_FILE + '\n' +
+    'shift+клик по грани — выбрать\n' +
+    'WASD — сдвиг выбранной грани (A/D: X, W/S: Z)\n' +
+    'Esc — сбросить выбор';
+hud.textContent = baseHud + '\n\nсовпадение: ' + matchTol + '   сдвиг: ' + removeTol + ' м';
+console.log('[tile-scene] target=' + targetPath + ' match=' + matchTol + ' remove=' + removeTol);
+
+// ── Красная раскраска совпавших граней ─────────────────────────────
+// Окрашиваем треугольники, которые воркер пометил как совпавшие (matchedTriangles).
+// Цвет вершин — через атрибут color, материал здания должен использовать vertexColors.
+let paintedMeshes = 0;
+let meshDbgLogged = false;
+let highlightOn = true;              // тумблер красной подсветки
+const highlightedMeshes = new Set(); // меши, которым добавлен атрибут color
+function paintMatched() {
+    let painted = 0;
+    let meshes = 0, withMeta = 0;
+    layer._rootGroup.traverse(o => {
+        if (o.userData?.isBuildingMesh) { meshes++; if (o.userData.matchedTriangles) withMeta++; }
+    });
+    if (!meshDbgLogged && meshes > 0) {
+        meshDbgLogged = true;
+        console.log('[tile-scene] building meshes=' + meshes + ' withMeta=' + withMeta);
+    }
+    layer._rootGroup.traverse((o) => {
+        if (!o.userData?.isBuildingMesh || !o.userData.matchedTriangles) return;
+        // Каждый меш обрабатываем ровно один раз (иначе клон материала утекает).
+        if (o.userData.facePainted) return;
+        const geom = o.geometry;
+        const n = geom.attributes.position.count;
+        const colors = new Float32Array(n * 3).fill(1);
+        const matched = o.userData.matchedTriangles;
+        let any = false;
+        for (let t = 0; t < matched.length; t++) {
+            if (!matched[t]) continue;
+            any = true;
+            painted++;
+            for (let v = 0; v < 3; v++) {
+                const k = (t * 3 + v) * 3;
+                colors[k] = 1; colors[k + 1] = 0; colors[k + 2] = 0;   // красный
+            }
+        }
+        o.userData.facePainted = true;
+        if (!any) return;   // совпадений в этом меше нет — материал не трогаем
+        paintedMeshes++;
+        geom.setAttribute('color', new THREE_.BufferAttribute(colors, 3));
+        highlightedMeshes.add(o);
+        // ВАЖНО: материал зданий кэшируется библиотекой и общий для всех тайлов.
+        // Менять его на месте нельзя — клонируем: цвет (белый множитель) и
+        // освещение сохраняются, красные уходят только совпавшим треугольникам.
+        const mat = o.material.clone();
+        // Если подсветка выключена — цвет не включаем, атрибут уже лежит в геометрии.
+        mat.vertexColors = highlightOn;
+        mat.needsUpdate = true;
+        o.material = mat;
+        if (highlightOn) o.userData.matRed = o.material;
+    });
+    return painted;
+}
+// Включение/выключение красной подсветки без пересборки тайла.
+function setHighlight(on) {
+    highlightOn = !!on;
+    for (const o of highlightedMeshes) {
+        const mat = o.material;
+        if (!mat) continue;
+        if (mat.vertexColors !== highlightOn) {
+            mat.vertexColors = highlightOn;
+            mat.needsUpdate = true;
+        }
+    }
+}
+// Периодически окрашиваем новые меши (тайл может строиться позже загрузки).
+// Флаг facePainted гарантирует, что меш обрабатывается один раз.
+let paintedTotal = 0;
+setInterval(() => {
+    const n = paintMatched();
+    if (n > 0) {
+        paintedTotal += n;
+        console.log('[tile-scene] совпавших треугольников: +' + n + ' (всего ' + paintedTotal + ')');
+    }
+    const suffix = '\n\nсовпадение: ' + matchTol + '   сдвиг: ' + removeTol + ' м' +
+        '   красных: ' + paintedTotal;
+    if (!hud.textContent.includes('красных: ' + paintedTotal)) {
+        const base = hud.textContent.split('\n\nсовпадение:')[0];
+        hud.textContent = base + suffix;
+    }
+}, 700);
+
+// ── Диагностика граней ─────────────────────────────────────────────
+let selected = null;                 // активная грань: { highlight, origin, face, triIndex, offset }
+const placed = [];                   // все ранее выбранные грани — остаются в сцене с их смещением
+const STEP = 0.5;                    // шаг сдвига, метры юнитов карты
+
+function describeFace(origin, face) {
+    const p = origin?.properties ?? {};
+    const lines = [
+        'layer: ' + (origin?.sourceLayer ?? '?'),
+        'featureId: ' + (origin?.featureId ?? 'null') + '   featureIndex: ' + (origin?.featureIndex ?? '?'),
+        'face: ' + (face?.kind ?? '?') + '   polyIndex: ' + (face?.polyIndex ?? '?'),
+        'ringIndex: ' + (face?.ringIndex ?? '?') + '   segment: ' + (face?.segment ?? '?'),
+        'height: ' + (origin?.height ?? '?') + '   minHeight: ' + (origin?.minHeight ?? '?'),
+        'rings in feature: ' + (origin?.ringCount ?? '?'),
+        'props: ' + JSON.stringify(p),
+    ];
+    return lines.join('\n');
+}
+
+// Снимает активность с текущей грани. Сама грань НЕ удаляется из сцены:
+// она остаётся в placed со своим смещением и не возвращается на место.
+function clearSelection() {
+    // Сдвинутый треугольник уже лежит в буфере основного меша — ничего не удаляем.
+    // Запоминаем его в placed, чтобы выбор новой грани не возвращал её на место.
+    if (selected) placed.push(selected);
+    selected = null;
+    hud.textContent = baseHud;
+}
+
+// Диагностика сдвига: роль грани в группе, нормаль и реально применённый сдвиг.
+function shiftInfo(s) {
+    if (!s) return 'сдвиг: нет (грань не в группе пересечения)';
+    const n = s.n.map(v => v.toFixed(2)).join(', ');
+    if (s.role === 'fixed') {
+        return 'роль: ЗАФИКСИРОВАНА (главная)\n' +
+               'площадь группы: ' + s.groupArea.toFixed(1) + '   граней в группе: ' + (s.groupSize ?? '?');
+    }
+    const main = s.mainId ? '\nглавная: ' + s.mainId : '';
+    const note = s.sameSide
+        ? '\nВНИМАНИЕ: грань в той же полуплоскости, что главная — сдвиг по нормали её не разводит'
+        : '';
+    return 'роль: СДВИНУТА' + main + '\n' +
+           'нормаль: [' + n + ']\n' +
+           'сдвиг: ' + s.dist.toFixed(2) + ' м вдоль нормали\n' +
+           'площадь своя: ' + s.ownArea.toFixed(1) + '   группы: ' + s.groupArea.toFixed(1) + note;
+}
+
+function updateHud() {
+    if (!selected) { hud.textContent = baseHud; return; }
+    const o = selected.offset;
+    hud.textContent = baseHud + '\n\n— выбранная грань —\n' +
+        describeFace(selected.origin, selected.face) + '\n' +
+        'triIndex: ' + selected.triIndex + '\n' +
+        shiftInfo(selected.shift) + '\n' +
+        'offset: x=' + o.x.toFixed(2) + ' z=' + o.z.toFixed(2);
+}
+
+const raycaster = new THREE_.Raycaster();
+const ndc = new THREE_.Vector2();
+document.getElementById('map').addEventListener('click', (e) => {
+    if (!e.shiftKey) return;
+    if (e.target.closest && e.target.closest('#hud')) return;
+    const rect = e.target.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, map.camera);
+
+    const targets = [];
+    layer._rootGroup.traverse((o) => { if (o.userData?.isBuildingMesh) targets.push(o); });
+    const hits = raycaster.intersectObjects(targets, false);
+    if (!hits.length) { clearSelection(); return; }
+
+    const hit = hits[0];
+    const meta = hit.object.userData.buildingFaces?.[hit.faceIndex];
+    if (!meta) return;
+
+    clearSelection();
+    // Двигаем РЕАЛЬНЫЙ треугольник основного меша: его 3 вершины в буфере позиций.
+    // Исходные значения сохраняем, чтобы можно было вернуть.
+    const geom = hit.object.geometry;
+    const posAttr = geom.attributes.position;
+    const base = hit.faceIndex * 9;
+    const original = Array.from(posAttr.array.subarray(base, base + 9));
+    selected = {
+        mesh: hit.object,
+        base,
+        original,
+        origin: meta.origin,
+        face: meta.face,
+        shift: meta.shift,
+        triIndex: hit.faceIndex,
+        offset: { x: 0, z: 0 },
+    };
+    console.log('[face-pick]', { origin: meta.origin, face: meta.face, triIndex: hit.faceIndex });
+    updateHud();
+}, true);
+
+// WASD: сдвиг выбранной грани по X и Z.
+addEventListener('keydown', (e) => {
+    // Отладка: Shift+I — исправить прямо сейчас всю геометрию в радиусе 2 км.
+    if (e.shiftKey && e.code === 'KeyI') {
+        const n = layer._applyDedupNearby(2000);
+        console.log('[debug] применено исправление к тайлам:', n);
+        hud.textContent += '\nисправлено тайлов (2 км): ' + n;
+        e.preventDefault();
+        return;
+    }
+    if (e.code === 'Escape') { clearSelection(); return; }
+    // Физические клавиши (e.code) — работают при любой раскладке (в т.ч. русской).
+    let dx = 0, dz = 0;
+    if (e.code === 'KeyA') dx = -STEP;
+    else if (e.code === 'KeyD') dx = STEP;
+    else if (e.code === 'KeyW') dz = -STEP;
+    else if (e.code === 'KeyS') dz = STEP;
+    else return;
+    if (!selected) {
+        hud.textContent = baseHud + '\n\n(WASD: сначала выберите грань shift+клик)';
+        return;
+    }
+    // Сдвиг реального треугольника: все три вершины в буфере позиций.
+    const attr = selected.mesh.geometry.attributes.position;
+    const arr = attr.array;
+    for (let v = 0; v < 3; v++) {
+        arr[selected.base + v * 3 + 0] += dx;   // X
+        arr[selected.base + v * 3 + 2] += dz;   // Z (в тайловых координатах Y=высота)
+    }
+    attr.needsUpdate = true;
+    selected.mesh.geometry.computeBoundingSphere();
+    selected.offset.x += dx;
+    selected.offset.z += dz;
+    updateHud();
+    e.preventDefault();
+});
+</script>
+</body>
+</html>

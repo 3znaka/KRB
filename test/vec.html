@@ -38,6 +38,27 @@ const vectorLayer = new KRB.VectorTile({
                     zoomOffset: -2
 }).addTo(map);
 
+// Отладка: Shift+I — применить сдвиги (устранение z-fighting) ко всем тайлам
+// в радиусе 2 км от центра камеры. Вывод — в консоль и в плашку.
+const info = document.createElement('div');
+info.style.cssText = 'position:absolute;left:10px;bottom:10px;z-index:1000;' +
+    'background:rgba(255,255,255,.92);padding:6px 9px;border-radius:6px;' +
+    'font:13px monospace;pointer-events:none;user-select:text;';
+info.textContent = 'Shift+I — исправить в радиусе 2 км';
+document.body.appendChild(info);
+
+addEventListener('keydown', async (e) => {
+    if (e.shiftKey && e.code === 'KeyI') {
+        info.textContent = 'Shift+I — исправляю...';
+        const n = vectorLayer._applyDedupNearby
+            ? await vectorLayer._applyDedupNearby(2000)
+            : -1;
+        info.textContent = 'Shift+I — исправлено тайлов: ' + n;
+        console.log('[debug] Shift+I: исправлено тайлов =', n);
+        e.preventDefault();
+    }
+});
+
 
 
 

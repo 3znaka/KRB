@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta charset="UTF-8">
+    <link href="../KRB.css" rel="stylesheet">
+    <style>
+        body { margin:0; overflow:hidden; }
+        #map { width:100%; height:100dvh; position:relative; }
+        #info {
+            position:absolute; left:10px; bottom:10px; z-index:1000;
+            background:rgba(255,255,255,.92); padding:8px 10px; border-radius:6px;
+            font:13px/1.4 monospace; max-width:90vw; word-break:break-all;
+   
+        }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="info">Shift + клик по тайлу — покажет путь до тайла</div>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+const TILE_TEMPLATE = 'https://storage.mwsapis.ru/b-winzaf/pbf/{z}/{x}/{y}.pbf';
+const MAX_NATIVE_ZOOM = 14;
+const ZOOM_OFFSET = -2;
+
+const map = new KRB.Map({
+    target: 'map',
+    debug: true,
+    layers: [],
+    view: new KRB.View({
+        centerLonLat: [37.6178, 55.7558],
+        zoom: 12,
+        maxZoom: 22
+    }),
+});
+
+const vectorLayer = new KRB.VectorTile({
+    url: TILE_TEMPLATE,
+    maxNativeZoom: MAX_NATIVE_ZOOM,
+    zoomOffset: ZOOM_OFFSET,
+}).addTo(map);
+
+// ── Преобразование lon/lat → XYZ-тайл (схема Web Mercator / slippy map) ──
+function lonLatToTile(lon, lat, z) {
+    const n = 2 ** z;
+    const x = Math.floor((lon + 180) / 360 * n);
+    const latRad = lat * Math.PI / 180;
+    const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+    return { x, y };
+}
+
+// Нативный зум, с которым реально запрашивается тайл, при текущем зуме карты.
+function nativeZoomFor(mapZoom) {
+    const z = Math.round(mapZoom) + ZOOM_OFFSET;
+    return Math.max(0, Math.min(MAX_NATIVE_ZOOM, z));
+}
+
+function tilePath(z, x, y) {
+    return TILE_TEMPLATE.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+}
+
+const info = document.getElementById('info');
+
+document.getElementById('map').addEventListener('click', (e) => {
+    if (!e.shiftKey) return;
+    const ll = map.screenToLonLat(e.clientX, e.clientY);
+    if (!ll) return;
+    const [lon, lat] = ll;
+    const mapZoom = map.currentDiscreteZoom ?? map.view?.zoom ?? 12;
+    const z = nativeZoomFor(mapZoom);
+    const { x, y } = lonLatToTile(lon, lat, z);
+    const path = tilePath(z, x, y);
+    info.textContent = `z=${z} x=${x} y=${y}\n${path}`;
+    console.log('[tile-click]', { z, x, y, path });
+}, true);
+</script>
+</body>
+</html>

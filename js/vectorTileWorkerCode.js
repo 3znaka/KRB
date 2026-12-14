@@ -1,6 +1,6 @@
 // VectorTileWorkerCode.js
 import { DEFAULT_STYLES, LAYER_RENDER_ORDER } from './vectorTileDefaults.js';
-/** Преобразует строку в base64 (для data: URL). */
+/** РџСЂРµРѕР±СЂР°Р·СѓРµС‚ СЃС‚СЂРѕРєСѓ РІ base64 (РґР»СЏ data: URL). */
 export function stringToBase64(str) {
     const bytes = new TextEncoder().encode(str);
     let binary = '';
@@ -9,7 +9,7 @@ export function stringToBase64(str) {
     }
     return btoa(binary);
 }
-/** Генерирует код модульного воркера с внедрёнными data: URL библиотек. */
+/** Р“РµРЅРµСЂРёСЂСѓРµС‚ РєРѕРґ РјРѕРґСѓР»СЊРЅРѕРіРѕ РІРѕСЂРєРµСЂР° СЃ РІРЅРµРґСЂС‘РЅРЅС‹РјРё data: URL Р±РёР±Р»РёРѕС‚РµРє. */
 export function createWorkerCode(tpbDataURL, earcutDataURL) {
     return `
 let VectorTile, Protobuf, earcut;
@@ -67,6 +67,12 @@ if (msg.type === 'process') {
     } = msg;
     try {
         const tile = new VectorTile(new Protobuf(buffer));
+// РџРѕСЂРѕРіРё СѓСЃС‚СЂР°РЅРµРЅРёСЏ РґСѓР±Р»РµР№ РіСЂР°РЅРµР№ Р·РґР°РЅРёР№ (СЃР»Р°Р№РґРµСЂС‹ РІ С‚РµСЃС‚РѕРІРѕР№ СЃС‚СЂР°РЅРёС†Рµ).
+        DEDUP_MATCH_TOL = Number(msg.dedupMatchTol) || 0;
+        DEDUP_REMOVE_TOL = Number(msg.dedupRemoveTol) || 0;
+        EDGE_SHIFT = msg.edgeShift !== false;
+        DEDUP_AUTO = msg.dedupAuto === true;   // исправление только по запросу (Shift+I)   // РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡РµРЅРѕ
+const __t0 = performance.now();
 const result = processTile(
     tile, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, is3d,
     visibleLayers, invisibleLayers, buildingEdges,
@@ -76,9 +82,29 @@ const result = processTile(
     msg.globe ?? null,
 );
             const transferList = [];
+            // Р—РґР°РЅРёСЏ РґР»СЏ РґРµРґСѓРї-РІРѕСЂРєРµСЂР° РІС‹СЂРµР·Р°РµРј РёР· РїРѕР»РµР·РЅРѕР№ РЅР°РіСЂСѓР·РєРё С‚Р°Р№Р»Р°.
+            const built = result.__buildings;
+            delete result.__buildings;
+            // ВАЖНО: копируем здания ДО postMessage. Буферы уходят в transferList,
+            // после чего массивы становятся detached, и дедуп-воркер получил бы пустоту.
+            let dedupInputPayload = null;
+            if (built && built.length && EDGE_SHIFT && DEDUP_MATCH_TOL > 0 && DEDUP_AUTO) {
+                dedupInputPayload = {
+                    id, dedupInput: true,
+                    buildings: built.map(b => ({
+                        positions: b.positions.slice(),
+                        normals: b.normals && b.normals.slice ? b.normals.slice() : null,
+                        faces: b.faces, origin: b.origin,
+                    })),
+                    matchTol: DEDUP_MATCH_TOL, shiftTol: DEDUP_REMOVE_TOL,
+                };
+            }
             const payload = { id, result };
             collectTransferables(payload, transferList);
+            // РўР°Р№Р» СѓС…РѕРґРёС‚ РЎР РђР—РЈ РїРѕСЃР»Рµ РїРѕСЃС‚СЂРѕРµРЅРёСЏ РіРµРѕРјРµС‚СЂРёРё.
             self.postMessage(payload, transferList);
+            // Р—РґР°РЅРёСЏ вЂ” РѕС‚РґРµР»СЊРЅС‹Рј СЃРѕРѕР±С‰РµРЅРёРµРј, РґР»СЏ РґРµРґСѓРї-РІРѕСЂРєРµСЂР° (С‡РµСЂРµР· РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє).
+            if (dedupInputPayload) self.postMessage(dedupInputPayload);
         } catch (err) {
             self.postMessage({ id, error: err.message });
         }
@@ -89,6 +115,10 @@ const DEFAULT_STYLES = ${JSON.stringify(DEFAULT_STYLES)};
 const DASH_REFERENCE_ZOOM = 14;
 const LAYER_RENDER_ORDER = ${JSON.stringify(LAYER_RENDER_ORDER)};
 let workerStyles = DEFAULT_STYLES;
+let DEDUP_MATCH_TOL = 0;     // С‡СѓРІСЃС‚РІРёС‚РµР»СЊРЅРѕСЃС‚СЊ СЃРѕРІРїР°РґРµРЅРёСЏ РіСЂР°РЅРµР№ (0 = РІС‹РєР».)
+let DEDUP_REMOVE_TOL = 0;    // РІРµР»РёС‡РёРЅР° СЃР»СѓС‡Р°Р№РЅРѕРіРѕ СЃРґРІРёРіР° СЃРѕРІРїР°РІС€РёС… С„РёРіСѓСЂ, Рј
+let EDGE_SHIFT = true;
+let DEDUP_AUTO = false;      // false — дедуп только по запросу (Shift+I)       // false вЂ” РІРµСЂРЅСѓС‚СЊ РїСЂРµР¶РЅРµРµ РїРѕРІРµРґРµРЅРёРµ (Р±РµР· СЃРґРІРёРіР° РіСЂР°РЅРµР№)
 
 
 const CARRIER_ONLY_LINE_LAYERS = new Set(['transportation_name', 'water_name']);
@@ -132,13 +162,13 @@ function collectTransferables(obj, list) {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════
-// РЕЗОЛВЕРЫ СПЕК
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// Р Р•Р—РћР›Р’Р•Р Р« РЎРџР•Рљ
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 /**
- * Текст подписи: оригинальное name (приоритет), name:en — только как запасной вариант,
- * если оригинального name нет. Пустые строки пропускаются.
+ * РўРµРєСЃС‚ РїРѕРґРїРёСЃРё: РѕСЂРёРіРёРЅР°Р»СЊРЅРѕРµ name (РїСЂРёРѕСЂРёС‚РµС‚), name:en вЂ” С‚РѕР»СЊРєРѕ РєР°Рє Р·Р°РїР°СЃРЅРѕР№ РІР°СЂРёР°РЅС‚,
+ * РµСЃР»Рё РѕСЂРёРіРёРЅР°Р»СЊРЅРѕРіРѕ name РЅРµС‚. РџСѓСЃС‚С‹Рµ СЃС‚СЂРѕРєРё РїСЂРѕРїСѓСЃРєР°СЋС‚СЃСЏ.
  */
 function labelText(props) {
     const name = props.name;
@@ -169,9 +199,9 @@ function resolveValue(spec, props, zoom, geomType) {
 }
 
 /**
- * Извлекает "сырое" значение match-ветки без его резолва. Нужен, чтобы
- * resolveCurve мог увидеть, что выбранная ветка — это {type:'zoom',…},
- * и сохранить её как кривую.
+ * РР·РІР»РµРєР°РµС‚ "СЃС‹СЂРѕРµ" Р·РЅР°С‡РµРЅРёРµ match-РІРµС‚РєРё Р±РµР· РµРіРѕ СЂРµР·РѕР»РІР°. РќСѓР¶РµРЅ, С‡С‚РѕР±С‹
+ * resolveCurve РјРѕРі СѓРІРёРґРµС‚СЊ, С‡С‚Рѕ РІС‹Р±СЂР°РЅРЅР°СЏ РІРµС‚РєР° вЂ” СЌС‚Рѕ {type:'zoom',вЂ¦},
+ * Рё СЃРѕС…СЂР°РЅРёС‚СЊ РµС‘ РєР°Рє РєСЂРёРІСѓСЋ.
  */
 function pickMatch(spec, props) {
     const keys = Array.isArray(spec.by) ? spec.by : [spec.by];
@@ -294,10 +324,10 @@ function resolveHeight(spec, props, zoom, geomType) {
 }
 
 /**
- * Как resolveNumber, но сохраняет зависимость от зума:
- * возвращает число, если значение константное, либо {stops}, если это
- * была zoom-спека. Используется для ширины линий, чтобы главный поток
- * мог каждый кадр пересчитывать толщину по continuousZoom.
+ * РљР°Рє resolveNumber, РЅРѕ СЃРѕС…СЂР°РЅСЏРµС‚ Р·Р°РІРёСЃРёРјРѕСЃС‚СЊ РѕС‚ Р·СѓРјР°:
+ * РІРѕР·РІСЂР°С‰Р°РµС‚ С‡РёСЃР»Рѕ, РµСЃР»Рё Р·РЅР°С‡РµРЅРёРµ РєРѕРЅСЃС‚Р°РЅС‚РЅРѕРµ, Р»РёР±Рѕ {stops}, РµСЃР»Рё СЌС‚Рѕ
+ * Р±С‹Р»Р° zoom-СЃРїРµРєР°. РСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РґР»СЏ С€РёСЂРёРЅС‹ Р»РёРЅРёР№, С‡С‚РѕР±С‹ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє
+ * РјРѕРі РєР°Р¶РґС‹Р№ РєР°РґСЂ РїРµСЂРµСЃС‡РёС‚С‹РІР°С‚СЊ С‚РѕР»С‰РёРЅСѓ РїРѕ continuousZoom.
  */
 function resolveCurve(spec, props, geomType) {
     if (spec === null || spec === undefined) return undefined;
@@ -310,9 +340,9 @@ function resolveCurve(spec, props, geomType) {
         const sub = spec.values[geomType];
         return resolveCurve(sub !== undefined ? sub : spec._default, props, geomType);
     }
-    // step, field, levels и т.п. — резолвим один раз (при необходимости
-    // 'step' можно так же превратить в stops, но в текущих стилях его
-    // нет для width).
+    // step, field, levels Рё С‚.Рї. вЂ” СЂРµР·РѕР»РІРёРј РѕРґРёРЅ СЂР°Р· (РїСЂРё РЅРµРѕР±С…РѕРґРёРјРѕСЃС‚Рё
+    // 'step' РјРѕР¶РЅРѕ С‚Р°Рє Р¶Рµ РїСЂРµРІСЂР°С‚РёС‚СЊ РІ stops, РЅРѕ РІ С‚РµРєСѓС‰РёС… СЃС‚РёР»СЏС… РµРіРѕ
+    // РЅРµС‚ РґР»СЏ width).
     return resolveValue(spec, props, 0, geomType);
 }
 
@@ -323,9 +353,9 @@ function curveKey(c) {
 }
 
 /**
- * Пересчитывает dash из «пикселей стиля» в world-units LineMaterial.
- * Вызывается со scaleZoom = z (зум тайла), т.к. dash «запекается» в
- * координатах геометрии. Масштаб при отрисовке докручивается через
+ * РџРµСЂРµСЃС‡РёС‚С‹РІР°РµС‚ dash РёР· В«РїРёРєСЃРµР»РµР№ СЃС‚РёР»СЏВ» РІ world-units LineMaterial.
+ * Р’С‹Р·С‹РІР°РµС‚СЃСЏ СЃРѕ scaleZoom = z (Р·СѓРј С‚Р°Р№Р»Р°), С‚.Рє. dash В«Р·Р°РїРµРєР°РµС‚СЃСЏВ» РІ
+ * РєРѕРѕСЂРґРёРЅР°С‚Р°С… РіРµРѕРјРµС‚СЂРёРё. РњР°СЃС€С‚Р°Р± РїСЂРё РѕС‚СЂРёСЃРѕРІРєРµ РґРѕРєСЂСѓС‡РёРІР°РµС‚СЃСЏ С‡РµСЂРµР·
  * mat.dashScale = 2^(continuousZoom - dashZ).
  */
 function scaleDash(dashPx, tileSize, z, scaleZoom) {
@@ -339,9 +369,9 @@ function scaleDash(dashPx, tileSize, z, scaleZoom) {
     ];
 }
 
-// ════════════════════════════════════════════════════════════════════════
-// РЕЗОЛВЕР ФИЛЬТРОВ
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// Р Р•Р—РћР›Р’Р•Р  Р¤РР›Р¬РўР РћР’
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 function resolveFilter(spec, feature) {
     if (!spec) return true;
@@ -379,9 +409,9 @@ function evalFilter(spec, feature) {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════
-// ГЕОМЕТРИЧЕСКИЕ УТИЛИТЫ
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// Р“Р•РћРњР•РўР РР§Р•РЎРљРР• РЈРўРР›РРўР«
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 function toWorldCoords(feature, z, xSlippy, ySlippy, tileSizeX, tileSizeY, maxMercX, maxMercY, isLine = false) {
     const minLen = isLine ? 2 : 3;
@@ -416,8 +446,8 @@ function toWorldCoords(feature, z, xSlippy, ySlippy, tileSizeX, tileSizeY, maxMe
     }
 }
 
-// Отсечение линий по границам тайла (Лянга-Барски).
-// Возвращает массив кусков линии. Разрывы обрабатываются как отдельные куски.
+// РћС‚СЃРµС‡РµРЅРёРµ Р»РёРЅРёР№ РїРѕ РіСЂР°РЅРёС†Р°Рј С‚Р°Р№Р»Р° (Р›СЏРЅРіР°-Р‘Р°СЂСЃРєРё).
+// Р’РѕР·РІСЂР°С‰Р°РµС‚ РјР°СЃСЃРёРІ РєСѓСЃРєРѕРІ Р»РёРЅРёРё. Р Р°Р·СЂС‹РІС‹ РѕР±СЂР°Р±Р°С‚С‹РІР°СЋС‚СЃСЏ РєР°Рє РѕС‚РґРµР»СЊРЅС‹Рµ РєСѓСЃРєРё.
 function clipLineToTile(line, size) {
     if (!line || line.length < 2) return [];
     const result = [];
@@ -478,7 +508,7 @@ function clipSegment(p1, p2, xmin, xmax, ymin, ymax) {
     ];
 }
 
-// Отсечение полигонов (Сазерленда-Ходжмана) - только для geomType === 3.
+// РћС‚СЃРµС‡РµРЅРёРµ РїРѕР»РёРіРѕРЅРѕРІ (РЎР°Р·РµСЂР»РµРЅРґР°-РҐРѕРґР¶РјР°РЅР°) - С‚РѕР»СЊРєРѕ РґР»СЏ geomType === 3.
 function clipRingToTile(ring, size) {
     if (!ring || ring.length === 0) return [];
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -629,7 +659,7 @@ function triangulatePolygon(outer, holes, eps) {
     const ax = vertices[a * 2],     az = vertices[a * 2 + 1];
     const bx = vertices[b * 2],     bz = vertices[b * 2 + 1];
     const cx = vertices[c * 2],     cz = vertices[c * 2 + 1];
-    // Y-компонента (B−A)×(C−A):
+    // Y-РєРѕРјРїРѕРЅРµРЅС‚Р° (Bв€’A)Г—(Cв€’A):
     const crossY = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
     if (crossY < 0) {
         for (let i = 0; i < indices.length; i += 3) {
@@ -656,7 +686,7 @@ function pushTriangle(positions, normals, ax, ay, az, bx, by, bz, cx, cy, cz, nx
     for (let i = 0; i < 3; i++) normals.push(nx, ny, nz);
 }
 
-/** Точка (px,pz) внутри одного кольца [{x,z}] (even-odd по одному кольцу). */
+/** РўРѕС‡РєР° (px,pz) РІРЅСѓС‚СЂРё РѕРґРЅРѕРіРѕ РєРѕР»СЊС†Р° [{x,z}] (even-odd РїРѕ РѕРґРЅРѕРјСѓ РєРѕР»СЊС†Сѓ). */
 function pointInRingXZ(px, pz, ring) {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -679,10 +709,10 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
         validRings.push({ ring, area });
     }
     if (validRings.length === 0) return null;
-    // Дыра определяется ГЕОМЕТРИЕЙ, а не знаком площади: кольцо является дырой,
-    // если лежит внутри какого-либо другого кольца этого же здания. Знак в
-    // данных ненадёжен: у части зданий дыра имеет тот же знак, что контур, и
-    // тогда её ошибочно принимали за отдельное здание со своей крышей.
+    // Р”С‹СЂР° РѕРїСЂРµРґРµР»СЏРµС‚СЃСЏ Р“Р•РћРњР•РўР РР•Р™, Р° РЅРµ Р·РЅР°РєРѕРј РїР»РѕС‰Р°РґРё: РєРѕР»СЊС†Рѕ СЏРІР»СЏРµС‚СЃСЏ РґС‹СЂРѕР№,
+    // РµСЃР»Рё Р»РµР¶РёС‚ РІРЅСѓС‚СЂРё РєР°РєРѕРіРѕ-Р»РёР±Рѕ РґСЂСѓРіРѕРіРѕ РєРѕР»СЊС†Р° СЌС‚РѕРіРѕ Р¶Рµ Р·РґР°РЅРёСЏ. Р—РЅР°Рє РІ
+    // РґР°РЅРЅС‹С… РЅРµРЅР°РґС‘Р¶РµРЅ: Сѓ С‡Р°СЃС‚Рё Р·РґР°РЅРёР№ РґС‹СЂР° РёРјРµРµС‚ С‚РѕС‚ Р¶Рµ Р·РЅР°Рє, С‡С‚Рѕ РєРѕРЅС‚СѓСЂ, Рё
+    // С‚РѕРіРґР° РµС‘ РѕС€РёР±РѕС‡РЅРѕ РїСЂРёРЅРёРјР°Р»Рё Р·Р° РѕС‚РґРµР»СЊРЅРѕРµ Р·РґР°РЅРёРµ СЃРѕ СЃРІРѕРµР№ РєСЂС‹С€РµР№.
     const insideRing = (inner, outer) => {
         for (const p of inner.ring) {
             if (!pointInRingXZ(p.x, p.z, outer.ring)) return false;
@@ -692,7 +722,7 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
     const polygons = [];
     const holeOf = new Array(validRings.length).fill(-1);
     for (let i = 0; i < validRings.length; i++) {
-        // Кандидат-контейнер: кольцо, внутри которого лежит i и которое не является дырой.
+        // РљР°РЅРґРёРґР°С‚-РєРѕРЅС‚РµР№РЅРµСЂ: РєРѕР»СЊС†Рѕ, РІРЅСѓС‚СЂРё РєРѕС‚РѕСЂРѕРіРѕ Р»РµР¶РёС‚ i Рё РєРѕС‚РѕСЂРѕРµ РЅРµ СЏРІР»СЏРµС‚СЃСЏ РґС‹СЂРѕР№.
         let parent = -1, parentArea = Infinity;
         for (let j = 0; j < validRings.length; j++) {
             if (j === i) continue;
@@ -702,14 +732,14 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
         }
         holeOf[i] = parent;
     }
-    // Контур — кольцо без родителя; дыра — кольцо с родителем.
-    // Дыры одного уровня вложенности (родитель сам — дыра) относим к своему внешнему контуру.
+    // РљРѕРЅС‚СѓСЂ вЂ” РєРѕР»СЊС†Рѕ Р±РµР· СЂРѕРґРёС‚РµР»СЏ; РґС‹СЂР° вЂ” РєРѕР»СЊС†Рѕ СЃ СЂРѕРґРёС‚РµР»РµРј.
+    // Р”С‹СЂС‹ РѕРґРЅРѕРіРѕ СѓСЂРѕРІРЅСЏ РІР»РѕР¶РµРЅРЅРѕСЃС‚Рё (СЂРѕРґРёС‚РµР»СЊ СЃР°Рј вЂ” РґС‹СЂР°) РѕС‚РЅРѕСЃРёРј Рє СЃРІРѕРµРјСѓ РІРЅРµС€РЅРµРјСѓ РєРѕРЅС‚СѓСЂСѓ.
     const outerIdx = [];
     for (let i = 0; i < validRings.length; i++) if (holeOf[i] === -1) outerIdx.push(i);
     for (const oi of outerIdx) polygons.push({ outer: validRings[oi].ring, holes: [] });
     for (let i = 0; i < validRings.length; i++) {
         if (holeOf[i] === -1) continue;
-        // поднимаем до ближайшего внешнего контура
+        // РїРѕРґРЅРёРјР°РµРј РґРѕ Р±Р»РёР¶Р°Р№С€РµРіРѕ РІРЅРµС€РЅРµРіРѕ РєРѕРЅС‚СѓСЂР°
         let p = holeOf[i];
         while (p !== -1 && holeOf[p] !== -1) p = holeOf[p];
         if (p === -1) continue;
@@ -720,8 +750,13 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
     const positions = [];
     const normals = [];
     const edges = [];
+    // РњРµС‚Р°РґР°РЅРЅС‹Рµ РіСЂР°РЅРµР№: РѕРґРЅР° Р·Р°РїРёСЃСЊ РЅР° С‚СЂРµСѓРіРѕР»СЊРЅРёРє, РІ С‚РѕРј Р¶Рµ РїРѕСЂСЏРґРєРµ, С‡С‚Рѕ Рё positions.
+    // kind: 'roof' | 'floor' | 'wall'; ringIndex вЂ” РЅРѕРјРµСЂ РєРѕР»СЊС†Р° (0 вЂ” РІРЅРµС€РЅРёР№ РєРѕРЅС‚СѓСЂ,
+    // РґР°Р»СЊС€Рµ РґС‹СЂС‹); segment вЂ” РЅРѕРјРµСЂ СЂРµР±СЂР° РєРѕР»СЊС†Р° (РґР»СЏ СЃС‚РµРЅ); polyIndex вЂ” РЅРѕРјРµСЂ РїРѕР»РёРіРѕРЅР° Р·РґР°РЅРёСЏ.
+    const faces = [];
     const sharpCos = Math.cos(15 * Math.PI / 180);
-    for (const poly of polygons) {
+    for (let pi = 0; pi < polygons.length; pi++) {
+        const poly = polygons[pi];
         const outer = orientRing(poly.outer, false);
         const holes = poly.holes.map(h => orientRing(h, true));
         const triData = triangulatePolygon(outer, holes, eps);
@@ -735,6 +770,7 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
             const cx = vertices[c * 2], cz = vertices[c * 2 + 1];
             pushTriangle(positions, normals,
                 ax, height, az, bx, height, bz, cx, height, cz, 0, 1, 0);
+            faces.push({ kind: 'roof', polyIndex: pi, ringIndex: -1, segment: -1 });
         }
         if (minHeight > 0) {
             for (let i = 0; i < indices.length; i += 3) {
@@ -744,9 +780,12 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
                 const cx = vertices[c * 2], cz = vertices[c * 2 + 1];
                 pushTriangle(positions, normals,
                     ax, minHeight, az, bx, minHeight, bz, cx, minHeight, cz, 0, -1, 0);
+                faces.push({ kind: 'floor', polyIndex: pi, ringIndex: -1, segment: -1 });
             }
         }
-        for (const ring of [outer, ...holes]) {
+        const rings = [outer, ...holes];
+        for (let ri = 0; ri < rings.length; ri++) {
+            const ring = rings[ri];
             const n = ring.length;
             for (let i = 0; i < n; i++) {
                 const p0 = ring[i];
@@ -763,9 +802,11 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
                     pushTriangle(positions, normals,
                         p0.x, minHeight, p0.z, p1.x, minHeight, p1.z,
                         p1.x, height, p1.z, nx, 0, nz);
+                    faces.push({ kind: 'wall', polyIndex: pi, ringIndex: ri, segment: i });
                     pushTriangle(positions, normals,
                         p0.x, minHeight, p0.z, p1.x, height, p1.z,
                         p0.x, height, p0.z, nx, 0, nz);
+                    faces.push({ kind: 'wall', polyIndex: pi, ringIndex: ri, segment: i });
                 }
                 if (includeEdges) {
                     if (!onBoundary) {
@@ -789,10 +830,33 @@ function extrudeBuilding(rings, height, minHeight, eps, includeEdges, halfTileX,
     return {
         positions: new Float32Array(positions),
         normals: new Float32Array(normals),
-        edgePositions: (includeEdges && edges.length) ? new Float32Array(edges) : null
+        edgePositions: (includeEdges && edges.length) ? new Float32Array(edges) : null,
+        faces,
     };
 }
 
+/**
+ * РЈСЃС‚СЂР°РЅРµРЅРёРµ СЃРѕРІРїР°РґР°СЋС‰РёС… РіСЂР°РЅРµР№ Р·РґР°РЅРёР№ РѕРґРЅРѕРіРѕ С‚Р°Р№Р»Р°.
+ * mode:
+ *  - 'none'           вЂ” РЅРёС‡РµРіРѕ РЅРµ РґРµР»Р°С‚СЊ;
+ *  - 'normalOffset'   вЂ” СЃС‚РµРЅС‹ Рё РєСЂС‹С€Рё РєР°Р¶РґРѕРіРѕ Р·РґР°РЅРёСЏ СЃРґРІРёРіР°СЋС‚СЃСЏ РїРѕ РЅРѕСЂРјР°Р»Рё РЅР° 0.05 Рј
+ *                       РЅР°СЂСѓР¶Сѓ (РґСѓР±Р»Рё РїРµСЂРµСЃС‚Р°СЋС‚ Р±РѕСЂРѕС‚СЊСЃСЏ Р·Р° РїРёРєСЃРµР»СЊ, РіРµРѕРјРµС‚СЂРёСЏ РЅРµ СѓРґР°Р»СЏРµС‚СЃСЏ);
+ *  - 'priorityHeight' вЂ” СЃС‚РµРЅР° Р±РѕР»РµРµ РЅРёР·РєРѕРіРѕ Р·РґР°РЅРёСЏ СѓРґР°Р»СЏРµС‚СЃСЏ С‚Р°Рј, РіРґРµ РѕРЅР° Р»РµР¶РёС‚
+ *                       РІ РѕРґРЅРѕР№ Р»РёРЅРёРё СЃ Р±РѕР»РµРµ РІС‹СЃРѕРєРѕР№ СЃС‚РµРЅРѕР№ Рё РїРµСЂРµРєСЂС‹РІР°РµС‚СЃСЏ СЃ РЅРµР№;
+ *  - 'clip'           вЂ” РЅРµ СЂРµР°Р»РёР·РѕРІР°РЅРѕ: С‚СЂРµР±СѓРµС‚ РіРµРѕРјРµС‚СЂРёС‡РµСЃРєРѕРіРѕ РѕС‚СЃРµС‡РµРЅРёСЏ; СЂРµР¶РёРј
+ *                       СЃРµР№С‡Р°СЃ РІРµРґС‘С‚ СЃРµР±СЏ РєР°Рє 'none' Рё РѕС‚РјРµС‡РµРЅ РІ СЂРµР·СѓР»СЊС‚Р°С‚Рµ.
+ * Р Р°Р±РѕС‚Р°РµС‚ РїРѕ С‚СЂРµСѓРіРѕР»СЊРЅРёРєР°Рј: РєР°Р¶РґС‹Р№ С‚СЂРµСѓРіРѕР»СЊРЅРёРє РЅРµСЃС‘С‚ face/origin РёР· extrudeBuilding.
+ */
+/**
+ * РџРѕРёСЃРє СЃРѕРІРїР°РґР°СЋС‰РёС… СЃС‚РµРЅ Рё РёС… СѓРґР°Р»РµРЅРёРµ РїРѕ РґРІСѓРј РїРѕСЂРѕРіР°Рј (СѓРїСЂР°РІР»СЏСЋС‚СЃСЏ СЃР»Р°Р№РґРµСЂР°РјРё):
+ *  - matchTol  вЂ” В«С‡СѓРІСЃС‚РІРёС‚РµР»СЊРЅРѕСЃС‚СЊ СЃРѕРІРїР°РґРµРЅРёСЏВ»: РґРѕРїСѓСЃРє (РІ С‚Р°Р№Р»РѕРІС‹С… РµРґРёРЅРёС†Р°С…) РїРѕ
+ *                СЂР°СЃСЃС‚РѕСЏРЅРёСЋ РјРµР¶РґСѓ РѕС‚СЂРµР·РєР°РјРё СЃС‚РµРЅ; РІС‹С€Рµ вЂ” С‡Р°С‰Рµ СЃС‡РёС‚Р°РµРј СЃРѕРІРїР°РІС€РёРјРё.
+ *                РЎРѕРІРїР°РІС€РёРµ СЃС‚РµРЅС‹ РїРѕРјРµС‡Р°СЋС‚СЃСЏ РІ b.matched (РёРЅРґРµРєСЃС‹ С‚СЂРµСѓРіРѕР»СЊРЅРёРєРѕРІ).
+ *  - removeTol вЂ” СЃРґРІРёРі РїСЂРѕР±Р»РµРјРЅРѕР№ РіРµРѕРјРµС‚СЂРёРё РїРѕ РЅРѕСЂРјР°Р»Рё РІ РјРµС‚СЂР°С…: РІ РєР°Р¶РґРѕР№ РіСЂСѓРїРїРµ
+ *                РїРµСЂРµСЃРµРєР°СЋС‰РёС…СЃСЏ РіСЂР°РЅРµР№ СЃР°РјР°СЏ РєСЂСѓРїРЅР°СЏ РѕСЃС‚Р°С‘С‚СЃСЏ, РѕСЃС‚Р°Р»СЊРЅС‹Рµ
+ *                СЃРґРІРёРіР°СЋС‚СЃСЏ РЅР°СЂСѓР¶Сѓ РїРѕ РЅРѕСЂРјР°Р»Рё РЅР° СЌС‚Рѕ Р·РЅР°С‡РµРЅРёРµ.
+ * РџРѕСЂРѕРіРё 0 РѕС‚РєР»СЋС‡Р°СЋС‚ СЃРѕРѕС‚РІРµС‚СЃС‚РІСѓСЋС‰РёР№ С€Р°Рі.
+ */
 function createLinePositions(rings) {
     const pts = [];
     for (const ring of rings) {
@@ -839,9 +903,9 @@ function blendWithBackground(color, opacity) {
     return (br << 16) | (bg << 8) | bb;
 }
 
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 // IDENTIFY
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 function identifyAt(tile, z, x, y, tileSizeX, tileSizeY, localX, localZ,
                     tolerance, styleZoom, visibleLayers, invisibleLayers) {
@@ -850,11 +914,11 @@ function identifyAt(tile, z, x, y, tileSizeX, tileSizeY, localX, localZ,
     const tolSq = tol * tol;
     const results = [];
 
-    // ────────────────────────────────────────────────────────────────
-    // 1. Группируем видимые стили по sourceLayer.
-    //    Фильтр visible/invisible применяем здесь — до обхода фич.
-    //    Один sourceLayer → массив стилей, которые на него ссылаются.
-    // ────────────────────────────────────────────────────────────────
+    // в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    // 1. Р“СЂСѓРїРїРёСЂСѓРµРј РІРёРґРёРјС‹Рµ СЃС‚РёР»Рё РїРѕ sourceLayer.
+    //    Р¤РёР»СЊС‚СЂ visible/invisible РїСЂРёРјРµРЅСЏРµРј Р·РґРµСЃСЊ вЂ” РґРѕ РѕР±С…РѕРґР° С„РёС‡.
+    //    РћРґРёРЅ sourceLayer в†’ РјР°СЃСЃРёРІ СЃС‚РёР»РµР№, РєРѕС‚РѕСЂС‹Рµ РЅР° РЅРµРіРѕ СЃСЃС‹Р»Р°СЋС‚СЃСЏ.
+    // в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     const stylesByLayer = new Map();
     for (const styleName in workerStyles) {
         const layerStyle = workerStyles[styleName];
@@ -869,11 +933,11 @@ function identifyAt(tile, z, x, y, tileSizeX, tileSizeY, localX, localZ,
         list.push({ styleName, layerStyle });
     }
 
-    // ────────────────────────────────────────────────────────────────
-    // 2. Один проход по фичам каждого sourceLayer.
-    //    Геометрия грузится и трансформируется в world-координаты
-    //    РОВНО ОДИН РАЗ на фичу, независимо от количества стилей.
-    // ────────────────────────────────────────────────────────────────
+    // в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    // 2. РћРґРёРЅ РїСЂРѕС…РѕРґ РїРѕ С„РёС‡Р°Рј РєР°Р¶РґРѕРіРѕ sourceLayer.
+    //    Р“РµРѕРјРµС‚СЂРёСЏ РіСЂСѓР·РёС‚СЃСЏ Рё С‚СЂР°РЅСЃС„РѕСЂРјРёСЂСѓРµС‚СЃСЏ РІ world-РєРѕРѕСЂРґРёРЅР°С‚С‹
+    //    Р РћР’РќРћ РћР”РРќ Р РђР— РЅР° С„РёС‡Сѓ, РЅРµР·Р°РІРёСЃРёРјРѕ РѕС‚ РєРѕР»РёС‡РµСЃС‚РІР° СЃС‚РёР»РµР№.
+    // в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     for (const [srcName, styles] of stylesByLayer) {
         const layer = tile.layers[srcName];
         if (!layer) continue;
@@ -883,7 +947,7 @@ function identifyAt(tile, z, x, y, tileSizeX, tileSizeY, localX, localZ,
             const geomType = feature.type;
             const geom = feature.loadGeometry();
 
-            // 3. Hit-test — тоже один раз на фичу.
+            // 3. Hit-test вЂ” С‚РѕР¶Рµ РѕРґРёРЅ СЂР°Р· РЅР° С„РёС‡Сѓ.
             let hit = false;
             let minDistSq = Infinity;
 
@@ -919,25 +983,25 @@ function identifyAt(tile, z, x, y, tileSizeX, tileSizeY, localX, localZ,
 
             if (!hit) continue;
 
-            // 4. Общие для всех стилей данные — считаем один раз.
+            // 4. РћР±С‰РёРµ РґР»СЏ РІСЃРµС… СЃС‚РёР»РµР№ РґР°РЅРЅС‹Рµ вЂ” СЃС‡РёС‚Р°РµРј РѕРґРёРЅ СЂР°Р·.
             const props    = feature.properties || {};
             const distance = Math.sqrt(minDistSq);
             const typeStr  = geomType === 1 ? 'Point'
                            : geomType === 2 ? 'LineString'
                            : 'Polygon';
 
-            // 5. Размножаем результат на каждый стиль, ссылающийся на слой.
-            //    filterPass считается per-style (у каждого свой filter),
-            //    но НЕ гейтит включение — сохранено исходное поведение
-            //    (поле нужно для диагностики; пользователь решает сам).
+            // 5. Р Р°Р·РјРЅРѕР¶Р°РµРј СЂРµР·СѓР»СЊС‚Р°С‚ РЅР° РєР°Р¶РґС‹Р№ СЃС‚РёР»СЊ, СЃСЃС‹Р»Р°СЋС‰РёР№СЃСЏ РЅР° СЃР»РѕР№.
+            //    filterPass СЃС‡РёС‚Р°РµС‚СЃСЏ per-style (Сѓ РєР°Р¶РґРѕРіРѕ СЃРІРѕР№ filter),
+            //    РЅРѕ РќР• РіРµР№С‚РёС‚ РІРєР»СЋС‡РµРЅРёРµ вЂ” СЃРѕС…СЂР°РЅРµРЅРѕ РёСЃС…РѕРґРЅРѕРµ РїРѕРІРµРґРµРЅРёРµ
+            //    (РїРѕР»Рµ РЅСѓР¶РЅРѕ РґР»СЏ РґРёР°РіРЅРѕСЃС‚РёРєРё; РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЂРµС€Р°РµС‚ СЃР°Рј).
             for (const { styleName, layerStyle } of styles) {
                 const filterPass = layerStyle.filter
                     ? resolveFilter(layerStyle.filter, feature)
                     : true;
 
                 results.push({
-                    layer: styleName,          // имя стиля
-                    sourceLayer: srcName,      // исходное имя тайл-слоя (для диагностики)
+                    layer: styleName,          // РёРјСЏ СЃС‚РёР»СЏ
+                    sourceLayer: srcName,      // РёСЃС…РѕРґРЅРѕРµ РёРјСЏ С‚Р°Р№Р»-СЃР»РѕСЏ (РґР»СЏ РґРёР°РіРЅРѕСЃС‚РёРєРё)
                     type: typeStr,
                     featureIndex: i,
                     featureId: feature.id,
@@ -1004,9 +1068,9 @@ function snapshotStyle(layerStyle, props, zoom, geomType) {
     return out;
 }
 
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 // EXCLUSION AREAS
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 function pointInPolygon(pt, polygon) {
     let inside = false;
@@ -1077,15 +1141,15 @@ function lineIntersectsAny(lineRings, exclusionPolygons) {
     return false;
 }
 
-// ════════════════════════════════════════════════════════════════════════
-// ОБРАБОТКА ТАЙЛА
-// ════════════════════════════════════════════════════════════════════════
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// РћР‘Р РђР‘РћРўРљРђ РўРђР™Р›Рђ
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
 
 
 function subdivideLineSegments(positions, maxSegLen) {
     const maxLenSq = maxSegLen * maxSegLen;
     const result = [];
-    // positions — это плоский массив [x, y, z, x, y, z, ...], где каждая пара точек образует сегмент
+    // positions вЂ” СЌС‚Рѕ РїР»РѕСЃРєРёР№ РјР°СЃСЃРёРІ [x, y, z, x, y, z, ...], РіРґРµ РєР°Р¶РґР°СЏ РїР°СЂР° С‚РѕС‡РµРє РѕР±СЂР°Р·СѓРµС‚ СЃРµРіРјРµРЅС‚
     for (let i = 0; i < positions.length; i += 6) {
         const ax = positions[i], ay = positions[i+1], az = positions[i+2];
         const bx = positions[i+3], by = positions[i+4], bz = positions[i+5];
@@ -1118,7 +1182,7 @@ function subdivideLinePositions(positions, maxSegLen) {
     for (let i = 0; i < positions.length; i += 3) {
         const x = positions[i], y = positions[i + 1], z = positions[i + 2];
         
-        // Восстанавливаем разделитель между линиями
+        // Р’РѕСЃСЃС‚Р°РЅР°РІР»РёРІР°РµРј СЂР°Р·РґРµР»РёС‚РµР»СЊ РјРµР¶РґСѓ Р»РёРЅРёСЏРјРё
         if (Number.isNaN(x)) {
             if (havePrev) result.push(NaN, NaN, NaN);
             havePrev = false;
@@ -1165,8 +1229,8 @@ function subdivideFillGeometry(positions, indices, maxSegLen) {
 
     let iter = 0;
     let changed = true;
-    // Ограничиваем 3 итерациями, чтобы не раздувать геометрию.
-    // 3 итерации = максимум 64 треугольника на исходный.
+    // РћРіСЂР°РЅРёС‡РёРІР°РµРј 3 РёС‚РµСЂР°С†РёСЏРјРё, С‡С‚РѕР±С‹ РЅРµ СЂР°Р·РґСѓРІР°С‚СЊ РіРµРѕРјРµС‚СЂРёСЋ.
+    // 3 РёС‚РµСЂР°С†РёРё = РјР°РєСЃРёРјСѓРј 64 С‚СЂРµСѓРіРѕР»СЊРЅРёРєР° РЅР° РёСЃС…РѕРґРЅС‹Р№.
     while (changed && iter < 3) {
         changed = false;
         const newIdx = [];
@@ -1202,32 +1266,32 @@ function subdivideFillGeometry(positions, indices, maxSegLen) {
     };
 }
 
-// ════════════════════════════════════════════════════════════════════════
-// ГЛОБУС: сферизация геометрии тайла
-// ════════════════════════════════════════════════════════════════════════
-// Геометрия строится плоской (tile-local, earcut и т.д. — топология не меняется),
-// затем на выходе ОДИН проход переводит каждую вершину на эллипсоид:
-//   lon/lat ← обратная Web Mercator (tile-CRS), высота h — по месту вершины,
-//   world = (X, Z, -Y) как в WorldSurface.position (правосторонняя тройка).
-// Центр тайла вычитается здесь же (float32-точность); результат — в
-// group.position, как и у плоского/деформированного пути.
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// Р“Р›РћР‘РЈРЎ: СЃС„РµСЂРёР·Р°С†РёСЏ РіРµРѕРјРµС‚СЂРёРё С‚Р°Р№Р»Р°
+// в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
+// Р“РµРѕРјРµС‚СЂРёСЏ СЃС‚СЂРѕРёС‚СЃСЏ РїР»РѕСЃРєРѕР№ (tile-local, earcut Рё С‚.Рґ. вЂ” С‚РѕРїРѕР»РѕРіРёСЏ РЅРµ РјРµРЅСЏРµС‚СЃСЏ),
+// Р·Р°С‚РµРј РЅР° РІС‹С…РѕРґРµ РћР”РРќ РїСЂРѕС…РѕРґ РїРµСЂРµРІРѕРґРёС‚ РєР°Р¶РґСѓСЋ РІРµСЂС€РёРЅСѓ РЅР° СЌР»Р»РёРїСЃРѕРёРґ:
+//   lon/lat в†ђ РѕР±СЂР°С‚РЅР°СЏ Web Mercator (tile-CRS), РІС‹СЃРѕС‚Р° h вЂ” РїРѕ РјРµСЃС‚Сѓ РІРµСЂС€РёРЅС‹,
+//   world = (X, Z, -Y) РєР°Рє РІ WorldSurface.position (РїСЂР°РІРѕСЃС‚РѕСЂРѕРЅРЅСЏСЏ С‚СЂРѕР№РєР°).
+// Р¦РµРЅС‚СЂ С‚Р°Р№Р»Р° РІС‹С‡РёС‚Р°РµС‚СЃСЏ Р·РґРµСЃСЊ Р¶Рµ (float32-С‚РѕС‡РЅРѕСЃС‚СЊ); СЂРµР·СѓР»СЊС‚Р°С‚ вЂ” РІ
+// group.position, РєР°Рє Рё Сѓ РїР»РѕСЃРєРѕРіРѕ/РґРµС„РѕСЂРјРёСЂРѕРІР°РЅРЅРѕРіРѕ РїСѓС‚Рё.
 
 const GLOBE_DEG = Math.PI / 180;
 
 /**
- * Параметры globe-режима, переданные из главного потока.
+ * РџР°СЂР°РјРµС‚СЂС‹ globe-СЂРµР¶РёРјР°, РїРµСЂРµРґР°РЅРЅС‹Рµ РёР· РіР»Р°РІРЅРѕРіРѕ РїРѕС‚РѕРєР°.
  * @param {{a:number,e2:number,halfX:number,halfY:number,maxLatDeg:number|null}} g
  */
 function makeGlobeContext(g, z, x, y, tileSizeX, tileSizeY) {
     const n = 1 << z;
-    // Mercator: lon = X·(180/halfX); lat = atan(sinh(Y·π/halfY)) (Y — север, +).
-    // В tile-CRS world-Z = -projY, поэтому projY = -worldZ (см. processTile).
+    // Mercator: lon = XВ·(180/halfX); lat = atan(sinh(YВ·ПЂ/halfY)) (Y вЂ” СЃРµРІРµСЂ, +).
+    // Р’ tile-CRS world-Z = -projY, РїРѕСЌС‚РѕРјСѓ projY = -worldZ (СЃРј. processTile).
     const lonScale = 180 / g.halfX;
     const yScale = Math.PI / g.halfY;
-    // Граница полярного ряда в world-Z (верхний ряд y=0 → projY = +halfY).
-    // Точки ровно на этой границе (и дальше за ней) получают широту ±90.
-    const edgeN = (g.extendN ? (-g.halfY) : null);   // wz при projY = halfY
-    const edgeS = (g.extendS ? (g.halfY) : null);    // wz при projY = -halfY
+    // Р“СЂР°РЅРёС†Р° РїРѕР»СЏСЂРЅРѕРіРѕ СЂСЏРґР° РІ world-Z (РІРµСЂС…РЅРёР№ СЂСЏРґ y=0 в†’ projY = +halfY).
+    // РўРѕС‡РєРё СЂРѕРІРЅРѕ РЅР° СЌС‚РѕР№ РіСЂР°РЅРёС†Рµ (Рё РґР°Р»СЊС€Рµ Р·Р° РЅРµР№) РїРѕР»СѓС‡Р°СЋС‚ С€РёСЂРѕС‚Сѓ В±90.
+    const edgeN = (g.extendN ? (-g.halfY) : null);   // wz РїСЂРё projY = halfY
+    const edgeS = (g.extendS ? (g.halfY) : null);    // wz РїСЂРё projY = -halfY
     return {
         a: g.a, e2: g.e2,
         halfX: g.halfX, halfY: g.halfY,
@@ -1239,13 +1303,13 @@ function makeGlobeContext(g, z, x, y, tileSizeX, tileSizeY) {
     };
 }
 
-/** tile-CRS world (wx, wz) → lon/lat (градусы). Возвращает false вне домена. */
+/** tile-CRS world (wx, wz) в†’ lon/lat (РіСЂР°РґСѓСЃС‹). Р’РѕР·РІСЂР°С‰Р°РµС‚ false РІРЅРµ РґРѕРјРµРЅР°. */
 function globeLonLat(ctx, wx, wz, out) {
     const lon = wx * ctx.lonScale;
     const projY = -wz;
     let lat = Math.atan(Math.sinh(projY * ctx.yScale)) / GLOBE_DEG;
-    // Широту клампим на maxLatDeg. Полюсная вершина (extendFillToPoles)
-    // ставится отдельно и попадает в lat=±90 через свою плоскую точку.
+    // РЁРёСЂРѕС‚Сѓ РєР»Р°РјРїРёРј РЅР° maxLatDeg. РџРѕР»СЋСЃРЅР°СЏ РІРµСЂС€РёРЅР° (extendFillToPoles)
+    // СЃС‚Р°РІРёС‚СЃСЏ РѕС‚РґРµР»СЊРЅРѕ Рё РїРѕРїР°РґР°РµС‚ РІ lat=В±90 С‡РµСЂРµР· СЃРІРѕСЋ РїР»РѕСЃРєСѓСЋ С‚РѕС‡РєСѓ.
     const m = ctx.maxLatDeg;
     if (lat > m) lat = m; else if (lat < -m) lat = -m;
     const tol = ctx.tileSizeY ? ctx.tileSizeY * 1e-3 : 1e-6;
@@ -1257,8 +1321,8 @@ function globeLonLat(ctx, wx, wz, out) {
 }
 
 /**
- * Перевод (lon, lat, h) в world-координаты глобуса (без смещения центра).
- * Оси: X=ECEF.X, Y=ECEF.Z, Z=-ECEF.Y — ровно как WorldSurface.position.
+ * РџРµСЂРµРІРѕРґ (lon, lat, h) РІ world-РєРѕРѕСЂРґРёРЅР°С‚С‹ РіР»РѕР±СѓСЃР° (Р±РµР· СЃРјРµС‰РµРЅРёСЏ С†РµРЅС‚СЂР°).
+ * РћСЃРё: X=ECEF.X, Y=ECEF.Z, Z=-ECEF.Y вЂ” СЂРѕРІРЅРѕ РєР°Рє WorldSurface.position.
  */
 function globePoint(ctx, lon, lat, h, out, off) {
     const latR = lat * GLOBE_DEG, lonR = lon * GLOBE_DEG;
@@ -1273,7 +1337,7 @@ function globePoint(ctx, lon, lat, h, out, off) {
     out[off + 2] = -Y;
 }
 
-/** Геодезическая нормаль (world-оси) для lon/lat. */
+/** Р“РµРѕРґРµР·РёС‡РµСЃРєР°СЏ РЅРѕСЂРјР°Р»СЊ (world-РѕСЃРё) РґР»СЏ lon/lat. */
 function globeNormal(lon, lat, out, off) {
     const latR = lat * GLOBE_DEG, lonR = lon * GLOBE_DEG;
     const cosLat = Math.cos(latR);
@@ -1283,10 +1347,10 @@ function globeNormal(lon, lat, out, off) {
 }
 
 /**
- * Сферизация плоского буфера позиций (шаг 3, [x,y,z] tile-local).
- * y — высота над эллипсоидом (метры) как есть; x/z — tile-world.
- * NaN-разделители (линии) сохраняются. Возвращает Float32Array в world-осях
- * глобуса относительно центра тайла (cx, cy, cz).
+ * РЎС„РµСЂРёР·Р°С†РёСЏ РїР»РѕСЃРєРѕРіРѕ Р±СѓС„РµСЂР° РїРѕР·РёС†РёР№ (С€Р°Рі 3, [x,y,z] tile-local).
+ * y вЂ” РІС‹СЃРѕС‚Р° РЅР°Рґ СЌР»Р»РёРїСЃРѕРёРґРѕРј (РјРµС‚СЂС‹) РєР°Рє РµСЃС‚СЊ; x/z вЂ” tile-world.
+ * NaN-СЂР°Р·РґРµР»РёС‚РµР»Рё (Р»РёРЅРёРё) СЃРѕС…СЂР°РЅСЏСЋС‚СЃСЏ. Р’РѕР·РІСЂР°С‰Р°РµС‚ Float32Array РІ world-РѕСЃСЏС…
+ * РіР»РѕР±СѓСЃР° РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ С†РµРЅС‚СЂР° С‚Р°Р№Р»Р° (cx, cy, cz).
  */
 function sphereizePositions(pos, ctx, centerWX, centerWZ, out3) {
     const ll = [0, 0];
@@ -1303,7 +1367,7 @@ function sphereizePositions(pos, ctx, centerWX, centerWZ, out3) {
     return out3;
 }
 
-/** Вычитает центр тайла из world-позиций (float32-точность). */
+/** Р’С‹С‡РёС‚Р°РµС‚ С†РµРЅС‚СЂ С‚Р°Р№Р»Р° РёР· world-РїРѕР·РёС†РёР№ (float32-С‚РѕС‡РЅРѕСЃС‚СЊ). */
 function recenterPositions(arr, cx, cy, cz) {
     for (let i = 0; i < arr.length; i += 3) {
         if (Number.isNaN(arr[i])) continue;
@@ -1312,7 +1376,7 @@ function recenterPositions(arr, cx, cy, cz) {
     return arr;
 }
 
-/** Центр тайла на эллипсоиде (среднее по сетке 3×3 вершин тайла). */
+/** Р¦РµРЅС‚СЂ С‚Р°Р№Р»Р° РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ (СЃСЂРµРґРЅРµРµ РїРѕ СЃРµС‚РєРµ 3Г—3 РІРµСЂС€РёРЅ С‚Р°Р№Р»Р°). */
 function globeTileCenter(ctx, centerWX, centerWZ, tileSizeX, tileSizeY) {
     const ll = [0, 0];
     const p = [0, 0, 0];
@@ -1334,6 +1398,7 @@ function processTile(tile, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, is
                      visibleLayers, invisibleLayers, buildingEdges,
                      exclusionPolygons, exclusionLayers,
                      maxTextPointsPerTile, maxTextLinesPerTile, styleZoom, globeParams = null) {
+  const __tTileStart = performance.now();
   const eps = Math.min(tileSizeX, tileSizeY) * 0.5 / 4096;
     const pointScale = computePointScale(styleZoom);
    const halfTileX = tileSizeX / 2;
@@ -1341,16 +1406,16 @@ function processTile(tile, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, is
     const centerX = x * tileSizeX - maxMercX + tileSizeX / 2;
     const centerZ = -maxMercY + y * tileSizeY + tileSizeY / 2;
 
-    // Масштаб высоты зданий по широте центра тайла (1/cos(lat) для Меркатора) — только на плоскости.
-    // На глобусе геометрия сферизуется ниже, там высоты уже истинные метры.
+    // РњР°СЃС€С‚Р°Р± РІС‹СЃРѕС‚С‹ Р·РґР°РЅРёР№ РїРѕ С€РёСЂРѕС‚Рµ С†РµРЅС‚СЂР° С‚Р°Р№Р»Р° (1/cos(lat) РґР»СЏ РњРµСЂРєР°С‚РѕСЂР°) вЂ” С‚РѕР»СЊРєРѕ РЅР° РїР»РѕСЃРєРѕСЃС‚Рё.
+    // РќР° РіР»РѕР±СѓСЃРµ РіРµРѕРјРµС‚СЂРёСЏ СЃС„РµСЂРёР·СѓРµС‚СЃСЏ РЅРёР¶Рµ, С‚Р°Рј РІС‹СЃРѕС‚С‹ СѓР¶Рµ РёСЃС‚РёРЅРЅС‹Рµ РјРµС‚СЂС‹.
     const kTileHeight = (globeParams) ? 1 : (function () {
-        const R = maxMercY / Math.PI;                       // радиус Меркатора (halfExtentY = π·R)
+        const R = maxMercY / Math.PI;                       // СЂР°РґРёСѓСЃ РњРµСЂРєР°С‚РѕСЂР° (halfExtentY = ПЂВ·R)
         const latR = 2 * Math.atan(Math.exp(centerZ / R)) - Math.PI / 2;
         const c = Math.cos(latR);
         return c > 1e-6 ? 1 / c : 1;
     })();
 
-    // Вычисляем тот же K, что и в главном потоке для _computeTileDeform
+    // Р’С‹С‡РёСЃР»СЏРµРј С‚РѕС‚ Р¶Рµ K, С‡С‚Рѕ Рё РІ РіР»Р°РІРЅРѕРј РїРѕС‚РѕРєРµ РґР»СЏ _computeTileDeform
     const K = z < 6 ? 64 : z < 9 ? 32 : 16;
     const maxSegLen = Math.min(tileSizeX, tileSizeY) / K;
 
@@ -1359,6 +1424,22 @@ function processTile(tile, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, is
         z: p.z - centerZ
     })));
     const exclusionLayerSet = new Set(exclusionLayers);
+
+    // в”Ђв”Ђ Р”РµРґСѓРїР»РёРєР°С†РёСЏ СЃРѕРІРїР°РґР°СЋС‰РёС… Р·РґР°РЅРёР№ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    // Р—РґР°РЅРёСЏ СЃ РѕРґРёРЅР°РєРѕРІС‹Рј РґРёР°РїР°Р·РѕРЅРѕРј РІС‹СЃРѕС‚ [render_min_height, render_height]
+    // Рё СЃРѕРІРїР°РґР°СЋС‰РёРј РєРѕРЅС‚СѓСЂРѕРј РґР°СЋС‚ z-fighting (РєСЂС‹С€Р° Рё СЃС‚РµРЅС‹ Р»РµР¶Р°С‚ РЅР° РѕРґРЅРѕР№
+    // РїР»РѕСЃРєРѕСЃС‚Рё). РћСЃС‚Р°РІР»СЏРµРј С‚РѕР»СЊРєРѕ РїРµСЂРІРѕРµ РёР· С‚Р°РєРёС… Р·РґР°РЅРёР№.
+    // РЎРёРіРЅР°С‚СѓСЂР° РєРѕРЅС‚СѓСЂР° вЂ” РѕРєСЂСѓРіР»С‘РЅРЅС‹Рµ РІРµСЂС€РёРЅС‹, РЅРѕСЂРјР°Р»РёР·РѕРІР°РЅРЅС‹Рµ РїРѕ СЃРґРІРёРіСѓ
+    // (РѕС‚СЃРѕСЂС‚РёСЂРѕРІР°РЅС‹), С‡С‚РѕР±С‹ РїРѕСЂСЏРґРѕРє РєРѕР»РµС†/СЃС‚Р°СЂС‚РѕРІРѕР№ РІРµСЂС€РёРЅС‹ РЅРµ РёРјРµР» Р·РЅР°С‡РµРЅРёСЏ.
+    const seenBuildingSigs = new Set();
+    const buildingSig = (rings, minH, maxH) => {
+        const pts = [];
+        for (const ring of rings) for (const p of ring) {
+            pts.push(Math.round(p.x / eps) + ',' + Math.round(p.z / eps));
+        }
+        pts.sort();
+        return minH + '|' + maxH + '|' + pts.join(';');
+    };
 
     const fillsMap = new Map();
     const linesMap = new Map();
@@ -1369,17 +1450,17 @@ function processTile(tile, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, is
     const textLines = [];
 
 const processLayer = (name) => {
-    // Стиль ищем ВСЕГДА по имени из темы — даже если это виртуальный слой.
+    // РЎС‚РёР»СЊ РёС‰РµРј Р’РЎР•Р“Р”Рђ РїРѕ РёРјРµРЅРё РёР· С‚РµРјС‹ вЂ” РґР°Р¶Рµ РµСЃР»Рё СЌС‚Рѕ РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ СЃР»РѕР№.
     const layerStyle = workerStyles[name];
     if (!layerStyle) return;
 
-    // Имя реального тайл-слоя: для обычных слоёв совпадает с name,
-    // для виртуальных — берётся из sourceLayer.
+    // РРјСЏ СЂРµР°Р»СЊРЅРѕРіРѕ С‚Р°Р№Р»-СЃР»РѕСЏ: РґР»СЏ РѕР±С‹С‡РЅС‹С… СЃР»РѕС‘РІ СЃРѕРІРїР°РґР°РµС‚ СЃ name,
+    // РґР»СЏ РІРёСЂС‚СѓР°Р»СЊРЅС‹С… вЂ” Р±РµСЂС‘С‚СЃСЏ РёР· sourceLayer.
     const srcName = layerStyle.sourceLayer || name;
 
-    // Видимость: главный поток может фильтровать и по имени стиля,
-    // и по имени source-слоя. Например visibleLayers=['landuse']
-    // не должен случайно отрубать landuse_amenity.
+    // Р’РёРґРёРјРѕСЃС‚СЊ: РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє РјРѕР¶РµС‚ С„РёР»СЊС‚СЂРѕРІР°С‚СЊ Рё РїРѕ РёРјРµРЅРё СЃС‚РёР»СЏ,
+    // Рё РїРѕ РёРјРµРЅРё source-СЃР»РѕСЏ. РќР°РїСЂРёРјРµСЂ visibleLayers=['landuse']
+    // РЅРµ РґРѕР»Р¶РµРЅ СЃР»СѓС‡Р°Р№РЅРѕ РѕС‚СЂСѓР±Р°С‚СЊ landuse_amenity.
     if (visibleLayers && !visibleLayers.includes(name) && !visibleLayers.includes(srcName)) return;
     if (invisibleLayers && (invisibleLayers.includes(name) || invisibleLayers.includes(srcName))) return;
 
@@ -1391,15 +1472,15 @@ const processLayer = (name) => {
     const isCarrierOnlyLine = CARRIER_ONLY_LINE_LAYERS.has(name);
     const layerBaseOrder = LAYER_RENDER_ORDER[name] ?? 20;
 
-    // Привязка exclusion-полигонов: exclusionLayers содержит имена
-    // тайл-слоёв, поэтому проверяем оба варианта.
+    // РџСЂРёРІСЏР·РєР° exclusion-РїРѕР»РёРіРѕРЅРѕРІ: exclusionLayers СЃРѕРґРµСЂР¶РёС‚ РёРјРµРЅР°
+    // С‚Р°Р№Р»-СЃР»РѕС‘РІ, РїРѕСЌС‚РѕРјСѓ РїСЂРѕРІРµСЂСЏРµРј РѕР±Р° РІР°СЂРёР°РЅС‚Р°.
     const isExclusionLayer = exclusionLayerSet.has(name) || exclusionLayerSet.has(srcName);
 
         for (let i = 0; i < layer.length; i++) {
             const feature = layer.feature(i);
             const props = feature.properties || {};
-            // MapTiler v4: категория задаётся именем слоя (wood, forest, ice…), а не полем class.
-            // Если стиль просит class-from-layer и поля class нет — подставляем имя слоя.
+            // MapTiler v4: РєР°С‚РµРіРѕСЂРёСЏ Р·Р°РґР°С‘С‚СЃСЏ РёРјРµРЅРµРј СЃР»РѕСЏ (wood, forest, iceвЂ¦), Р° РЅРµ РїРѕР»РµРј class.
+            // Р•СЃР»Рё СЃС‚РёР»СЊ РїСЂРѕСЃРёС‚ class-from-layer Рё РїРѕР»СЏ class РЅРµС‚ вЂ” РїРѕРґСЃС‚Р°РІР»СЏРµРј РёРјСЏ СЃР»РѕСЏ.
             if (layerStyle.classFromLayer && props.class === undefined) props.class = srcName;
 
             if (layerStyle.filter && !resolveFilter(layerStyle.filter, feature)) continue;
@@ -1407,7 +1488,7 @@ const processLayer = (name) => {
             const geomType = feature.type;
             const sortKey = props.sort_key != null ? Number(props.sort_key) : 0;
 
-            // ═══════════════════════ POINT ═══════════════════════
+            // в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ POINT в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
             if (geomType === 1) {
                 const geom = feature.loadGeometry();
                 if (geom.length === 0) continue;
@@ -1470,7 +1551,7 @@ textPoints.push({
                 continue;
             }
 
-            // ═══════════════════ POLYGON / LINESTRING ═══════════════════
+            // в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ POLYGON / LINESTRING в•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђв•ђ
   const rings = toWorldCoords(feature, z, x, y, tileSizeX, tileSizeY, maxMercX, maxMercY, geomType === 2);
 
             if (geomType === 3) {
@@ -1486,8 +1567,12 @@ textPoints.push({
                     if (!isNaN(height) && height > 0 && height > minHeight) {
                         const isPart = props['building:part'] === 'yes';
                         const isSimpleBuilding = props['building:part'] === undefined;
+                        // РЎРѕРІРїР°РґР°СЋС‰РµРµ Р·РґР°РЅРёРµ (С‚РѕС‚ Р¶Рµ РєРѕРЅС‚СѓСЂ Рё С‚Рµ Р¶Рµ РІС‹СЃРѕС‚С‹) СѓР¶Рµ РЅР°СЂРёСЃРѕРІР°РЅРѕ вЂ” РїСЂРѕРїСѓСЃРєР°РµРј.
+                        const bSig = buildingSig(rings, minHeight, height);
+                        if (seenBuildingSigs.has(bSig)) continue;
+                        seenBuildingSigs.add(bSig);
                         if (is3d && (isPart || isSimpleBuilding)) {
- // Высоты — истинные метры: масштабируем по широте тайла (плоская карта).
+ // Р’С‹СЃРѕС‚С‹ вЂ” РёСЃС‚РёРЅРЅС‹Рµ РјРµС‚СЂС‹: РјР°СЃС€С‚Р°Р±РёСЂСѓРµРј РїРѕ С€РёСЂРѕС‚Рµ С‚Р°Р№Р»Р° (РїР»РѕСЃРєР°СЏ РєР°СЂС‚Р°).
  const geo = extrudeBuilding(rings, height * kTileHeight, minHeight * kTileHeight, eps, buildingEdges, halfTileX, halfTileY);
 
                             if (geo) {
@@ -1499,7 +1584,18 @@ textPoints.push({
                                     edgePositions: geo.edgePositions,
                                     color: bColor !== null ? bColor : 0xf2eae2,
                                     stroke: bStroke !== null ? bStroke : 0xb3b3b3,
-                                    renderOrder: layerBaseOrder + Math.min(sortKey * 0.001, 0.4)
+                                    renderOrder: layerBaseOrder + Math.min(sortKey * 0.001, 0.4),
+                                    // РџСЂРѕРёСЃС…РѕР¶РґРµРЅРёРµ: РѕС‚РєСѓРґР° РІР·СЏР»Р°СЃСЊ РіРµРѕРјРµС‚СЂРёСЏ (РґР»СЏ РґРёР°РіРЅРѕСЃС‚РёРєРё РіСЂР°РЅРµР№).
+                                    origin: {
+                                        sourceLayer: srcName,
+                                        featureId: feature.id ?? null,
+                                        featureIndex: i,
+                                        properties: props,
+                                        height,
+                                        minHeight,
+                                        ringCount: rings.length,
+                                    },
+                                    faces: geo.faces,
                                 });
                                 continue;
                             }
@@ -1597,9 +1693,9 @@ const chains = splitRingByBoundary(ring, halfTileX, halfTileY, eps);
                 if (!isCarrierOnlyLine) {
                     const color = resolveColor(layerStyle.color, props, styleZoom, geomType);
                     if (color !== null) {
-                        // Ширина — как кривая (число или {stops}).
-                        // Точное значение вычислит главный поток по continuousZoom
-                        // в каждом кадре; здесь определяется лишь «профиль».
+                        // РЁРёСЂРёРЅР° вЂ” РєР°Рє РєСЂРёРІР°СЏ (С‡РёСЃР»Рѕ РёР»Рё {stops}).
+                        // РўРѕС‡РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ РІС‹С‡РёСЃР»РёС‚ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє РїРѕ continuousZoom
+                        // РІ РєР°Р¶РґРѕРј РєР°РґСЂРµ; Р·РґРµСЃСЊ РѕРїСЂРµРґРµР»СЏРµС‚СЃСЏ Р»РёС€СЊ В«РїСЂРѕС„РёР»СЊВ».
                         let widthCurve = resolveCurve(layerStyle.width, props, geomType);
                         if (typeof widthCurve !== 'number' &&
                             !(widthCurve && widthCurve.stops)) {
@@ -1608,8 +1704,8 @@ const chains = splitRingByBoundary(ring, halfTileX, halfTileY, eps);
 
                         const opacity = resolveNumber(layerStyle.opacity, props, styleZoom, 1, geomType);
                         const dashPx = resolveArray(layerStyle.dash, props, styleZoom, geomType);
-                        // dash фиксируем на зуме тайла; масштаб по continuousZoom
-                        // докручивается в _updateDynamicLineMaterials.
+                        // dash С„РёРєСЃРёСЂСѓРµРј РЅР° Р·СѓРјРµ С‚Р°Р№Р»Р°; РјР°СЃС€С‚Р°Р± РїРѕ continuousZoom
+                        // РґРѕРєСЂСѓС‡РёРІР°РµС‚СЃСЏ РІ _updateDynamicLineMaterials.
 const dash = dashPx
   ? scaleDash(dashPx, Math.min(tileSizeX, tileSizeY), z, DASH_REFERENCE_ZOOM)
   : null;
@@ -1618,7 +1714,7 @@ const dash = dashPx
                             ? blendWithBackground(color, opacity)
                             : color;
 
-// brunnel/layerVal/orderKey — вычисляем ОДИН РАЗ на уровне фичи
+// brunnel/layerVal/orderKey вЂ” РІС‹С‡РёСЃР»СЏРµРј РћР”РРќ Р РђР— РЅР° СѓСЂРѕРІРЅРµ С„РёС‡Рё
 const brunnel  = props.brunnel || 'none';
 const layerVal = props.layer ? parseInt(props.layer, 10) : 0;
 const orderKey = brunnel + ':' + layerVal;
@@ -1660,7 +1756,7 @@ for (const ring of rings) {
 }
 
 // ---- Casing ----
-// Никаких const brunnel здесь — используем тот, что объявлен выше
+// РќРёРєР°РєРёС… const brunnel Р·РґРµСЃСЊ вЂ” РёСЃРїРѕР»СЊР·СѓРµРј С‚РѕС‚, С‡С‚Рѕ РѕР±СЉСЏРІР»РµРЅ РІС‹С€Рµ
 const cls = props.class;
 const casingInfo = TRANSPORTATION_CASING[cls];
 if (name === 'transportation' && casingInfo && brunnel !== 'tunnel') {
@@ -1778,7 +1874,7 @@ renderOrder: semanticOrder - 0.5,
             positions,
             layerName: parts[1],
             color: parseInt(parts[2], 16),
-            // Ширина как кривая; точное значение вычислит главный поток.
+            // РЁРёСЂРёРЅР° РєР°Рє РєСЂРёРІР°СЏ; С‚РѕС‡РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ РІС‹С‡РёСЃР»РёС‚ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє.
             width: lineGroup.width,
             widthAdd: lineGroup.widthAdd || 0,
             hideBelow: lineGroup.hideBelow ?? null,
@@ -1803,8 +1899,15 @@ renderOrder: semanticOrder - 0.5,
         });
     }
 
-    // Пометка пересекающихся зданий здесь не нужна: против совпадающих граней
-    // работает polygonOffset на материалах зданий (см. VectorTileMaterials.ts).
+    // в”Ђв”Ђ Р”РµРґСѓРї РќР• РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ Р·РґРµСЃСЊ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
+    // Р“РµРѕРјРµС‚СЂРёСЏ СѓР¶Рµ РїРѕСЃС‚СЂРѕРµРЅР°; С‚Р°Р№Р» СѓС…РѕРґРёС‚ РІ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє СЃСЂР°Р·Сѓ, Р° РїРѕРёСЃРє
+    // СЃРѕРІРїР°РґР°СЋС‰РёС… РіСЂР°РЅРµР№ РІС‹РЅРѕСЃРёС‚СЃСЏ РІ РѕС‚РґРµР»СЊРЅС‹Р№ С€Р°Рі РїРѕСЃР»Рµ РѕС‚РїСЂР°РІРєРё
+    // (СЃРј. postDedupResult / СЃРѕРѕР±С‰РµРЅРёРµ 'dedup' РІ РІРѕСЂРєРµСЂРµ).
+    // buildings СЃРѕС…СЂР°РЅСЏСЋС‚СЃСЏ РЅР° РѕР±СЉРµРєС‚Рµ С‚Р°Р№Р»Р°, С‡С‚РѕР±С‹ РґРµРґСѓРї РјРѕРі РёС… РІР·СЏС‚СЊ РїРѕР·Р¶Рµ.
+    result.shiftJobs = [];
+    // РЎС‹СЂС‹Рµ Р·РґР°РЅРёСЏ вЂ” РґР»СЏ РѕС‚Р»РѕР¶РµРЅРЅРѕРіРѕ РґРµРґСѓРїР°. Р’ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє РќР• СѓС…РѕРґСЏС‚:
+    // РІРѕСЂРєРµСЂ РІС‹СЂРµР·Р°РµС‚ РїРѕР»Рµ __buildings РїРµСЂРµРґ postMessage.
+    result.__buildings = buildings;
     result.buildings = buildings.map((b) => ({
         positions: b.positions,
         normals: b.normals,
@@ -1813,20 +1916,25 @@ renderOrder: semanticOrder - 0.5,
         color: b.color,
         stroke: b.stroke,
         renderOrder: b.renderOrder,
+        origin: b.origin,
+        faces: b.faces,
+        // РРЅРґРµРєСЃС‹ С‚СЂРµСѓРіРѕР»СЊРЅРёРєРѕРІ, РЅР°Р№РґРµРЅРЅС‹С… РєР°Рє СЃРѕРІРїР°РґР°СЋС‰РёРµ (РґР»СЏ РґРёР°РіРЅРѕСЃС‚РёС‡РµСЃРєРѕР№ СЂР°СЃРєСЂР°СЃРєРё).
+        matched: b.matched ?? null,
+        shifts: b.shifts ?? null,
     }));
 
     result.is3d = is3d;
-    // Применяем разбиение к линиям ПЕРЕД отправкой в главный поток
+    // РџСЂРёРјРµРЅСЏРµРј СЂР°Р·Р±РёРµРЅРёРµ Рє Р»РёРЅРёСЏРј РџР•Р Р•Р” РѕС‚РїСЂР°РІРєРѕР№ РІ РіР»Р°РІРЅС‹Р№ РїРѕС‚РѕРє
     for (const line of result.lines) {
         line.positions = subdivideLinePositions(line.positions, maxSegLen);
     }
 
-    // То же для штрихов (strokes)
+    // РўРѕ Р¶Рµ РґР»СЏ С€С‚СЂРёС…РѕРІ (strokes)
     for (const stroke of result.strokes) {
         stroke.positions = subdivideLinePositions(stroke.positions, maxSegLen);
     }
 
-    // ── Глобус: единый проход сферизации ──────────────────────────────
+    // в”Ђв”Ђ Р“Р»РѕР±СѓСЃ: РµРґРёРЅС‹Р№ РїСЂРѕС…РѕРґ СЃС„РµСЂРёР·Р°С†РёРё в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     if (globeParams) {
         sphereizeTileResult(result, globeParams, z, centerX, centerZ, tileSizeX, tileSizeY);
     }
@@ -1835,11 +1943,11 @@ renderOrder: semanticOrder - 0.5,
 }
 
 /**
- * Полярное продление заливки. Граничные рёбра треугольников на верхней
- * (y=0 → север) или нижней (y=n-1 → юг) границе тайла соединяются веером
- * с полюсной вершиной. Полюсная вершина ставится в плоскость границы на
- * краю тайла: globeLonLat при extendN/extendS переводит её в широту ±90.
- * Геометрия остаётся плоской до сферизации (как и всё остальное).
+ * РџРѕР»СЏСЂРЅРѕРµ РїСЂРѕРґР»РµРЅРёРµ Р·Р°Р»РёРІРєРё. Р“СЂР°РЅРёС‡РЅС‹Рµ СЂС‘Р±СЂР° С‚СЂРµСѓРіРѕР»СЊРЅРёРєРѕРІ РЅР° РІРµСЂС…РЅРµР№
+ * (y=0 в†’ СЃРµРІРµСЂ) РёР»Рё РЅРёР¶РЅРµР№ (y=n-1 в†’ СЋРі) РіСЂР°РЅРёС†Рµ С‚Р°Р№Р»Р° СЃРѕРµРґРёРЅСЏСЋС‚СЃСЏ РІРµРµСЂРѕРј
+ * СЃ РїРѕР»СЋСЃРЅРѕР№ РІРµСЂС€РёРЅРѕР№. РџРѕР»СЋСЃРЅР°СЏ РІРµСЂС€РёРЅР° СЃС‚Р°РІРёС‚СЃСЏ РІ РїР»РѕСЃРєРѕСЃС‚СЊ РіСЂР°РЅРёС†С‹ РЅР°
+ * РєСЂР°СЋ С‚Р°Р№Р»Р°: globeLonLat РїСЂРё extendN/extendS РїРµСЂРµРІРѕРґРёС‚ РµС‘ РІ С€РёСЂРѕС‚Сѓ В±90.
+ * Р“РµРѕРјРµС‚СЂРёСЏ РѕСЃС‚Р°С‘С‚СЃСЏ РїР»РѕСЃРєРѕР№ РґРѕ СЃС„РµСЂРёР·Р°С†РёРё (РєР°Рє Рё РІСЃС‘ РѕСЃС‚Р°Р»СЊРЅРѕРµ).
  */
 function extendFillToPoles(fill, ctx, centerWX, centerWZ, tileSizeY, globeParams, geoPolarRings) {
     const pos = fill.positions;
@@ -1853,24 +1961,24 @@ function extendFillToPoles(fill, ctx, centerWX, centerWZ, tileSizeY, globeParams
 
     for (const side of [globeParams.extendN ? 1 : 0, globeParams.extendS ? -1 : 0]) {
         if (!side) continue;
-        // Полный диск не зависит от того, касается ли заливка края тайла:
-        // кольцо и полюс строятся всегда для полюсного тайла.
+        // РџРѕР»РЅС‹Р№ РґРёСЃРє РЅРµ Р·Р°РІРёСЃРёС‚ РѕС‚ С‚РѕРіРѕ, РєР°СЃР°РµС‚СЃСЏ Р»Рё Р·Р°Р»РёРІРєР° РєСЂР°СЏ С‚Р°Р№Р»Р°:
+        // РєРѕР»СЊС†Рѕ Рё РїРѕР»СЋСЃ СЃС‚СЂРѕСЏС‚СЃСЏ РІСЃРµРіРґР° РґР»СЏ РїРѕР»СЋСЃРЅРѕРіРѕ С‚Р°Р№Р»Р°.
 
-        // Полный диск по ДОЛГОТАМ: кольцо lon = -180..180 на краевой широте,
-        // веер к полюсу. tile-local x тайла покрывает лишь сектор долгот —
-        // отсюда узкий клин вместо окружности. Кольцо задаём прямо в
-        // ГЕОГРАФИЧЕСКИХ координатах, минуя tile-x.
-        // Кольцо и полюс задаются ГЕОГРАФИЧЕСКИ (lon, lat). Их позиции в
-        // плоских координатах здесь не нужны: sphereizeTileResult пересчитает
-        // их напрямую через globePoint (см. geoPolarRings).
+        // РџРѕР»РЅС‹Р№ РґРёСЃРє РїРѕ Р”РћР›Р“РћРўРђРњ: РєРѕР»СЊС†Рѕ lon = -180..180 РЅР° РєСЂР°РµРІРѕР№ С€РёСЂРѕС‚Рµ,
+        // РІРµРµСЂ Рє РїРѕР»СЋСЃСѓ. tile-local x С‚Р°Р№Р»Р° РїРѕРєСЂС‹РІР°РµС‚ Р»РёС€СЊ СЃРµРєС‚РѕСЂ РґРѕР»РіРѕС‚ вЂ”
+        // РѕС‚СЃСЋРґР° СѓР·РєРёР№ РєР»РёРЅ РІРјРµСЃС‚Рѕ РѕРєСЂСѓР¶РЅРѕСЃС‚Рё. РљРѕР»СЊС†Рѕ Р·Р°РґР°С‘Рј РїСЂСЏРјРѕ РІ
+        // Р“Р•РћР“Р РђР¤РР§Р•РЎРљРРҐ РєРѕРѕСЂРґРёРЅР°С‚Р°С…, РјРёРЅСѓСЏ tile-x.
+        // РљРѕР»СЊС†Рѕ Рё РїРѕР»СЋСЃ Р·Р°РґР°СЋС‚СЃСЏ Р“Р•РћР“Р РђР¤РР§Р•РЎРљР (lon, lat). РС… РїРѕР·РёС†РёРё РІ
+        // РїР»РѕСЃРєРёС… РєРѕРѕСЂРґРёРЅР°С‚Р°С… Р·РґРµСЃСЊ РЅРµ РЅСѓР¶РЅС‹: sphereizeTileResult РїРµСЂРµСЃС‡РёС‚Р°РµС‚
+        // РёС… РЅР°РїСЂСЏРјСѓСЋ С‡РµСЂРµР· globePoint (СЃРј. geoPolarRings).
         const RING = 256;
         const latEdgeDeg = side > 0 ? ctx.maxLatDeg : -ctx.maxLatDeg;
         const base = nVerts + extra.length / 3;
         for (let s = 0; s < RING; s++) {
-            extra.push(0, 0, 0);                     // заглушка, перезапишется
+            extra.push(0, 0, 0);                     // Р·Р°РіР»СѓС€РєР°, РїРµСЂРµР·Р°РїРёС€РµС‚СЃСЏ
         }
         const poleIdx = base + RING;
-        extra.push(0, 0, 0);                          // заглушка полюса
+        extra.push(0, 0, 0);                          // Р·Р°РіР»СѓС€РєР° РїРѕР»СЋСЃР°
         for (let s = 0; s < RING; s++) {
             const s1 = (s + 1) % RING;
             extraIdx.push(base + s, base + s1, poleIdx);
@@ -1893,9 +2001,9 @@ function extendFillToPoles(fill, ctx, centerWX, centerWZ, tileSizeY, globeParams
 }
 
 /**
- * Переводит все позиции результата тайла на эллипсоид.
- * Вызывается один раз в конце processTile; центр тайла возвращается в
- * result.centerX/Y/Z (world-оси глобуса), позиции — относительно него.
+ * РџРµСЂРµРІРѕРґРёС‚ РІСЃРµ РїРѕР·РёС†РёРё СЂРµР·СѓР»СЊС‚Р°С‚Р° С‚Р°Р№Р»Р° РЅР° СЌР»Р»РёРїСЃРѕРёРґ.
+ * Р’С‹Р·С‹РІР°РµС‚СЃСЏ РѕРґРёРЅ СЂР°Р· РІ РєРѕРЅС†Рµ processTile; С†РµРЅС‚СЂ С‚Р°Р№Р»Р° РІРѕР·РІСЂР°С‰Р°РµС‚СЃСЏ РІ
+ * result.centerX/Y/Z (world-РѕСЃРё РіР»РѕР±СѓСЃР°), РїРѕР·РёС†РёРё вЂ” РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ РЅРµРіРѕ.
  */
 function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSizeX, tileSizeY) {
     const ctx = makeGlobeContext(globeParams, z, 0, 0, tileSizeX, tileSizeY);
@@ -1906,25 +2014,25 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
         return;
     }
 
-    // Вершины на сфере в tile-local (относительно centerWX/Z), затем минус центр.
+    // Р’РµСЂС€РёРЅС‹ РЅР° СЃС„РµСЂРµ РІ tile-local (РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ centerWX/Z), Р·Р°С‚РµРј РјРёРЅСѓСЃ С†РµРЅС‚СЂ.
     const sph = (arr) => {
         const out = new Float32Array(arr.length);
         sphereizePositions(arr, ctx, centerWX, centerWZ, out);
         return recenterPositions(out, c.x, c.y, c.z);
     };
 
-    // Полярное продление заливки: граничные рёбра верхнего/нижнего ряда
-    // тайла соединяем веером с полюсом (вершина полюса — на эллипсоиде).
+    // РџРѕР»СЏСЂРЅРѕРµ РїСЂРѕРґР»РµРЅРёРµ Р·Р°Р»РёРІРєРё: РіСЂР°РЅРёС‡РЅС‹Рµ СЂС‘Р±СЂР° РІРµСЂС…РЅРµРіРѕ/РЅРёР¶РЅРµРіРѕ СЂСЏРґР°
+    // С‚Р°Р№Р»Р° СЃРѕРµРґРёРЅСЏРµРј РІРµРµСЂРѕРј СЃ РїРѕР»СЋСЃРѕРј (РІРµСЂС€РёРЅР° РїРѕР»СЋСЃР° вЂ” РЅР° СЌР»Р»РёРїСЃРѕРёРґРµ).
     for (const f of result.fills) {
         const geoPolarRings = [];
-        // DEBUG: globeParams.debugNoPolarStrip = true — отключить полюсные полосы.
+        // DEBUG: globeParams.debugNoPolarStrip = true вЂ” РѕС‚РєР»СЋС‡РёС‚СЊ РїРѕР»СЋСЃРЅС‹Рµ РїРѕР»РѕСЃС‹.
         if ((globeParams.extendN || globeParams.extendS) && !globeParams.debugNoPolarStrip) {
             extendFillToPoles(f, ctx, centerWX, centerWZ, tileSizeY, globeParams, geoPolarRings);
         }
         f.polar = !!(globeParams.extendN || globeParams.extendS);
         f.positions = sph(f.positions);
-        // Полный диск: кольцо и полюс — точные географические точки эллипсоида,
-        // минуя tile-x (он покрывает лишь сектор долгот).
+        // РџРѕР»РЅС‹Р№ РґРёСЃРє: РєРѕР»СЊС†Рѕ Рё РїРѕР»СЋСЃ вЂ” С‚РѕС‡РЅС‹Рµ РіРµРѕРіСЂР°С„РёС‡РµСЃРєРёРµ С‚РѕС‡РєРё СЌР»Р»РёРїСЃРѕРёРґР°,
+        // РјРёРЅСѓСЏ tile-x (РѕРЅ РїРѕРєСЂС‹РІР°РµС‚ Р»РёС€СЊ СЃРµРєС‚РѕСЂ РґРѕР»РіРѕС‚).
         for (const r of geoPolarRings) {
             const q = [0, 0, 0];
             for (let s = 0; s < r.RING; s++) {
@@ -1943,22 +2051,22 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
         }
     }
 
-    // ── DEBUG (временно): полюсная полоса после сферизации ──
+    // в”Ђв”Ђ DEBUG (РІСЂРµРјРµРЅРЅРѕ): РїРѕР»СЋСЃРЅР°СЏ РїРѕР»РѕСЃР° РїРѕСЃР»Рµ СЃС„РµСЂРёР·Р°С†РёРё в”Ђв”Ђ
     if (globeParams.extendN || globeParams.extendS) {
         for (const f of result.fills) {
             const p = f.positions;
             const nv = p.length / 3;
             const nt = f.indices ? f.indices.length / 3 : 0;
-            // Полоса добавлена последней: SEG+1 вершин края и 1 полюс.
+            // РџРѕР»РѕСЃР° РґРѕР±Р°РІР»РµРЅР° РїРѕСЃР»РµРґРЅРµР№: SEG+1 РІРµСЂС€РёРЅ РєСЂР°СЏ Рё 1 РїРѕР»СЋСЃ.
             const from = Math.max(0, nv - 17);
             const rows = [];
             for (let i = from; i < nv; i++) {
-                // Обратно в ECEF: world (X, Y=Z_ecef, Z=-Y_ecef) → (X, -Z, Y).
+                // РћР±СЂР°С‚РЅРѕ РІ ECEF: world (X, Y=Z_ecef, Z=-Y_ecef) в†’ (X, -Z, Y).
                 const X = p[i * 3] + c.x;
                 const Zw = p[i * 3 + 1] + c.y;
                 const Yw = -(p[i * 3 + 2] + c.z);
-                // Сферическая широта: для отладки точности хватает, на полюсе
-                // она показывает, есть ли вершины в -90 или только на краю.
+                // РЎС„РµСЂРёС‡РµСЃРєР°СЏ С€РёСЂРѕС‚Р°: РґР»СЏ РѕС‚Р»Р°РґРєРё С‚РѕС‡РЅРѕСЃС‚Рё С…РІР°С‚Р°РµС‚, РЅР° РїРѕР»СЋСЃРµ
+                // РѕРЅР° РїРѕРєР°Р·С‹РІР°РµС‚, РµСЃС‚СЊ Р»Рё РІРµСЂС€РёРЅС‹ РІ -90 РёР»Рё С‚РѕР»СЊРєРѕ РЅР° РєСЂР°СЋ.
                 const lat = Math.atan2(Zw, Math.hypot(X, Yw)) / GLOBE_DEG;
                 const lon = Math.atan2(Yw, X) / GLOBE_DEG;
                 rows.push(i + ' lat=' + lat.toFixed(3) + ' lon=' + lon.toFixed(3));
@@ -1967,10 +2075,10 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
                 ' layer=' + f.layerName + ' verts=' + nv + ' tris=' + nt, rows);
         }
     }
-    // ── /DEBUG ──
+    // в”Ђв”Ђ /DEBUG в”Ђв”Ђ
 
     for (const b of result.buildings) {
-        // Нормали — по ПЛОСКИМ позициям (нужна tile-координата вершины).
+        // РќРѕСЂРјР°Р»Рё вЂ” РїРѕ РџР›РћРЎРљРРњ РїРѕР·РёС†РёСЏРј (РЅСѓР¶РЅР° tile-РєРѕРѕСЂРґРёРЅР°С‚Р° РІРµСЂС€РёРЅС‹).
         const flatN = sphereizeBuildingNormals(b.normals, b.positions, ctx, centerWX, centerWZ);
         b.positions = sph(b.positions);
         b.normals = flatN;
@@ -1979,8 +2087,8 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
     for (const l of result.lines) l.positions = sph(l.positions);
     for (const s of result.strokes) s.positions = sph(s.positions);
 
-    // Точки: CircleGeometry ориентируется по геодезической нормали.
-    // Точка вне домена проекции отбрасывается (а не остаётся плоской).
+    // РўРѕС‡РєРё: CircleGeometry РѕСЂРёРµРЅС‚РёСЂСѓРµС‚СЃСЏ РїРѕ РіРµРѕРґРµР·РёС‡РµСЃРєРѕР№ РЅРѕСЂРјР°Р»Рё.
+    // РўРѕС‡РєР° РІРЅРµ РґРѕРјРµРЅР° РїСЂРѕРµРєС†РёРё РѕС‚Р±СЂР°СЃС‹РІР°РµС‚СЃСЏ (Р° РЅРµ РѕСЃС‚Р°С‘С‚СЃСЏ РїР»РѕСЃРєРѕР№).
     const ll = [0, 0];
     const keptPoints = [];
     for (const p of result.points) {
@@ -1995,7 +2103,7 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
     }
     result.points = keptPoints;
 
-    // Точечные подписи (POI): та же сферизация, что и у точек.
+    // РўРѕС‡РµС‡РЅС‹Рµ РїРѕРґРїРёСЃРё (POI): С‚Р° Р¶Рµ СЃС„РµСЂРёР·Р°С†РёСЏ, С‡С‚Рѕ Рё Сѓ С‚РѕС‡РµРє.
     const keptText = [];
     for (const tp of result.textPoints) {
         const wx = tp.x + centerWX, wz = tp.z + centerWZ;
@@ -2008,8 +2116,8 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
         keptText.push(tp);
     }
     result.textPoints = keptText;
-    // Линейные подписи: каждая точка линии сферизуется. Точка вне домена
-    // проекции разрывает линию — куски короче 2 точек отбрасываются.
+    // Р›РёРЅРµР№РЅС‹Рµ РїРѕРґРїРёСЃРё: РєР°Р¶РґР°СЏ С‚РѕС‡РєР° Р»РёРЅРёРё СЃС„РµСЂРёР·СѓРµС‚СЃСЏ. РўРѕС‡РєР° РІРЅРµ РґРѕРјРµРЅР°
+    // РїСЂРѕРµРєС†РёРё СЂР°Р·СЂС‹РІР°РµС‚ Р»РёРЅРёСЋ вЂ” РєСѓСЃРєРё РєРѕСЂРѕС‡Рµ 2 С‚РѕС‡РµРє РѕС‚Р±СЂР°СЃС‹РІР°СЋС‚СЃСЏ.
     const keptLines = [];
     for (const tl of result.textLines) {
         const chains = [];
@@ -2026,7 +2134,7 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
             cur.push({ x: q[0] - c.x, y: q[1] - c.y, z: q[2] - c.z });
         }
         if (cur.length >= 2) chains.push(cur);
-        // Линия может распасться на несколько кусков; каждый — отдельная подпись.
+        // Р›РёРЅРёСЏ РјРѕР¶РµС‚ СЂР°СЃРїР°СЃС‚СЊСЃСЏ РЅР° РЅРµСЃРєРѕР»СЊРєРѕ РєСѓСЃРєРѕРІ; РєР°Р¶РґС‹Р№ вЂ” РѕС‚РґРµР»СЊРЅР°СЏ РїРѕРґРїРёСЃСЊ.
         for (const chain of chains) {
             keptLines.push({ ...tl, points: chain });
         }
@@ -2040,21 +2148,21 @@ function sphereizeTileResult(result, globeParams, z, centerWX, centerWZ, tileSiz
 }
 
 /**
- * Нормали зданий на сфере.
- * Плоские нормали экструзии заданы в tile-local (x=восток, y=вверх, z=север
- * на плоскости). На глобусе их нужно повернуть в локальный ENU-базис вершины:
- *   east  = (-sinλ, 0, cosλ) в ECEF-осях,
- *   north = (-sinφ·cosλ, cosφ, -sinφ·sinλ),
- *   up    = геодезическая нормаль (cosφ·cosλ, sinφ, cosφ·sinλ).
- * Итог — нормаль в world-осях (X, Z, -Y). Крыша (up) остаётся «вверх»
- * относительно поверхности, стены — перпендикулярны ей.
+ * РќРѕСЂРјР°Р»Рё Р·РґР°РЅРёР№ РЅР° СЃС„РµСЂРµ.
+ * РџР»РѕСЃРєРёРµ РЅРѕСЂРјР°Р»Рё СЌРєСЃС‚СЂСѓР·РёРё Р·Р°РґР°РЅС‹ РІ tile-local (x=РІРѕСЃС‚РѕРє, y=РІРІРµСЂС…, z=СЃРµРІРµСЂ
+ * РЅР° РїР»РѕСЃРєРѕСЃС‚Рё). РќР° РіР»РѕР±СѓСЃРµ РёС… РЅСѓР¶РЅРѕ РїРѕРІРµСЂРЅСѓС‚СЊ РІ Р»РѕРєР°Р»СЊРЅС‹Р№ ENU-Р±Р°Р·РёСЃ РІРµСЂС€РёРЅС‹:
+ *   east  = (-sinО», 0, cosО») РІ ECEF-РѕСЃСЏС…,
+ *   north = (-sinП†В·cosО», cosП†, -sinП†В·sinО»),
+ *   up    = РіРµРѕРґРµР·РёС‡РµСЃРєР°СЏ РЅРѕСЂРјР°Р»СЊ (cosП†В·cosО», sinП†, cosП†В·sinО»).
+ * РС‚РѕРі вЂ” РЅРѕСЂРјР°Р»СЊ РІ world-РѕСЃСЏС… (X, Z, -Y). РљСЂС‹С€Р° (up) РѕСЃС‚Р°С‘С‚СЃСЏ В«РІРІРµСЂС…В»
+ * РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ РїРѕРІРµСЂС…РЅРѕСЃС‚Рё, СЃС‚РµРЅС‹ вЂ” РїРµСЂРїРµРЅРґРёРєСѓР»СЏСЂРЅС‹ РµР№.
  */
 /**
- * Нормали зданий → глобус, по вершинам.
- * Плоская нормаль экструзии (nx: восток, ny: вверх, nz: север — в tile-local)
- * поворачивается в ENU-базис САМОЙ вершины. Для этого нужна tile-координата
- * вершины, поэтому вызывается из sphereizeTileResult с исходными плоскими
- * позициями (flatPos), до их сферизации.
+ * РќРѕСЂРјР°Р»Рё Р·РґР°РЅРёР№ в†’ РіР»РѕР±СѓСЃ, РїРѕ РІРµСЂС€РёРЅР°Рј.
+ * РџР»РѕСЃРєР°СЏ РЅРѕСЂРјР°Р»СЊ СЌРєСЃС‚СЂСѓР·РёРё (nx: РІРѕСЃС‚РѕРє, ny: РІРІРµСЂС…, nz: СЃРµРІРµСЂ вЂ” РІ tile-local)
+ * РїРѕРІРѕСЂР°С‡РёРІР°РµС‚СЃСЏ РІ ENU-Р±Р°Р·РёСЃ РЎРђРњРћР™ РІРµСЂС€РёРЅС‹. Р”Р»СЏ СЌС‚РѕРіРѕ РЅСѓР¶РЅР° tile-РєРѕРѕСЂРґРёРЅР°С‚Р°
+ * РІРµСЂС€РёРЅС‹, РїРѕСЌС‚РѕРјСѓ РІС‹Р·С‹РІР°РµС‚СЃСЏ РёР· sphereizeTileResult СЃ РёСЃС…РѕРґРЅС‹РјРё РїР»РѕСЃРєРёРјРё
+ * РїРѕР·РёС†РёСЏРјРё (flatPos), РґРѕ РёС… СЃС„РµСЂРёР·Р°С†РёРё.
  */
 function sphereizeBuildingNormals(nrm, flatPos, ctx, centerWX, centerWZ) {
     const out = new Float32Array(nrm.length);
@@ -2065,12 +2173,12 @@ function sphereizeBuildingNormals(nrm, flatPos, ctx, centerWX, centerWZ) {
         if (!globeLonLat(ctx, wx, wz, ll)) { out[i + 1] = 1; continue; }
         const sLo = Math.sin(ll[0] * GLOBE_DEG), cLo = Math.cos(ll[0] * GLOBE_DEG);
         const sLa = Math.sin(ll[1] * GLOBE_DEG), cLa = Math.cos(ll[1] * GLOBE_DEG);
-        // Базис (world = ECEF с осями X, Z, -Y):
-        //   east  → (-sLo, 0, -cLo)
-        //   up    → ( cLa·cLo, sLa, -cLa·sLo)
-        //   north → (-sLa·cLo, cLa, sLa·sLo)
-        // Плоский мир: +x — восток, +y — вверх, +z — ЮГ (world-Z = -projY).
-        // Поэтому flat z переводим в -north, т.е. north-компонента = -fz.
+        // Р‘Р°Р·РёСЃ (world = ECEF СЃ РѕСЃСЏРјРё X, Z, -Y):
+        //   east  в†’ (-sLo, 0, -cLo)
+        //   up    в†’ ( cLaВ·cLo, sLa, -cLaВ·sLo)
+        //   north в†’ (-sLaВ·cLo, cLa, sLaВ·sLo)
+        // РџР»РѕСЃРєРёР№ РјРёСЂ: +x вЂ” РІРѕСЃС‚РѕРє, +y вЂ” РІРІРµСЂС…, +z вЂ” Р®Р“ (world-Z = -projY).
+        // РџРѕСЌС‚РѕРјСѓ flat z РїРµСЂРµРІРѕРґРёРј РІ -north, С‚.Рµ. north-РєРѕРјРїРѕРЅРµРЅС‚Р° = -fz.
         const fx = nrm[i], fy = nrm[i + 1], fz = -nrm[i + 2];
         out[i]     = fx * (-sLo)       + fy * (cLa * cLo)  + fz * (-sLa * cLo);
         out[i + 1] = fy * sLa          + fz * cLa;

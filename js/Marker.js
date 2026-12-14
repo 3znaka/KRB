@@ -420,6 +420,7 @@ export class Marker extends SpatialObject {
      */
     setIconPriority(priority) {
         this._iconPriority = Number.isFinite(priority) ? priority : null;
+        this._invalidatePriorityCache();
         return this;
     }
     // =================================================================
@@ -491,8 +492,25 @@ export class Marker extends SpatialObject {
         const ay = this._anchor[1];
         return { x: base.x, y: base.y - ay * h };
     }
+    /**
+     * Приоритет подписи/иконки для TextManager. Читается на каждом проходе отсева,
+     * поэтому кэшируется в поле и пересчитывается только при смене приоритетов.
+     */
+    _cachedPriority = null;
+    /**
+     * Маркер отсеян TextManager (вне пула подписей для текущего зума).
+     * Ставит TextManager; при true _update() не пересчитывает экранную позицию.
+     */
+    _tmSkipped = false;
     getPriority() {
-        return this.getIconPriority() + 1000;
+        if (this._cachedPriority === null) {
+            this._cachedPriority = this.getIconPriority() + 1000;
+        }
+        return this._cachedPriority;
+    }
+    /** Сбрасывает кэш приоритета (вызывать при изменении _iconPriority/_titlePriority). */
+    _invalidatePriorityCache() {
+        this._cachedPriority = null;
     }
     // =================================================================
     // Внутренние хелперы
@@ -684,6 +702,11 @@ export class Marker extends SpatialObject {
     _update(_map) {
         const map = this._map;
         if (!map)
+            return;
+        // Маркер вне пула отсева TextManager: подпись не рисуется, полный пересчёт
+        // (проекция на поверхность, distanceTo, project) не нужен. Экранная позиция
+        // остаётся от прошлого кадра до возврата в пул.
+        if (this._tmSkipped)
             return;
         this._applyZoomInterpolations(map.continuousZoom);
         if (!this._textLabel)

@@ -435,6 +435,9 @@ export class KrbMap {
         this._controlsDampingWasEnabled = true;
         this._dynamicLayers = [];
         this.textManager = new TextManager(this);
+        // Отсев подписей по приоритету (пул фиксированного размера). Включён по умолчанию;
+        // textCull: false — исходное поведение без отсева.
+        this.textManager.setCullEnabled(options.textCull !== false);
         // Капители: глобально для всех подписей карты (по умолчанию выключены).
         if (options.titleCaps)
             this.textManager.setTitleCaps(true);

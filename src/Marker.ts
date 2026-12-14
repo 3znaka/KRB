@@ -1,4 +1,4 @@
-﻿/** Marker — маркер на карте; иконка рендерится через TextManager. */
+/** Marker — маркер на карте; иконка рендерится через TextManager. */
 
 import { THREE } from './js_TP/tpb.js';
 import { Projections } from './Projections.js';
@@ -674,6 +674,7 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
      */
     setIconPriority(priority: number): this {
         this._iconPriority = Number.isFinite(priority) ? priority : null;
+        this._invalidatePriorityCache();
         return this;
     }
 
@@ -757,8 +758,28 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
         return { x: base.x, y: base.y - ay * h };
     }
 
+    /**
+     * Приоритет подписи/иконки для TextManager. Читается на каждом проходе отсева,
+     * поэтому кэшируется в поле и пересчитывается только при смене приоритетов.
+     */
+    private _cachedPriority: number | null = null;
+
+    /**
+     * Маркер отсеян TextManager (вне пула подписей для текущего зума).
+     * Ставит TextManager; при true _update() не пересчитывает экранную позицию.
+     */
+    _tmSkipped = false;
+
     getPriority(): number {
-        return this.getIconPriority() + 1000;
+        if (this._cachedPriority === null) {
+            this._cachedPriority = this.getIconPriority() + 1000;
+        }
+        return this._cachedPriority;
+    }
+
+    /** Сбрасывает кэш приоритета (вызывать при изменении _iconPriority/_titlePriority). */
+    protected _invalidatePriorityCache(): void {
+        this._cachedPriority = null;
     }
 
     // =================================================================
@@ -948,6 +969,10 @@ export class Marker extends SpatialObject implements GeoJSONExportable {
     _update(_map?: any): void {
         const map = this._map;
         if (!map) return;
+        // Маркер вне пула отсева TextManager: подпись не рисуется, полный пересчёт
+        // (проекция на поверхность, distanceTo, project) не нужен. Экранная позиция
+        // остаётся от прошлого кадра до возврата в пул.
+        if (this._tmSkipped) return;
         this._applyZoomInterpolations(map.continuousZoom);
         if (!this._textLabel) return;
 

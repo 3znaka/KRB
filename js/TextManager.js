@@ -70,6 +70,8 @@ class _GridIndex {
 const STABLE_FRAMES = 5;
 const OPACITY_MS = 80;
 const OPACITY_CSS = `${OPACITY_MS}ms`;
+/** Компаратор без создания нового экземпляра на каждое сравнение. */
+const collator = new Intl.Collator();
 // =====================================================================
 // TextManager
 // =====================================================================
@@ -98,6 +100,28 @@ export class TextManager {
     _stableRefWp = null;
     _stableRefZoom = null;
     _lastMoved = null;
+    // ── Отсев по количеству (cull) ────────────────────────────────────
+    /**
+     * Режим отсева. Выключен по умолчанию — поведение прежнее.
+     * При включении на каждом дискретном зуме выбирается пул из top-K подписей
+     * по приоритету; подписи вне пула не участвуют в раскладке, не получают
+     * трансформы и не пересчитывают свою экранную позицию в Marker._update.
+     */
+    cullEnabled = true;
+    /** Лимит подписей на дискретный зум: зум -> сколько участвует в раскладке. */
+    cullMax = 200;
+    /** Лимит вне таблицы (зумы мельче 4 и крупнее 10). */
+    /** Дискретный зум, для которого последний раз пересобирался пул. */
+    _cullZoom = null;
+    /** Ревизия состава подписей: пул пересобирается при её изменении. */
+    /** Пул допущенных подписей; null — пул не задан, участвуют все. */
+    _cullSet = null;
+    /** Пул как массив в порядке top-K (порядок раскладки = порядок пула). */
+    _cullActive = [];
+    /** Подписи, выпавшие из пула, но ещё доигрывающие fade-out. */
+    _cullFading = [];
+    /** Кривые подписи: отдельный список, чтобы не сканировать все подписи. */
+    _curvedLabels = [];
     constructor(map) {
         this.map = map;
         this._gridIndex = new _GridIndex(128);
@@ -106,6 +130,148 @@ export class TextManager {
     setMaxLabels(max) {
         if (typeof max === 'number' && max > 0)
             this.maxLabels = max;
+    }
+    /** Включает/выключает отсев по количеству. При смене режима пул пересобирается. */
+    setCullEnabled(on) {
+        if (this.cullEnabled === !!on)
+            return;
+        this.cullEnabled = !!on;
+        if (!this.cullEnabled)
+            this._resetCull();
+        this._dirty = true;
+    }
+    /** Сбрасывает пул и снимает пометки отсева со всех источников. */
+    _resetCull() {
+        for (const lbl of this._cullActive)
+            this._markSkipped(lbl, false);
+        for (const lbl of this._cullFading)
+            this._markSkipped(lbl, false);
+        this._cullSet = null;
+        this._cullActive = [];
+        this._cullFading = [];
+        this._cullZoom = null;
+    }
+    /**
+     * Помечает источник отсеянным (или наоборот). Сейчас понимается только
+     * объектами, которые умеют пропускать пересчёт позиции на кадре (Marker._tmSkipped).
+     */
+    _markSkipped(label, skipped) {
+        const src = label?.source;
+        if (!src)
+            return;
+        if ('_tmSkipped' in src)
+            src._tmSkipped = skipped;
+    }
+    /**
+     * Пересобирает пул подписей для дискретного зума: top-K по приоритету.
+     * Вызывается только при смене зума. Подписи вне пула сразу помечаются
+     * отсеянными, чтобы их источники пропускали пересчёт на кадре.
+     */
+    _rebuildCullSet(zoom) {
+        const dz = this._cullZoom ?? Math.round(zoom);
+        const limit = this.cullMax;
+        // Кандидаты: все подписи, применимые к этому зуму. Фильтр по isVisible() здесь
+        // не используется: видимость на экране — забота самого пула, а не отбора.
+        // Кандидаты — только то, что реально в кадре на текущем виде: отбор по приоритету
+        // среди невидимых маркеров давал пул, в котором почти ничего не видно.
+        const candidates = [];
+        for (let i = 0; i < this.labels.length; i++) {
+            const lbl = this.labels[i];
+            const src = lbl.source;
+            if (isCurvedType(src.getLabelType()))
+                continue;
+            const zb = src.getTextZoomBounds();
+            if (zoom < zb.min || zoom > zb.max)
+                continue;
+            if (!this._inView(src))
+                continue;
+            lbl._cullPriority = src.getPriority ? src.getPriority() : 0;
+            lbl._cullKind = src.getLabelType() === 'point' ? 0 : 1;
+            lbl._sortText = src.getText ? src.getText() : '';
+            candidates.push(lbl);
+        }
+        candidates.sort((a, b) => {
+            if (a._cullPriority !== b._cullPriority)
+                return b._cullPriority - a._cullPriority;
+            if (a._cullKind !== b._cullKind)
+                return a._cullKind - b._cullKind;
+            return collator.compare(a._sortText ?? '', b._sortText ?? '');
+        });
+        const kept = candidates.slice(0, limit);
+        const keptSet = new Set(kept);
+        // Всё вне пула — выключено и помечено. Гасим один раз при смене зума.
+        for (let i = 0; i < candidates.length; i++) {
+            const l = candidates[i];
+            if (keptSet.has(l))
+                continue;
+            this._deactivate(l);
+        }
+        // Все остальные подписи (не кандидаты: вне кадра, вне зума, стали невидимыми, либо
+        // были в прошлом пуле) тоже гасятся: иначе они остаются на экране с устаревшей позицией.
+        for (let i = 0; i < this.labels.length; i++) {
+            const l = this.labels[i];
+            if (keptSet.has(l))
+                continue;
+            if (!l.element || l.element.style.display === 'none') {
+                this._markSkipped(l, true);
+                continue;
+            }
+            this._deactivate(l);
+        }
+        // Пул — то, что участвует в раскладке на этом зуме.
+        for (const l of kept)
+            this._markSkipped(l, false);
+        this._cullSet = keptSet;
+        this._cullActive = kept;
+        // Хвост сохраняем: _deactivate дописал в него подписи, которые ещё доигрывают.
+        this._cullFading = this._cullFading.filter((l) => !keptSet.has(l));
+    }
+    /**
+     * Попадает ли источник в кадр на текущем виде. Проекция выполняется здесь, один раз
+     * на смену зума, и не требует полного Marker._update. Для источников без координат
+     * (не маркер) считаем, что в кадре, — отбор по ним остаётся по приоритету.
+     */
+    _inView(src) {
+        const map = this.map;
+        if (!map || typeof map.projectSurfacePoint !== 'function' || !src._coord)
+            return true;
+        const wp = src._worldPos ?? (src._worldPos = new THREE.Vector3());
+        const sp = map.projectSurfacePoint(src._coord, src._crs, 0, wp);
+        if (!sp)
+            return false;
+        const p = wp.clone().project(map.camera);
+        return p.z <= 1 && Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
+    }
+    /** Экранная точка внутри холста карты (с небольшим запасом на сам текст). */
+    _inCanvas(pos) {
+        // Размер холста читаем один раз на кадр: clientWidth/clientHeight — принудительный
+        // reflow браузера, и при чтении на каждую подпись (5000 штук) он съедал FPS.
+        const w = this._canvasW, h = this._canvasH;
+        if (!(w > 0 && h > 0))
+            return true; // размер неизвестен — не режем
+        const m = 16; // запас: подпись может начинаться чуть за точкой привязки
+        return pos.x >= -m && pos.y >= -m && pos.x <= w + m && pos.y <= h + m;
+    }
+    /** Размер холста на кадр (читается в update(), см. _inCanvas). */
+    _canvasW = 0;
+    _canvasH = 0;
+    /** Выключает подпись вне пула: скрыть, пометить источник, не трогать позже. */
+    _deactivate(l) {
+        l.hiddenByPriority = true;
+        l._lastSourceVisible = false;
+        l._chosenAnchor = null;
+        // Гасим элемент сразу (fade-out), иначе он останется на экране на последней позиции:
+        // отсеянные не обходятся _applyTransforms и не получают новый transform.
+        // Позиция отсеянного источника устарела (его _update не выполняется), поэтому
+        // fade-out с последним transform не годится — гасим мгновенно.
+        if (l.element && l.element.style.display !== 'none') {
+            this._forceHide(l);
+        }
+        this._markSkipped(l, true);
+        // Держим в хвосте, пока fade-out не завершён (display станет 'none').
+        if (l._hideTimeout != null || (l.element && l.element.style.display !== 'none')) {
+            this._cullFading.push(l);
+        }
     }
     /**
      * Капители: все подписи выводятся заглавными буквами. Глобальная настройка;
@@ -198,6 +364,11 @@ export class TextManager {
             }
         }
         this.labels.length = 0;
+        this._curvedLabels.length = 0;
+        this._cullSet = null;
+        this._cullActive = [];
+        this._cullFading = [];
+        this._cullZoom = null;
         this._labelsById.clear();
         this._measureQueue.length = 0;
         this._measureScheduled = false;
@@ -471,6 +642,10 @@ export class TextManager {
             screenPos: null,
         };
         this.labels.push(label);
+        if (isCurved)
+            this._curvedLabels.push(label);
+        // Состав подписей изменился: пул отсева устарел, пересоберём на следующем проходе.
+        this._cullZoom = null;
         if (stableId != null)
             this._labelsById.set(stableId, label);
         if (!isCurved)
@@ -585,6 +760,18 @@ export class TextManager {
         const idx = this.labels.indexOf(label);
         if (idx > -1) {
             this.labels.splice(idx, 1);
+            const ci = this._curvedLabels.indexOf(label);
+            if (ci > -1)
+                this._curvedLabels.splice(ci, 1);
+            const ai = this._cullActive.indexOf(label);
+            if (ai > -1) {
+                this._cullActive.splice(ai, 1);
+                this._cullSet?.delete(label);
+            }
+            const fi = this._cullFading.indexOf(label);
+            if (fi > -1)
+                this._cullFading.splice(fi, 1);
+            this._cullZoom = null;
             if (label.element && label.element.parentNode) {
                 label.element.parentNode.removeChild(label.element);
             }
@@ -1164,6 +1351,12 @@ export class TextManager {
     // Главный цикл
     // ═══════════════════════════════════════════════════════════════
     update() {
+        // Размер холста читаем один раз на кадр (принудительный reflow — только здесь).
+        {
+            const target = this.map?.targetElement;
+            this._canvasW = target?.clientWidth || target?.offsetWidth || 0;
+            this._canvasH = target?.clientHeight || target?.offsetHeight || 0;
+        }
         if (this._measureQueue.length > 0) {
             if (!this._measureScheduled)
                 this._measureScheduled = true;
@@ -1188,10 +1381,20 @@ export class TextManager {
         const zoomChanged = dZoom > 0.01;
         const wasStable = this._wasStable;
         if (moved !== this._lastMoved) {
+            // will-change держит композитный слой. Ставим только на видимый пул:
+            // у отсеянных подписей слой не нужен, а 5000 слоёв давали бы падение FPS.
             const wc = moved ? 'transform' : 'auto';
-            for (const lbl of this.labels) {
+            const list = (this.cullEnabled && this._cullSet) ? this._cullActive : this.labels;
+            for (const lbl of list) {
                 if (lbl.element)
                     lbl.element.style.willChange = wc;
+            }
+            if (this.cullEnabled && this._cullSet) {
+                // Отсеянным снимаем слой (auto), чтобы браузер его не держал.
+                for (const lbl of this.labels) {
+                    if (!this._cullSet.has(lbl) && lbl.element)
+                        lbl.element.style.willChange = 'auto';
+                }
             }
             this._lastMoved = moved;
         }
@@ -1222,13 +1425,28 @@ export class TextManager {
         if (isStable && !wasStable)
             this._dirty = true;
         if (!this._dirty && this.labels.length > 0) {
-            for (let i = 0; i < this.labels.length; i++) {
-                const label = this.labels[i];
+            // В режиме отсева проверяем только пул: остальные подписи не рисуются.
+            const scan = (this.cullEnabled && this._cullSet) ? this._cullActive : this.labels;
+            for (let i = 0; i < scan.length; i++) {
+                const label = scan[i];
                 const srcVisible = label.source.isVisible();
                 if (label._lastSourceVisible !== srcVisible) {
                     label._lastSourceVisible = srcVisible;
                     this._dirty = true;
                 }
+            }
+        }
+        // Пул отсева: пересобираем при смене зума или состава подписей, независимо
+        // от того, нужен ли полный проход раскладки (_dirty). Иначе после добавления
+        // маркеров при неизменной камере пул остался бы устаревшим.
+        // Набор отсева выбирается ОДИН раз на дискретный зум и не меняется до следующей
+        // смены зума. Ничего другого (камера, состав, стабильность) его не трогает.
+        if (this.cullEnabled) {
+            const cdz = this.map?.currentDiscreteZoom ?? Math.round(zoom);
+            if (this._cullZoom !== cdz) {
+                this._cullZoom = cdz;
+                this._rebuildCullSet(zoom);
+                this._dirty = true;
             }
         }
         if (this._dirty) {
@@ -1243,10 +1461,15 @@ export class TextManager {
     }
     _updateVisibility(zoom, placeLines) {
         this._layoutPassId++;
+        // Пул отсева уже пересобран в update() при смене зума/состава подписей.
+        const active = (this.cullEnabled && this._cullSet) ? this._cullActive : this.labels;
         const visibleLabels = [];
-        for (let i = 0; i < this.labels.length; i++) {
-            const label = this.labels[i];
+        for (let i = 0; i < active.length; i++) {
+            const label = active[i];
             const src = label.source;
+            // Кривые подписи отсевом не затрагиваются: у них своя раскладка.
+            if (isCurvedType(src.getLabelType()))
+                continue;
             const srcVisible = src.isVisible();
             label._lastSourceVisible = srcVisible;
             const zb = src.getTextZoomBounds();
@@ -1396,16 +1619,20 @@ export class TextManager {
             if (!lbl.hiddenByPriority)
                 visibleSet.add(lbl);
         if (placeLines) {
-            for (let i = 0; i < this.labels.length; i++) {
-                const lbl = this.labels[i];
-                if (!isCurvedType(lbl.source.getLabelType()))
-                    continue;
+            for (let i = 0; i < this._curvedLabels.length; i++) {
+                const lbl = this._curvedLabels[i];
                 if (!lbl.hiddenByPriority)
                     visibleSet.add(lbl);
             }
         }
-        for (let i = 0; i < this.labels.length; i++) {
-            const lbl = this.labels[i];
+        // В режиме отсева показ/скрытие решаем только для пула и хвоста fade-out:
+        // выпавшие подписи уже погашены в _rebuildCullSet.
+        const culling = this.cullEnabled && this._cullSet !== null;
+        const showList = culling
+            ? this._cullActive.concat(this._cullFading)
+            : this.labels;
+        for (let i = 0; i < showList.length; i++) {
+            const lbl = showList[i];
             const isCurved = isCurvedType(lbl.source.getLabelType());
             if (isCurved && !placeLines) {
                 const zb = lbl.source.getTextZoomBounds();
@@ -1623,8 +1850,16 @@ export class TextManager {
     }
     _applyTransforms() {
         const zoom = this.map.continuousZoom;
-        for (let i = 0; i < this.labels.length; i++) {
-            const label = this.labels[i];
+        const culling = this.cullEnabled && this._cullSet !== null;
+        if (culling && this._cullFading.length) {
+            // Снимаем из хвоста уже погашенные подписи: их fade завершён.
+            this._cullFading = this._cullFading.filter((l) => l._hideTimeout != null || (l.element && l.element.style.display !== 'none'));
+        }
+        const scan = culling ? this._cullActive : this.labels;
+        const tail = culling ? this._cullFading : [];
+        const total = scan.length + tail.length;
+        for (let i = 0; i < total; i++) {
+            const label = i < scan.length ? scan[i] : tail[i - scan.length];
             const src = label.source;
             const type = src.getLabelType();
             const isCurved = isCurvedType(type);
@@ -1714,15 +1949,16 @@ export class TextManager {
                 pos = src.getScreenPositionAt(label.t);
             else
                 pos = src.getScreenPosition();
+            // Точка за пределами холста — подпись уходит из кадра: помечаем её скрытой по приоритету,
+            // иначе shouldBeVisible=true вернёт opacity=1 на следующем кадре и подпись залипнет у края.
+            if (pos && !this._inCanvas(pos)) {
+                label.hiddenByPriority = true;
+                pos = null;
+            }
             if (!pos) {
-                if (!shouldBeVisible) {
-                    // Позиция недоступна, а подпись уже фейдится — гасим
-                    // мгновенно, чтобы она не «прилипла» к краю экрана
-                    // в устаревшей точке.
-                    this._forceHide(label);
-                    continue;
-                }
-                this._setLabelVisible(label, false);
+                // Позиция недоступна — гасим мгновенно: fade-out с устаревшей точкой
+                // оставлял бы подпись у края экрана.
+                this._forceHide(label);
                 continue;
             }
             const rotation = type === 'line' ? src.getScreenAngleAt(label.t) : 0;

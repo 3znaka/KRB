@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Проверка отсева по умолчанию: 5000 подписей</title>
+<link href="../KRB.css" rel="stylesheet">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; font-family: sans-serif; }
+#map { position: absolute; inset: 0; }
+#info { position: absolute; top: 8px; left: 8px; z-index: 10000; background: #fff; padding: 6px 10px;
+        border: 1px solid #999; font: 13px monospace; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="info">загрузка...</div>
+<script type="module">
+import * as KRB from '../js/KRB.js';
+
+// Карта с настройками по умолчанию (отсев подписей включён).
+const map = new KRB.Map({
+    target: 'map',
+    layers: [new KRB.Tile({ url: 'demo' })],
+    view: new KRB.View({ centerLonLat: [37.6178, 55.7558], zoom: 8 }),
+});
+
+// 5000 точечных подписей в пределах ~1.5 градуса вокруг центра, без иконок.
+const layer = new KRB.Layer();
+layer.addTo(map);
+let seed = 42 >>> 0;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const markers = [];
+for (let i = 0; i < 5000; i++) {
+    markers.push(new KRB.Marker({
+        position: [37.6178 + (rnd() * 2 - 1) * 1.5, 55.7558 + (rnd() * 2 - 1) * 1.5],
+        iconUrl: null,
+        title: 'Подпись ' + i,
+        titlePriority: i % 10,
+    }));
+}
+layer.add(...markers);
+
+// Панель: сколько подписей в пуле и на экране, FPS по rAF.
+const info = document.getElementById('info');
+let last = performance.now(), frames = 0, fps = 0;
+(function loop(t) {
+    frames++;
+    if (t - last >= 1000) { fps = frames * 1000 / (t - last); frames = 0; last = t; }
+    const tm = map.textManager;
+    const shown = tm.getDebugStats().visible;
+    info.textContent =
+        `подписей всего: ${markers.length}\n` +
+        `отсев (по умолч.): ${tm.cullEnabled ? 'вкл' : 'выкл'}, пул: ${tm._cullSet ? tm._cullSet.size : '-'}\n` +
+        `видимых на экране: ${shown}\n` +
+        `FPS: ${fps.toFixed(0)}`;
+    requestAnimationFrame(loop);
+})(performance.now());
+
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

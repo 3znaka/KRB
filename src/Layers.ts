@@ -210,6 +210,8 @@ export class Layer {
         }
         for (const obj of this._objects) {
             const o = obj as any;
+            // Отсеянные TextManager объекты не обновляются: их вызов был бы пустым ранним выходом.
+            if (o._tmSkipped === true) continue;
             if (typeof o._update === 'function') o._update(map, deltaTime);
         }
     }

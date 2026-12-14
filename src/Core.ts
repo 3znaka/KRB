@@ -1,4 +1,4 @@
-// Core.ts
+﻿// Core.ts
 import { THREE } from './js_TP/tpb.js';
 import { DEFAULTS } from './Defaults.js';
 import { Projections } from './Projections.js';
@@ -85,6 +85,8 @@ radius?: number;
     graticule?: Graticule | GraticuleOptions | false;  // удобство для сетки
     /** Капители: все подписи карты выводятся заглавными буквами. По умолчанию false. */
     titleCaps?: boolean;
+    /** Отсев подписей (пул фиксированного размера). По умолчанию true; false — исходный режим. */
+    textCull?: boolean;
 
 dragRuler?: boolean;
     panInertia?: boolean;
@@ -617,6 +619,9 @@ this._initGlobeModeRig(this.globe);
         this._dynamicLayers = [];
 
         this.textManager = new TextManager(this);
+        // Отсев подписей по приоритету (пул фиксированного размера). Включён по умолчанию;
+        // textCull: false — исходное поведение без отсева.
+        this.textManager.setCullEnabled(options.textCull !== false);
         // Капители: глобально для всех подписей карты (по умолчанию выключены).
         if (options.titleCaps) this.textManager.setTitleCaps(true);
         this.popupManager = new PopupManager(this);

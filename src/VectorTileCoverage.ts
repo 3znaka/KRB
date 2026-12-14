@@ -39,6 +39,9 @@ export const VectorTileCoverageMixin = {
         styleZoom = this._transitionStyleZoom,
     ): boolean {
         if (!group) return false;
+        // Старая группа (из кэша групп/fallback) могла быть собрана ДО исправления —
+        // подставляем исправленные буферы тайла, если они есть.
+        if (this._applyFixedTileToGroup) this._applyFixedTileToGroup(group);
         const comma = key.indexOf(',');
         const tileZoom = Number(key.slice(0, comma));
         const valid = !!this._map

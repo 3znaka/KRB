@@ -65,7 +65,9 @@ let _dedupSeq = 0;
 // (пересбор тем же worker'ом), и кэш на `this` там не находился.
 // Ключ — хеш ИСХОДНЫХ позиций: одинаковый вход даёт одинаковое исправление,
 // поэтому кэш валиден между зум-пересборками (z18/z19 строят те же здания).
-const _fixedGeomCache = new Map<string, Array<{ fixed: Float32Array }>>();
+// Ключ — тайл 14-го уровня (`z,x,y` исходного тайла). Значение — исправленные буферы
+// зданий ВСЕГО тайла, по порядку цветовых групп: Array<{ gk, fixed }>.
+const _fixedTileCache = new Map<string, Array<{ gk: string; fixed: Float32Array }>>();
 
 function _getDedupWorker(): Worker {
     if (_dedupWorker) return _dedupWorker;
@@ -154,27 +156,48 @@ export const VectorTileWorkerMixin = {
         }
     },
 
-    /** Сохраняет исправленные позиции зданий группы по ключу тайла (переживает пересборку). */
-    _storeFixedGeometry(this: any, group: THREE.Group): void {
-        // Кэш по ИСХОДНЫМ позициям: исправление валидно только для тех же исходных данных.
-        const srcs = group.userData.srcPositions as Map<any, Float32Array> | undefined;
-        // DEBUG: причина, по которой запись в кэш не происходит.
-        console.log('[store-fixed] srcs=' + !!srcs + ' size=' + (srcs?.size ?? 0));
-        if (!srcs) return;
+    /**
+     * Подставляет исправленные буферы зданий в УЖЕ собранную группу тайла (если они есть в кэше).
+     * Нужна для групп, пришедших из кэша групп/fallback при смене зума.
+     */
+    _applyFixedTileToGroup(this: any, group: THREE.Group): void {
+        const tileKey: string | undefined = group.userData.tileKey;
+        const fixedList = tileKey ? _fixedTileCache.get(tileKey) : undefined;
+        if (!fixedList || !fixedList.length) return;
+        group.traverse((o: any) => {
+            if (!o.userData?.isBuildingMesh) return;
+            if (o.geometry.userData.dedupApplied) return;
+            const entry = fixedList.find(e => e.gk === String(o.userData.buildingColor));
+            if (!entry) return;
+            const attr = o.geometry.attributes.position as THREE.BufferAttribute;
+            if (attr.array.length !== entry.fixed.length) return;
+            // Кэш хранит буфер ДО деформации. Если группа уже деформирована (плоская проекция),
+            // прямой записью её не испортить — деформацию под текущий зум нельзя повторить
+            // без пересборки. Поэтому подставляем только недеформированные группы.
+            if (group.userData.deformed) return;
+            (attr.array as Float32Array).set(entry.fixed);
+            attr.needsUpdate = true;
+            o.geometry.userData.dedupApplied = true;
+            o.geometry.computeBoundingSphere();
+        });
+    },
+
+    /**
+     * Сохраняет исправленные буферы зданий ВСЕГО тайла по его ключу `z,x,y` (тайл 14-го уровня).
+     * При смене зума на 18/19/20 эти буферы подставляются целиком, без пересборки.
+     */
+    _storeFixedTile(this: any, tileKey: string, group: THREE.Group): void {
+        if (!tileKey) return;
+        const entries: Array<{ gk: string; fixed: Float32Array }> = [];
         group.traverse((o: any) => {
             if (!o.userData?.isBuildingMesh) return;
             if (!o.geometry.userData.dedupApplied) return;
-            const src = srcs.get(o);
-            if (!src) return;
-            const fixed = (o.geometry.attributes.position.array as Float32Array).slice();
-            // Ключ — хеш исходных данных: одинаковый вход → одинаковое исправление.
-            const h = _hashF32(src);
-            let bucket = _fixedGeomCache.get(h);
-            if (!bucket) { bucket = []; _fixedGeomCache.set(h, bucket); }
-            bucket.push({ fixed });
-            // DEBUG: ключ записи и размер кэша ПОСЛЕ записи — сверить со сборкой.
-            console.log('[store-fixed] WROTE key=' + h + ' cacheSize=' + _fixedGeomCache.size);
+            entries.push({
+                gk: String(o.userData.buildingColor),
+                fixed: (o.geometry.attributes.position.array as Float32Array).slice(),
+            });
         });
+        if (entries.length) _fixedTileCache.set(tileKey, entries);
     },
 
     /**
@@ -242,7 +265,7 @@ async _applyDedupNearby(this: any, radiusM = 2000): Promise<number> {
                     group.traverse((o: any) => { if (o.userData?.isBuildingMesh) o.geometry.userData.dedupApplied = true; });
                     // Кэшируем исправленные позиции по ключу тайла: при zoom-пересборке
                     // геометрия та же (z18/z19), её не нужно откатывать и считать заново.
-                    this._storeFixedGeometry(group);
+                    this._storeFixedTile(group.userData.tileKey, group);
                     count++;
                 } catch (err) {
                     console.error('[VectorTile] ошибка отладочного применения:', err);
@@ -577,7 +600,13 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
         }
 
         group.position.set(df ? df.mapCX : tileCX, 0, df ? df.mapCZ : tileCZ);
-        return this._populateGroup(group, result, df);
+        group.userData.deformed = !!df;
+        const _t0 = performance.now();
+        const ok = this._populateGroup(group, result, df);
+        const _dt = performance.now() - _t0;
+        const _f = (globalThis as any).__friz;
+        if (_f) { _f.builds++; _f.populateMs += _dt; }
+        return ok;
     },
 
     /** Наполняет группу мешами по результату воркера. df — плоская деформация (null на глобусе). */
@@ -587,9 +616,13 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
         result: WorkerResult,
         df: TileDeform | null,
     ): boolean {
+        const _fd = (globalThis as any).__friz;
         while (group.children.length) {
             const child = group.children[0] as any;
-            if (child.geometry && !this._managedGeometries.has(child.geometry)) child.geometry.dispose();
+            if (child.geometry && !this._managedGeometries.has(child.geometry)) {
+                child.geometry.dispose();
+                if (_fd) _fd.disposed++;
+            }
             const mats = Array.isArray(child.material) ? child.material : [child.material];
             for (const m of mats) {
                 if (m && !this._managedMaterials.has(m)) m.dispose?.();
@@ -685,17 +718,16 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
                 const gk = String(g.color);
                 const geom = new THREE.BufferGeometry();
                 const srcPos = this._concatF32(g.pos);
-                // Копия: сдвиги пишутся in-place, а srcPos — ИСХОДНИК для ключа кэша.
-                let posArr = srcPos.slice();
-                // Исправление подставляем ТОЛЬКО при точном совпадении исходных данных (по хешу).
-                // Кэш хранит УЖЕ деформированную и исправленную геометрию — повторно её
-                // не деформируем и не пересчитываем, иначе сдвиги и деформация наложатся дважды.
-                const h = _hashF32(srcPos);
-                const bucket = _fixedGeomCache.get(h);
-                const cachedHit = !!(bucket && bucket.length);
+                // Исправленный тайл — из кэша по ключу тайла (z,x,y), без пересборки зданий.
+                // Кэш хранит позиции ДО деформации; деформацию текущего зума применяем заново.
+                const tileKey: string | undefined = group.userData.tileKey;
+                const tileFixed = tileKey ? _fixedTileCache.get(tileKey) : undefined;
+                const fixedEntry = tileFixed?.find(e => e.gk === gk);
+                const cachedHit = !!fixedEntry;
+                const posArr = cachedHit ? fixedEntry!.fixed.slice() : srcPos.slice();
                 if (cachedHit) {
-                    posArr = bucket[0].fixed.slice();
                     geom.userData.dedupApplied = true;
+                    if ((globalThis as any).__friz) (globalThis as any).__friz.reuse++;
                 }
                 geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
                 geom.setAttribute('normal',   new THREE.BufferAttribute(this._concatF32(g.nrm), 3));
@@ -703,7 +735,7 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
                 // здесь их не запускаем (см. _applyDedupToGroup).
 
 
-                if (df && !cachedHit) {
+                if (df) {
                     this._deformGeometry(geom, df);
                     geom.computeVertexNormals();
                     geom.computeBoundingSphere();
@@ -730,6 +762,7 @@ _deformXZ(this: any, x: number, z: number, df: TileDeform) {
                 if (!group.userData.srcPositions) group.userData.srcPositions = new Map();
                 group.userData.srcPositions.set(mesh, srcPos);
                 group.add(mesh);
+                if ((globalThis as any).__friz) (globalThis as any).__friz.meshesCreated++;
 
                 if (this.buildingEdges && g.edg.length) {
                     const edgeGeom = new THREE.BufferGeometry();

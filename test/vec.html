@@ -47,7 +47,41 @@ info.style.cssText = 'position:absolute;left:10px;bottom:10px;z-index:1000;' +
 info.textContent = 'Shift+I — исправить в радиусе 2 км';
 document.body.appendChild(info);
 
+// ── Диагностика микрофризов: сводка одним копированием ──────────────
+// Вызов из консоли: copy(window.__frizReport())
+window.__friz = { events: [], builds: 0, buildMs: 0, reuse: 0, populateMs: 0, meshesCreated: 0, disposed: 0 };
+window.__frizReport = () => {
+    const f = window.__friz;
+    const rep = {
+        zoom: map.view ? map.view.zoom : null,
+        builds: f.builds,
+        buildMsTotal: Math.round(f.buildMs),
+        populateMsTotal: Math.round(f.populateMs),
+        meshesCreated: f.meshesCreated,
+        disposedGeoms: f.disposed,
+        reuseFromCache: f.reuse,
+        longFrames: f.events.filter(e => e.type === 'longframe').length,
+        worstFrameMs: Math.round(Math.max(0, ...f.events.filter(e => e.type === 'longframe').map(e => e.ms))),
+    };
+    return JSON.stringify(rep, null, 2);
+};
+// Длинные кадры (>50 мс) — это и есть микрофризы.
+(function watchFrames() {
+    let last = performance.now();
+    const tick = (now) => {
+        const dt = now - last;
+        if (dt > 50) window.__friz.events.push({ type: 'longframe', ms: dt, at: Math.round(now) });
+        last = now;
+        requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+})();
+
 addEventListener('keydown', async (e) => {
+    if (e.shiftKey && e.code === 'KeyD') {
+        console.log(window.__frizReport());
+        return;
+    }
     if (e.shiftKey && e.code === 'KeyI') {
         info.textContent = 'Shift+I — исправляю...';
         const n = vectorLayer._applyDedupNearby

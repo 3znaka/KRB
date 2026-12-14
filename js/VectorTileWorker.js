@@ -195,6 +195,23 @@ export const VectorTileWorkerMixin = {
      * ОТЛАДКА (Shift+I): применить сдвиги ко всем тайлам в радиусе 2 км от центра карты.
      * Сдвиги, уже применённые к группе, повторно не накладываются.
      */
+    /**
+         * Автоматический запуск: не чаще раза в 400 мс после того, как камера успокоилась.
+         * Исправляются только тайлы в радиусе от камеры (см. _applyDedupNearby).
+         */
+    _scheduleAutoDedup() {
+        if (this._autoDedupTimer)
+            return;
+        this._autoDedupTimer = setTimeout(() => {
+            this._autoDedupTimer = null;
+            if (this._autoDedupBusy || !this._map)
+                return;
+            this._autoDedupBusy = true;
+            Promise.resolve(this._applyDedupNearby(this._autoDedupRadius ?? 2000))
+                .catch((err) => console.error('[auto-dedup]', err))
+                .finally(() => { this._autoDedupBusy = false; });
+        }, 400);
+    },
     async _applyDedupNearby(radiusM = 2000) {
         const cam = this._map?.camera;
         const center = cam ? cam.position : { x: 0, y: 0, z: 0 };
@@ -258,8 +275,16 @@ export const VectorTileWorkerMixin = {
             // Расстояние пока не фильтруем: камера и группы в разных системах координат
             // (см. лог: camera ~4e6 м Меркатора, группы в локальных единицах тайла).
             // Отладка: исправляем все видимые тайлы; радиус вернём после перевода координат.
-            void radiusM;
-            void center;
+            // Радиус — в мировых координатах: камера и группа в одной системе.
+            if (cam && radiusM > 0) {
+                const gp = new THREE.Vector3();
+                group.getWorldPosition(gp);
+                const dx = gp.x - cam.position.x, dz = gp.z - cam.position.z;
+                if (Math.hypot(dx, dz) > radiusM) {
+                    dbg.far++;
+                    return;
+                }
+            }
             // План считаем по требованию: здания группы → дедуп-воркер → применение.
             const bl = rec.result.buildings.map((b) => ({
                 positions: b.positions, normals: b.normals, faces: b.faces, origin: b.origin,
@@ -699,6 +724,7 @@ export const VectorTileWorkerMixin = {
                 const tileFixed = tileKey ? _fixedTileCache.get(tileKey) : undefined;
                 const fixedEntry = tileFixed?.find(e => e.gk === gk);
                 const cachedHit = !!fixedEntry;
+                // Копия обязательна: сдвиги пишутся in-place, а srcPos — исходник для кэша.
                 const posArr = cachedHit ? fixedEntry.fixed.slice() : srcPos.slice();
                 if (cachedHit) {
                     geom.userData.dedupApplied = true;

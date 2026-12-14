@@ -67,6 +67,10 @@ export const VectorTileLifecycleMixin = {
         if (typeof map._getDynamicLayerRenderOrder === 'function') {
             this._tileGroupRenderOrder = map._getDynamicLayerRenderOrder(this);
         }
+        // Автоисправление: когда камера успокоилась (idle), исправляем видимые тайлы.
+        if (this.edgeShift && typeof map.on === 'function') {
+            this._autoDedupOff = map.on('idle', () => this._scheduleAutoDedup());
+        }
         this._rootGroup.renderOrder = this._tileGroupRenderOrder;
         this._rootGroup.visible = this.visible;
         map.worldGroup.add(this._rootGroup);
@@ -153,6 +157,15 @@ export const VectorTileLifecycleMixin = {
         this._pendingWorkerRequests.clear();
         this._clearAllTiles();
         this._rootGroup.parent?.remove(this._rootGroup);
+        // Отписка от автоисправления (см. _scheduleAutoDedup).
+        if (this._autoDedupOff) {
+            this._autoDedupOff();
+            this._autoDedupOff = null;
+        }
+        if (this._autoDedupTimer) {
+            clearTimeout(this._autoDedupTimer);
+            this._autoDedupTimer = null;
+        }
         if (Array.isArray(this._map.layers)) {
             const li = this._map.layers.indexOf(this);
             if (li > -1)

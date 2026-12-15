@@ -111,9 +111,9 @@ export class TextManager {
     /** Лимит подписей на дискретный зум: зум -> сколько участвует в раскладке. */
     cullMax = 200;
     /** Лимит вне таблицы (зумы мельче 4 и крупнее 10). */
-    /** Дискретный зум, для которого последний раз пересобирался пул. */
+    /** Ключ состояния, для которого последний раз пересобирался пул (зум + вид камеры). */
     _cullZoom = null;
-    /** Ревизия состава подписей: пул пересобирается при её изменении. */
+    _cullKey = null;
     /** Пул допущенных подписей; null — пул не задан, участвуют все. */
     _cullSet = null;
     /** Пул как массив в порядке top-K (порядок раскладки = порядок пула). */
@@ -122,10 +122,163 @@ export class TextManager {
     _cullFading = [];
     /** Кривые подписи: отдельный список, чтобы не сканировать все подписи. */
     _curvedLabels = [];
+    /**
+     * Диагностика «почему на экране нет ни одной точечной подписи».
+     * Вызывается по Shift+Y (см. _initDiagnostics) и вручную из консоли:
+     *   map.textManager.diagnosePointLabels()
+     * Возвращает отчёт и печатает его в консоль таблицами.
+     *
+     * Каждая подпись проходит цепочку и относится к ПЕРВОЙ ступени, на которой
+     * она отваливается, — так сразу видно узкое место.
+     */
+    diagnosePointLabels() {
+        const map = this.map;
+        const zoom = map?.continuousZoom ?? 0;
+        const cz = this.cullEnabled && this._cullSet !== null;
+        const pool = this._cullSet;
+        const t0 = performance.now();
+        // Счётчики ступеней отбраковки точек.
+        const stage = {
+            'всего': 0,
+            'не точка (line/polygon/image)': 0,
+            'нет в _labels (удалена)': 0,
+            'вне пула отсева (cullMax)': 0,
+            'зумовый диапазон': 0,
+            'источник isVisible()=false': 0,
+            'отсеян (_tmSkipped)': 0,
+            'вне NDC кадра': 0,
+            'нет экранной позиции': 0,
+            'перекрыта (коллизия)': 0,
+            'перекрыта другой точкой': 0,
+            'не помещается в полигон': 0,
+            'видна скрытым флагом': 0,
+            'ОТРИСОВАНА': 0,
+        };
+        const examples = {};
+        const note = (k, text) => {
+            stage[k] = (stage[k] ?? 0) + 1;
+            const arr = examples[k] ?? (examples[k] = []);
+            if (arr.length < 5)
+                arr.push(text);
+        };
+        const name = (l) => {
+            const t = l.source?.getText?.() ?? '';
+            return `"${t}" id=${String(l.stableId)}`;
+        };
+        let points = 0;
+        for (let i = 0; i < this.labels.length; i++) {
+            const lbl = this.labels[i];
+            const src = lbl.source;
+            stage['всего']++;
+            if (!src || src.getLabelType() !== 'point') {
+                note('не точка (line/polygon/image)', name(lbl));
+                continue;
+            }
+            points++;
+            if (cz && !pool.has(lbl)) {
+                note('вне пула отсева (cullMax)', name(lbl));
+                continue;
+            }
+            const zb = src.getTextZoomBounds ? src.getTextZoomBounds() : { min: -Infinity, max: Infinity };
+            if (zoom < zb.min || zoom > zb.max) {
+                note('зумовый диапазон', `${name(lbl)} z=${zoom.toFixed(2)} в [${zb.min},${zb.max}]`);
+                continue;
+            }
+            if (src._tmSkipped === true) {
+                note('отсеян (_tmSkipped)', name(lbl));
+                continue;
+            }
+            if (!src.isVisible()) {
+                note('источник isVisible()=false', name(lbl));
+                continue;
+            }
+            if (!this._inView(src)) {
+                note('вне NDC кадра', name(lbl));
+                continue;
+            }
+            const pos = src.getScreenPosition ? src.getScreenPosition() : null;
+            if (!pos) {
+                note('нет экранной позиции', name(lbl));
+                continue;
+            }
+            const el = lbl.element;
+            const displayHidden = !el || el.style.display === 'none';
+            const opacityZero = el && parseFloat(el.style.opacity || '1') === 0;
+            if (lbl.hiddenByPriority) {
+                const why = lbl._bbox == null ? 'перекрыта (коллизия)' : 'перекрыта другой точкой';
+                note(why, `${name(lbl)} в (${Math.round(pos.x)},${Math.round(pos.y)})`);
+                continue;
+            }
+            if (displayHidden || opacityZero) {
+                note('видна скрытым флагом', `${name(lbl)} display=${el?.style.display} opacity=${el?.style.opacity}`);
+                continue;
+            }
+            note('ОТРИСОВАНА', name(lbl));
+        }
+        // grid/overlap-информация
+        const gridCells = this._gridIndex?.grid?.size ?? 0;
+        const report = {
+            время: new Date().toISOString(),
+            zoom: { continuous: zoom, discrete: map?.currentDiscreteZoom },
+            камера: map?.camera ? {
+                position: map.camera.position.toArray().map((v) => Math.round(v * 100) / 100),
+            } : null,
+            режим: { cullEnabled: this.cullEnabled, пул: cz ? pool.size : null, cullMax: this.cullMax },
+            итоги: {
+                'всего подписей': this.labels.length,
+                'точек': points,
+                'на экране': stage['ОТРИСОВАНА'],
+                'в пуле отсева': this._cullActive.length,
+                'в хвосте fade': this._cullFading.length,
+                'ячеек сетки коллизий': gridCells,
+                'dirty': this._dirty,
+                'stableFrames': this._stableFrameCount,
+                'canvas': [this._canvasW, this._canvasH],
+            },
+            отбраковка: stage,
+            примеры: examples,
+            мс: Math.round((performance.now() - t0) * 100) / 100,
+        };
+        const log = console;
+        log.group?.('%c[TM] Shift+Y: почему нет POI', 'color:#0a7;font-weight:bold');
+        log.table?.(stage);
+        console.table ? log.table(report['итоги']) : null;
+        console.log(report);
+        if (stage['ОТРИСОВАНА'] === 0) {
+            // Берём ту ступень, где отвалилось больше всего точек, — вероятная причина.
+            let worst = '';
+            let worstN = -1;
+            for (const k of Object.keys(stage)) {
+                if (k === 'всего' || k === 'ОТРИСОВАНА')
+                    continue;
+                if (stage[k] > worstN) {
+                    worstN = stage[k];
+                    worst = k;
+                }
+            }
+            console.warn('[TM] На экране 0 POI. Вероятная причина:', worst, '->', worstN, 'из', points, 'точек. Примеры:', examples[worst] ?? []);
+        }
+        log.groupEnd?.();
+        return report;
+    }
+    _initDiagnostics() {
+        if (typeof window === 'undefined' || this._diagKeyHandler)
+            return;
+        const onKey = (e) => {
+            if (!(e.shiftKey && e.code === 'KeyY'))
+                return;
+            e.preventDefault();
+            this.diagnosePointLabels();
+        };
+        window.addEventListener('keydown', onKey);
+        this._diagKeyHandler = onKey;
+    }
+    _diagKeyHandler = null;
     constructor(map) {
         this.map = map;
         this._gridIndex = new _GridIndex(128);
         this._initPane();
+        this._initDiagnostics();
     }
     setMaxLabels(max) {
         if (typeof max === 'number' && max > 0)
@@ -150,6 +303,49 @@ export class TextManager {
         this._cullActive = [];
         this._cullFading = [];
         this._cullZoom = null;
+        this._cullKey = null;
+    }
+    /**
+     * Управляется ли подпись пулом отсева. Пул — фича про количество подписей,
+     * и работает она только с точечными источниками (Marker и подобные): у них
+     * экранная позиция пересчитывается раз за кадр в Marker._update, и её можно
+     * даром «заморозить» через _tmSkipped.
+     *
+     * Линейные подписи ('line' — изолинии и т.п.) и кривые раскладки (line-curved,
+     * polygon-curved — улицы, реки) пулом не трогаются: у них своя раскладка по
+     * геометрии линии, а за кадром подпись и так гасится сама (getVisibleInterval /
+     * visibleIntervalPx).
+     */
+    _cullable(label) {
+        const src = label.source;
+        // Тип читаем из актуального getLabelType: объект может переключать подпись
+        // между точечным и линейным видом, и тогда пул пересобирается.
+        if (src.getLabelType() !== 'point')
+            return false;
+        // Отсев понимает только источники, умеющие пропускать пересчёт позиции на кадре
+        // (Marker._tmSkipped): без этого отсеянная подпись застыла бы в устаревшей точке.
+        return '_tmSkipped' in src;
+    }
+    /**
+     * Пересобирает пул ПРИ КАЖДОМ ДВИЖЕНИИ камеры (а не только при смене зума):
+     * пул — это «top-K внутри кадра», и после панорамирования/поворота внутри кадра
+     * оказываются другие маркеры. Если этого не делать, подпись, которая была вне кадра
+     * на момент сборки пула, остаётся помеченной отсеянной (_tmSkipped) на всё время
+     * движения камеры: её позиция не пересчитывается в Marker._update, и она пропадает
+     * при панорамировании/повороте/смене зума — хотя должно пропадать только
+     * «сверхлимитное», а не всё, что было за краем.
+     */
+    _cullRevisionKey() {
+        // Ключ пула: дискретный зум + вид камеры + положение мира. Мир входит в ключ,
+        // потому что загрузка тайлов сдвигает worldGroup: подписи, отобранные «в кадре»
+        // до сдвига, после него оказываются в другой точке экрана.
+        const cam = this.map.camera.position;
+        const q = this.map.camera.quaternion;
+        const wp = this.map.worldGroup ? this.map.worldGroup.position : { x: 0, y: 0, z: 0 };
+        return (this.map.currentDiscreteZoom ?? Math.round(this.map.continuousZoom)) + '|'
+            + cam.x.toFixed(2) + ',' + cam.y.toFixed(2) + ',' + cam.z.toFixed(2) + '|'
+            + q.x.toFixed(3) + ',' + q.y.toFixed(3) + ',' + q.z.toFixed(3) + ',' + q.w.toFixed(3) + '|'
+            + wp.x.toFixed(2) + ',' + wp.y.toFixed(2) + ',' + wp.z.toFixed(2);
     }
     /**
      * Помечает источник отсеянным (или наоборот). Сейчас понимается только
@@ -166,22 +362,32 @@ export class TextManager {
      * Пересобирает пул подписей для дискретного зума: top-K по приоритету.
      * Вызывается только при смене зума. Подписи вне пула сразу помечаются
      * отсеянными, чтобы их источники пропускали пересчёт на кадре.
+     * Пул собирается ТОЛЬКО из отсекаемых подписей (см. _cullable); остальные
+     * (маркеры вне кадра, а также все линейные) в пул не входят и пулом не гасятся
+     * — они живут в общем списке и раскладываются как обычно.
      */
     _rebuildCullSet(zoom) {
-        const dz = this._cullZoom ?? Math.round(zoom);
         const limit = this.cullMax;
         // Кандидаты: все подписи, применимые к этому зуму. Фильтр по isVisible() здесь
         // не используется: видимость на экране — забота самого пула, а не отбора.
         // Кандидаты — только то, что реально в кадре на текущем виде: отбор по приоритету
         // среди невидимых маркеров давал пул, в котором почти ничего не видно.
+        // ВАЖНО: отсеянные источники (уже _tmSkipped) в отборе участвуют, даже если их
+        // _isVisible == false. Их _update пропускается (Layers._postUpdate и
+        // Marker._update выходят по _tmSkipped), поэтому _isVisible/_lastScreenPos
+        // застыли с момента отсева; если верить им, отсеянная подпись никогда не
+        // вернётся в пул. Кадр считаем по геометрии, как у обычных кандидатов.
+        const live = new Set(this.labels);
         const candidates = [];
         for (let i = 0; i < this.labels.length; i++) {
             const lbl = this.labels[i];
             const src = lbl.source;
-            if (isCurvedType(src.getLabelType()))
+            if (!this._cullable(lbl))
                 continue;
             const zb = src.getTextZoomBounds();
             if (zoom < zb.min || zoom > zb.max)
+                continue;
+            if (!src.isVisible() && src._tmSkipped !== true)
                 continue;
             if (!this._inView(src))
                 continue;
@@ -199,6 +405,7 @@ export class TextManager {
         });
         const kept = candidates.slice(0, limit);
         const keptSet = new Set(kept);
+        const prevSet = this._cullSet;
         // Всё вне пула — выключено и помечено. Гасим один раз при смене зума.
         for (let i = 0; i < candidates.length; i++) {
             const l = candidates[i];
@@ -206,42 +413,69 @@ export class TextManager {
                 continue;
             this._deactivate(l);
         }
-        // Все остальные подписи (не кандидаты: вне кадра, вне зума, стали невидимыми, либо
-        // были в прошлом пуле) тоже гасятся: иначе они остаются на экране с устаревшей позицией.
-        for (let i = 0; i < this.labels.length; i++) {
-            const l = this.labels[i];
-            if (keptSet.has(l))
-                continue;
-            if (!l.element || l.element.style.display === 'none') {
-                this._markSkipped(l, true);
-                continue;
+        // Кандидаты прошлого пула, которые теперь вообще не кандидаты (вышли из кадра,
+        // из зумового диапазона или перестали быть отсекаемыми), тоже гасятся: иначе они
+        // остаются на экране с устаревшей позицией. Всё прочее (линейные, источники без
+        // _tmSkipped) не трогаем — их ведёт обычная раскладка.
+        // Подписи, которых уже нет в this.labels (удалены removeLabel/prune), пропускаем:
+        // их объекты мертвы, а _markSkipped им уже не нужен. Без этой проверки мёртвые
+        // ссылки оставались в пуле и занимали лимит у живых подписей.
+        if (prevSet) {
+            for (const l of prevSet) {
+                if (keptSet.has(l) || !live.has(l))
+                    continue;
+                this._deactivate(l);
             }
-            this._deactivate(l);
         }
-        // Пул — то, что участвует в раскладке на этом зуме.
-        for (const l of kept)
+        // Пул — то, что участвует в раскладке на этом зуме. Для вернувшихся в пул
+        // снимаем пометку отсева и ПЕРЕСЧИТЫВАЕМ источник сразу: пока он был отсеян,
+        // Layers._postUpdate его пропускал, и _isVisible/_lastScreenPos застыли на
+        // моменте отсева — без пересчёта подпись вернётся на экран из устаревшей точки
+        // (а при _isVisible == false вообще не получит позиции).
+        for (const l of kept) {
+            const src = l.source;
+            const wasSkipped = src._tmSkipped === true;
             this._markSkipped(l, false);
+            if (wasSkipped && typeof src._update === 'function') {
+                try {
+                    src._update(this.map);
+                }
+                catch { /* источник решает сам */ }
+                if (typeof src.isVisible === 'function')
+                    l._lastSourceVisible = src.isVisible();
+            }
+        }
         this._cullSet = keptSet;
         this._cullActive = kept;
         // Хвост сохраняем: _deactivate дописал в него подписи, которые ещё доигрывают.
         this._cullFading = this._cullFading.filter((l) => !keptSet.has(l));
     }
     /**
-     * Попадает ли источник в кадр на текущем виде. Проекция выполняется здесь, один раз
-     * на смену зума, и не требует полного Marker._update. Для источников без координат
-     * (не маркер) считаем, что в кадре, — отбор по ним остаётся по приоритету.
+     * Попадает ли источник в кадр на текущем виде. Проекция выполняется здесь и не
+     * требует полного Marker._update. Для источников без координат (не маркер) считаем,
+     * что в кадре, — отбор по ним остаётся по приоритету.
+     *
+     * ВАЖНО: проекция идёт в СОБСТВЕННЫЙ буфер. src._worldPos — рабочий буфер самого
+     * Marker._update: он заполняется без подъёма над поверхностью (высота, рельеф,
+     * clampToGround) и переиспользуется дальше для экранной позиции, проверки дистанции
+     * и горизонта. Перезапись его из отсева ставила маркер на «сырую» поверхность и
+     * ломала поворот/наклон камеры: подписи, отобранные перед пересборкой пула, получали
+     * это положение и пропадали в конце жеста.
      */
     _inView(src) {
         const map = this.map;
         if (!map || typeof map.projectSurfacePoint !== 'function' || !src._coord)
             return true;
-        const wp = src._worldPos ?? (src._worldPos = new THREE.Vector3());
+        const wp = this._tmpInViewWorld;
         const sp = map.projectSurfacePoint(src._coord, src._crs, 0, wp);
         if (!sp)
             return false;
-        const p = wp.clone().project(map.camera);
+        const p = this._tmpInViewNdc.copy(wp).project(map.camera);
         return p.z <= 1 && Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
     }
+    /** Буферы _inView: не делятся с _worldPos маркера и не создают мусор на кадр. */
+    _tmpInViewWorld = new THREE.Vector3();
+    _tmpInViewNdc = new THREE.Vector3();
     /** Экранная точка внутри холста карты (с небольшим запасом на сам текст). */
     _inCanvas(pos) {
         // Размер холста читаем один раз на кадр: clientWidth/clientHeight — принудительный
@@ -257,6 +491,11 @@ export class TextManager {
     _canvasH = 0;
     /** Выключает подпись вне пула: скрыть, пометить источник, не трогать позже. */
     _deactivate(l) {
+        // Повторная деактивация не должна ничего делать: при движении камеры пул
+        // пересобирается каждый кадр, и подпись, уже отсеянная, была бы погашена снова —
+        // это сбрасывало бы её позицию и давало мигание вместо плавного скрытия.
+        if (l.source._tmSkipped === true && l.hiddenByPriority)
+            return;
         l.hiddenByPriority = true;
         l._lastSourceVisible = false;
         l._chosenAnchor = null;
@@ -369,6 +608,7 @@ export class TextManager {
         this._cullActive = [];
         this._cullFading = [];
         this._cullZoom = null;
+        this._cullKey = null;
         this._labelsById.clear();
         this._measureQueue.length = 0;
         this._measureScheduled = false;
@@ -646,6 +886,7 @@ export class TextManager {
             this._curvedLabels.push(label);
         // Состав подписей изменился: пул отсева устарел, пересоберём на следующем проходе.
         this._cullZoom = null;
+        this._cullKey = null;
         if (stableId != null)
             this._labelsById.set(stableId, label);
         if (!isCurved)
@@ -772,6 +1013,7 @@ export class TextManager {
             if (fi > -1)
                 this._cullFading.splice(fi, 1);
             this._cullZoom = null;
+            this._cullKey = null;
             if (label.element && label.element.parentNode) {
                 label.element.parentNode.removeChild(label.element);
             }
@@ -1381,7 +1623,7 @@ export class TextManager {
         const zoomChanged = dZoom > 0.01;
         const wasStable = this._wasStable;
         if (moved !== this._lastMoved) {
-            // will-change держит композитный слой. Ставим только на видимый пул:
+            // will-change держит композитный слой. Ставим только на отсекаемый пул:
             // у отсеянных подписей слой не нужен, а 5000 слоёв давали бы падение FPS.
             const wc = moved ? 'transform' : 'auto';
             const list = (this.cullEnabled && this._cullSet) ? this._cullActive : this.labels;
@@ -1390,10 +1632,13 @@ export class TextManager {
                     lbl.element.style.willChange = wc;
             }
             if (this.cullEnabled && this._cullSet) {
-                // Отсеянным снимаем слой (auto), чтобы браузер его не держал.
+                // Отсеянным снимаем слой (auto), чтобы браузер его не держал. Неотсекаемые
+                // подписи (линейные) пулом не управляются — им слой оставляем как раньше.
+                const pool = this._cullSet;
                 for (const lbl of this.labels) {
-                    if (!this._cullSet.has(lbl) && lbl.element)
-                        lbl.element.style.willChange = 'auto';
+                    if (!lbl.element || pool.has(lbl) || !this._cullable(lbl))
+                        continue;
+                    lbl.element.style.willChange = 'auto';
                 }
             }
             this._lastMoved = moved;
@@ -1436,15 +1681,15 @@ export class TextManager {
                 }
             }
         }
-        // Пул отсева: пересобираем при смене зума или состава подписей, независимо
-        // от того, нужен ли полный проход раскладки (_dirty). Иначе после добавления
-        // маркеров при неизменной камере пул остался бы устаревшим.
-        // Набор отсева выбирается ОДИН раз на дискретный зум и не меняется до следующей
-        // смены зума. Ничего другого (камера, состав, стабильность) его не трогает.
+        // Пул отсева: пересобираем при смене зума, при СМЕЩЕНИИ МИРА/камеры и при изменении
+        // состава подписей. Реакция на worldGroup нужна потому, что загрузка векторных тайлов
+        // сдвигает мир: отсеянные подписи при этом остаются привязанными к старому кадру
+        // и пропадают. Небольшой допуск по position/кватерниону — чтобы покачивание камеры
+        // на покое не пересобирало пул каждый кадр.
         if (this.cullEnabled) {
-            const cdz = this.map?.currentDiscreteZoom ?? Math.round(zoom);
-            if (this._cullZoom !== cdz) {
-                this._cullZoom = cdz;
+            const key = this._cullRevisionKey();
+            if (this._cullKey !== key) {
+                this._cullKey = key;
                 this._rebuildCullSet(zoom);
                 this._dirty = true;
             }
@@ -1461,15 +1706,36 @@ export class TextManager {
     }
     _updateVisibility(zoom, placeLines) {
         this._layoutPassId++;
-        // Пул отсева уже пересобран в update() при смене зума/состава подписей.
-        const active = (this.cullEnabled && this._cullSet) ? this._cullActive : this.labels;
+        // Отсев управляет только точечными подписями (см. _cullable): в режиме отсева
+        // обходим пул, иначе — все подписи. Линейные ('line', line-curved, polygon-curved)
+        // не входят в пул и обходятся отдельными проходами ниже.
+        const inCullMode = this.cullEnabled && this._cullSet !== null;
+        let active;
+        if (inCullMode) {
+            // Подпись могли переклассифицировать в линейную уже после сборки пула —
+            // такие добираем из общего списка, чтобы они не выпали из раскладки.
+            // ВАЖНО: это КОПИЯ пула. Раскладка (и особенно этот push) не должна мутировать
+            // _cullActive: раньше active === this._cullActive и каждый проход добавлял в
+            // сам пул все не-отсекаемые подписи (линейные) ещё раз. Пул рос —
+            // 118 записей при 59 подписях, — и лимит cullMax занимали дубли вместо живых
+            // точек; при этом _cullSet оставалcя старым набором, и точки не попадали в
+            // раскладку.
+            active = this._cullActive.slice();
+            const pool = this._cullSet;
+            for (let i = 0; i < this.labels.length; i++) {
+                const lbl = this.labels[i];
+                if (pool.has(lbl) || this._cullable(lbl))
+                    continue;
+                active.push(lbl);
+            }
+        }
+        else {
+            active = this.labels;
+        }
         const visibleLabels = [];
         for (let i = 0; i < active.length; i++) {
             const label = active[i];
             const src = label.source;
-            // Кривые подписи отсевом не затрагиваются: у них своя раскладка.
-            if (isCurvedType(src.getLabelType()))
-                continue;
             const srcVisible = src.isVisible();
             label._lastSourceVisible = srcVisible;
             const zb = src.getTextZoomBounds();
@@ -1553,24 +1819,96 @@ export class TextManager {
             }
             visibleLabels.push(label);
         }
-        // Ключи сортировки вычисляем один раз на подпись: раньше getLabelType/getText
-        // и localeCompare вызывались на каждом сравнении (O(n log n) вызовов локали).
+        // Раскладка в ДВА прохода, как в версии 9dff1ba: сначала строятся все точечные
+        // подписи, затем все линейные ('line'). Сетка коллизий между проходами НЕ чистится,
+        // поэтому линейная подпись не может занять место, уже занятое точкой, — даже если
+        // её приоритет выше. В общем сортируемом списке (как я ошибочно сделал в прошлой
+        // правке) линия с большим приоритетом забирала место у маркера.
+        const plain = [];
+        const linePlain = [];
         for (let i = 0; i < visibleLabels.length; i++) {
             const lbl = visibleLabels[i];
-            lbl._sortKind = lbl.source.getLabelType() === 'point' ? 0 : 1;
-            lbl._sortText = lbl.source.getText();
+            if (lbl.source.getLabelType() === 'point')
+                plain.push(lbl);
+            else
+                linePlain.push(lbl);
         }
-        const sorted = [...visibleLabels].sort((a, b) => {
+        // Ключи сортировки вычисляем один раз на подпись: раньше getLabelType/getText
+        // и localeCompare вызывались на каждом сравнении (O(n log n) вызовов локали).
+        for (let i = 0; i < plain.length; i++)
+            plain[i]._sortText = plain[i].source.getText();
+        for (let i = 0; i < linePlain.length; i++)
+            linePlain[i]._sortText = linePlain[i].source.getText();
+        const byPriority = (a, b) => {
             if (a.priority !== b.priority)
                 return b.priority - a.priority;
-            if (a._sortKind !== b._sortKind)
-                return a._sortKind - b._sortKind;
             return a._sortText.localeCompare(b._sortText);
-        });
+        };
+        plain.sort(byPriority);
+        linePlain.sort(byPriority);
         this._gridIndex.clear();
-        // Подписи с наложением видимы сами по себе: они уже помечены в visibleLabels и сюда не попадают.
-        for (let i = 0; i < sorted.length; i++) {
-            const lbl = sorted[i];
+        // Проход 1 — точечные подписи. Подписи с наложением видимы сами по себе:
+        // они уже помечены в visibleLabels и сюда не попадают.
+        this._placePlainQueue(plain);
+        // Проход 2 — линейные подписи ('line') только в оставшееся место.
+        this._placePlainQueue(linePlain);
+        if (placeLines) {
+            this._placeLineLabels(zoom);
+            this._placePolygonLabels(zoom);
+        }
+        const sorted = plain.concat(linePlain);
+        const visibleSet = new Set(sorted);
+        // Подписи с наложением видимы без очереди: добавляем те, что прошли проверку видимости.
+        for (const lbl of this._overlapFree)
+            if (!lbl.hiddenByPriority)
+                visibleSet.add(lbl);
+        if (placeLines) {
+            for (let i = 0; i < this._curvedLabels.length; i++) {
+                const lbl = this._curvedLabels[i];
+                if (!lbl.hiddenByPriority)
+                    visibleSet.add(lbl);
+            }
+        }
+        // В режиме отсева показ/скрытие решаем для отсекаемых подписей пула и хвоста
+        // fade-out (выпавшие уже погашены в _rebuildCullSet). Неотсекаемые подписи —
+        // линейные ('line') и прочие источники без _tmSkipped — идут из общего списка:
+        // пул про них ничего не знает, и раньше они выпадали из этого цикла целиком.
+        const culling = this.cullEnabled && this._cullSet !== null;
+        const showList = culling
+            ? this._cullActive.concat(this._cullFading, this._uncullableLabels())
+            : this.labels;
+        for (let i = 0; i < showList.length; i++) {
+            const lbl = showList[i];
+            const isCurved = isCurvedType(lbl.source.getLabelType());
+            if (isCurved && !placeLines) {
+                const zb = lbl.source.getTextZoomBounds();
+                // Прочная раскладка: line-curved держит _chosenT, polygon-curved — _polyLayout/_polyFallback.
+                const hasLayout = lbl._chosenT != null
+                    || lbl._polyLayout != null
+                    || lbl._polyFallback != null;
+                const stillValid = hasLayout &&
+                    lbl.source.isVisible() &&
+                    zoom >= zb.min && zoom <= zb.max;
+                if (!stillValid) {
+                    lbl.hiddenByPriority = true;
+                    this._setLabelVisible(lbl, false);
+                }
+                continue;
+            }
+            if (isCurved && lbl._pendingChosenT != null)
+                continue;
+            const shouldBeVisible = visibleSet.has(lbl) && !lbl.hiddenByPriority;
+            this._setLabelVisible(lbl, shouldBeVisible);
+        }
+    }
+    /**
+     * Жадная раскладка очереди: подписи в порядке убывания приоритета занимают место
+     * в пространственной сетке. Сетку между вызовами НЕ чистить — второй проход
+     * (линейные) обязан видеть прямоугольники, занятые первым (точечными).
+     */
+    _placePlainQueue(queue) {
+        for (let i = 0; i < queue.length; i++) {
+            const lbl = queue[i];
             const anchors = this._getVariableAnchors(lbl);
             const tryList = anchors ?? [null];
             let placed = false;
@@ -1609,51 +1947,19 @@ export class TextManager {
                 lbl._chosenAnchor = null;
             }
         }
-        if (placeLines) {
-            this._placeLineLabels(zoom);
-            this._placePolygonLabels(zoom);
-        }
-        const visibleSet = new Set(sorted);
-        // Подписи с наложением видимы без очереди: добавляем те, что прошли проверку видимости.
-        for (const lbl of this._overlapFree)
-            if (!lbl.hiddenByPriority)
-                visibleSet.add(lbl);
-        if (placeLines) {
-            for (let i = 0; i < this._curvedLabels.length; i++) {
-                const lbl = this._curvedLabels[i];
-                if (!lbl.hiddenByPriority)
-                    visibleSet.add(lbl);
-            }
-        }
-        // В режиме отсева показ/скрытие решаем только для пула и хвоста fade-out:
-        // выпавшие подписи уже погашены в _rebuildCullSet.
-        const culling = this.cullEnabled && this._cullSet !== null;
-        const showList = culling
-            ? this._cullActive.concat(this._cullFading)
-            : this.labels;
-        for (let i = 0; i < showList.length; i++) {
-            const lbl = showList[i];
-            const isCurved = isCurvedType(lbl.source.getLabelType());
-            if (isCurved && !placeLines) {
-                const zb = lbl.source.getTextZoomBounds();
-                // Прочная раскладка: line-curved держит _chosenT, polygon-curved — _polyLayout/_polyFallback.
-                const hasLayout = lbl._chosenT != null
-                    || lbl._polyLayout != null
-                    || lbl._polyFallback != null;
-                const stillValid = hasLayout &&
-                    lbl.source.isVisible() &&
-                    zoom >= zb.min && zoom <= zb.max;
-                if (!stillValid) {
-                    lbl.hiddenByPriority = true;
-                    this._setLabelVisible(lbl, false);
-                }
+    }
+    _uncullableLabels() {
+        const out = [];
+        for (let i = 0; i < this.labels.length; i++) {
+            const lbl = this.labels[i];
+            if (this._cullable(lbl))
                 continue;
-            }
-            if (isCurved && lbl._pendingChosenT != null)
+            // Уже доигрывающие fade-out неотсекаемые подписи и так в хвосте.
+            if (this._cullFading.indexOf(lbl) > -1)
                 continue;
-            const shouldBeVisible = visibleSet.has(lbl) && !lbl.hiddenByPriority;
-            this._setLabelVisible(lbl, shouldBeVisible);
+            out.push(lbl);
         }
+        return out;
     }
     /**
      * Пересчёт раскладки polygon-curved. Вызывается только в «тихом» состоянии
@@ -1857,15 +2163,33 @@ export class TextManager {
         }
         const scan = culling ? this._cullActive : this.labels;
         const tail = culling ? this._cullFading : [];
-        const total = scan.length + tail.length;
+        // Неотсекаемые подписи (линейные 'line', line-curved, polygon-curved и прочие
+        // источники без _tmSkipped) пулом не покрываются: раньше в режиме отсева они
+        // не попадали в этот цикл вообще — не получали transform и не показывались.
+        const rest = culling ? this._uncullableLabels() : [];
+        const total = scan.length + tail.length + rest.length;
         for (let i = 0; i < total; i++) {
-            const label = i < scan.length ? scan[i] : tail[i - scan.length];
+            const label = i < scan.length
+                ? scan[i]
+                : (i < scan.length + tail.length
+                    ? tail[i - scan.length]
+                    : rest[i - scan.length - tail.length]);
             const src = label.source;
             const type = src.getLabelType();
             const isCurved = isCurvedType(type);
             const zb = src.getTextZoomBounds();
             const sourceVisible = src.isVisible() && zoom >= zb.min && zoom <= zb.max;
-            const shouldBeVisible = sourceVisible && !label.hiddenByPriority;
+            let shouldBeVisible = sourceVisible && !label.hiddenByPriority;
+            // «Тихая» подпись, у которой нет раскладки, видимой быть не может —
+            // иначе ниже мы бы включили её, не поставив transform. Для line-curved это
+            // сброс _chosenT после гашения (см. ветку isFullyHidden ниже): без этой
+            // проверки подпись воскрешалась на нулевом transform и через кадр гасла
+            // снова, мигая во время и сразу после движения камеры. Для точечных
+            // подписей условие всегда ложно: у них раскладки нет в принципе.
+            if (!isCurved && shouldBeVisible && !label._needsMeasure) {
+                if (type === 'line' && label.rect == null)
+                    shouldBeVisible = false;
+            }
             // ── Фаза скрытия ───────────────────────────────────────────
             // Если подпись должна быть невидимой — запускаем fade-out один
             // раз, но НЕ пропускаем transform ниже: пока идёт fade-out,
@@ -1951,14 +2275,25 @@ export class TextManager {
                 pos = src.getScreenPosition();
             // Точка за пределами холста — подпись уходит из кадра: помечаем её скрытой по приоритету,
             // иначе shouldBeVisible=true вернёт opacity=1 на следующем кадре и подпись залипнет у края.
-            if (pos && !this._inCanvas(pos)) {
+            // Только для подписей, которые не пересчитывают раскладку каждый кадр (линии, кривые):
+            // точечная подпись получает новую позицию в Marker._update на том же кадре, и «залипания»
+            // у края у неё не бывает. Помечать её здесь нельзя: при панорамировании/повороте точка
+            // уезжает за край, помечается скрытой, а снять пометку может только следующий проход
+            // раскладки — до него подпись пропадает на всё время движения камеры.
+            if (pos && type !== 'point' && !this._inCanvas(pos)) {
                 label.hiddenByPriority = true;
                 pos = null;
             }
             if (!pos) {
-                // Позиция недоступна — гасим мгновенно: fade-out с устаревшей точкой
-                // оставлял бы подпись у края экрана.
-                this._forceHide(label);
+                // Как до 987fa77: если подпись не должна показываться — гасим мгновенно,
+                // чтобы она не «прилипла» к краю в устаревшей точке; иначе — обычный fade-out.
+                // _forceHide здесь рвал подпись с проходящим fade-in и давал мерцание
+                // у точечных подписей при движении камеры.
+                if (!shouldBeVisible) {
+                    this._forceHide(label);
+                    continue;
+                }
+                this._setLabelVisible(label, false);
                 continue;
             }
             const rotation = type === 'line' ? src.getScreenAngleAt(label.t) : 0;
